@@ -10,7 +10,7 @@ import {
   type GestureResponderEvent,
   type PanResponderGestureState,
 } from 'react-native';
-import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import {
   canvasPointToMapCoordinates,
   mapCoordinatesToCanvasPoint,
@@ -48,6 +48,53 @@ interface EventMapCanvasProps {
   previewCoordinates?: MapCoordinates | null;
   onMapCoordinateSelect?: (coordinates: MapCoordinates) => void;
   onEditStand?: (stand: Stand) => void;
+}
+
+/**
+ * Posición del toque relativa al elemento pulsado. En web, `onPress` recibe el `MouseEvent`
+ * del DOM, que no tiene `locationX/Y` (darían `NaN`), sino `offsetX/Y`.
+ */
+function getPressLocation(event: GestureResponderEvent): Point {
+  const nativeEvent = event.nativeEvent as GestureResponderEvent['nativeEvent'] & {
+    offsetX?: number;
+    offsetY?: number;
+  };
+  if (Number.isFinite(nativeEvent.locationX) && Number.isFinite(nativeEvent.locationY)) {
+    return { x: nativeEvent.locationX, y: nativeEvent.locationY };
+  }
+  return { x: nativeEvent.offsetX ?? 0, y: nativeEvent.offsetY ?? 0 };
+}
+
+/** Dibujo de prueba del recinto (escenario, entrada y pasillo) bajo los estands. */
+function VenueSketch() {
+  return (
+    <G pointerEvents="none">
+      <Rect
+        fill="#E3F1EC"
+        height="70"
+        rx="12"
+        stroke="#9CC9BC"
+        strokeWidth="2"
+        width="320"
+        x="340"
+        y="60"
+      />
+      <SvgText fill="#13695F" fontSize="20" fontWeight="700" textAnchor="middle" x="500" y="102">
+        ESCENARIO
+      </SvgText>
+      <Path
+        d="M500 130 L500 560"
+        stroke="#D5E4DE"
+        strokeDasharray="12 10"
+        strokeLinecap="round"
+        strokeWidth="18"
+      />
+      <Rect fill="#FCEBD2" height="44" rx="10" stroke="#E89A2C" strokeWidth="2" width="180" x="410" y="560" />
+      <SvgText fill="#8A5310" fontSize="17" fontWeight="700" textAnchor="middle" x="500" y="589">
+        ENTRADA
+      </SvgText>
+    </G>
+  );
 }
 
 type SelectedMapItem =
@@ -253,6 +300,8 @@ export default function EventMapCanvas({
                   />
                 ))}
 
+                <VenueSketch />
+
                 <SvgText fill="#5A6A64" fontSize="19" fontWeight="700" x="48" y="46">
                   ESTANDS
                 </SvgText>
@@ -350,7 +399,7 @@ export default function EventMapCanvas({
                   onPress={(event) => {
                     onMapCoordinateSelect?.(
                       canvasPointToMapCoordinates(
-                        { x: event.nativeEvent.locationX, y: event.nativeEvent.locationY },
+                        getPressLocation(event),
                         pan,
                         zoom,
                         viewport,

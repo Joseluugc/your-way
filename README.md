@@ -161,12 +161,26 @@ Solo en local (SQLite) existen además: `sync_status` en `eventos` y `stands` (c
 
 Requisitos: Node.js y npm; Expo Go o un emulador Android/iOS; un proyecto Supabase.
 
-1. Aplica en Supabase `schema.sql` y después las migraciones de `supabase/migrations/`, y habilita el inicio de sesión anónimo.
-2. Configura las credenciales:
+1. Prepara Supabase siguiendo [`supabase/README.md`](supabase/README.md): migraciones en orden, datos semilla y ajustes de autenticación.
+2. Configura las credenciales en `app-eventos/.env.local`, a partir de la plantilla `.env.example`:
 
 ```bash
 cd app-eventos
-cp .env.example .env.local   # rellena EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_KEY
+cp .env.example .env.local
+```
+
+   Abre `.env.local` y rellena los dos valores. Están en Supabase, en **Project Settings → API** (o en el botón **Connect** del panel):
+
+   | Variable | Valor |
+   | --- | --- |
+   | `EXPO_PUBLIC_SUPABASE_URL` | *Project URL*, p. ej. `https://abcdefghijklmnop.supabase.co` |
+   | `EXPO_PUBLIC_SUPABASE_KEY` | Clave pública *publishable* (`sb_publishable_…`) o *anon*. **Nunca** la *secret* ni la *service_role*. |
+
+   `.env.local` está en `.gitignore`: cada miembro del equipo tiene el suyo y nunca se sube a git. Si falta algún valor, la app lo avisa al arrancar.
+
+3. Instala y arranca:
+
+```bash
 npm install
 npm start          # Expo dev server
 npm run android    # o: npm run ios / npm run web
@@ -175,10 +189,25 @@ npm run android    # o: npm run ios / npm run web
 Otros comandos:
 
 ```bash
-npm run lint         # ESLint (expo lint)
-npm run test:domain  # tests de la lógica de dominio
+npm test             # tests de componentes, pantallas y sincronización (Jest)
+npm run test:domain  # tests de la lógica de dominio (node:test)
 npx tsc --noEmit     # comprobación de tipos
+npm run lint         # ESLint (expo lint)
 ```
+
+## Integración continua
+
+Cada Pull Request a `main` y cada push a `main` ejecutan en GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), dentro de `app-eventos/`:
+
+1. `npm ci`
+2. `npm run test:domain`
+3. `npx tsc --noEmit`
+4. `npx expo lint`
+5. `npm test` (Jest)
+
+La CI no necesita las claves de Supabase: los tests no se conectan a la red. El resultado aparece en la propia Pull Request; si algún paso falla, la PR se marca en rojo con el detalle del error.
+
+**Propuesta:** exigir la CI en verde para fusionar en `main`. Un administrador del repositorio la activa en *Settings → Branches → Add branch ruleset* (o *Add rule*) para la rama `main`, marcando **Require status checks to pass** y eligiendo el check **Tests, tipos y lint**. El check solo aparece en la lista después de que la CI se haya ejecutado al menos una vez.
 
 > La lectura NFC requiere un dispositivo físico con NFC; no funciona en emuladores ni en web.
 

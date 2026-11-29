@@ -6,6 +6,7 @@ import {
   MAP_SEED_EVENTS,
 } from '../domain/map/mapMockData.ts';
 import {
+  DEMO_ACCESS_LOGS,
   DEMO_EVENTO,
   DEMO_NFC_TAGS,
   DEV_USERS_WITHOUT_WRISTBAND,
@@ -154,6 +155,129 @@ const EVENT_ID_REFERENCES: readonly (readonly [table: string, column: string])[]
   ['ranking_cache', 'evento_id'],
   ['faction_score_cache', 'evento_id'],
 ];
+
+/** Una columna que guarda el id de otra fila: `[tabla, columna]`. */
+type ColumnReference = readonly [table: string, column: string];
+
+/**
+ * Columnas locales que referencian `users`, `zones` y `stands`. `xp_transactions` no aparece:
+ * es append-only (Spec 04) y sus triggers impiden cambiarla.
+ */
+const USER_ID_REFERENCES: readonly ColumnReference[] = [
+  ['stands', 'owner_id'],
+  ['nfc_tags', 'user_id'],
+  ['stamps', 'user_id'],
+  ['ratings', 'user_id'],
+  ['leads', 'scanner_user_id'],
+  ['leads', 'scanned_user_id'],
+  ['access_logs', 'user_id'],
+  ['attendee_factions', 'user_id'],
+  ['user_stamps', 'user_id'],
+  ['stand_ratings', 'user_id'],
+  ['user_achievements', 'user_id'],
+  ['roulette_spins', 'user_id'],
+];
+
+const ZONE_ID_REFERENCES: readonly ColumnReference[] = [
+  ['stands', 'zone_id'],
+  ['nfc_tags', 'zone_id'],
+  ['access_logs', 'zone_id'],
+  ['cached_notifications', 'related_zone_id'],
+  ['zone_occupancy_cache', 'zone_id'],
+  ['flash_mission_alerts', 'zone_id'],
+];
+
+const STAND_ID_REFERENCES: readonly ColumnReference[] = [
+  ['nfc_tags', 'stand_id'],
+  ['stamps', 'stand_id'],
+  ['ratings', 'stand_id'],
+  ['stand_trivia', 'stand_id'],
+  ['user_stamps', 'stand_id'],
+  ['stand_ratings', 'stand_id'],
+  ['ranking_cache', 'stand_id'],
+];
+
+/**
+ * IDs del seed local antiguo (anterior a la Spec 06) y el UUID v4 fijo al que pasan. Los
+ * usuarios, zonas y estands se asocian a su equivalente de la demo (`demoSeedData.ts`).
+ */
+const LEGACY_SEED_IDS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  users: {
+    'user-attendee-1': 'd1000000-0000-4000-8000-000000000001',
+    'user-attendee-2': 'd1000000-0000-4000-8000-000000000002',
+    'user-vip-1': 'd1000000-0000-4000-8000-000000000006',
+    'user-staff-1': 'd1000000-0000-4000-8000-000000000008',
+    'user-exhibitor-1': 'd1000000-0000-4000-8000-000000000010',
+  },
+  zones: {
+    'zone-auditorium': 'd2000000-0000-4000-8000-000000000001',
+    'zone-vip': 'd2000000-0000-4000-8000-000000000002',
+  },
+  stands: {
+    'stand-tech': 'd3000000-0000-4000-8000-000000000001',
+    'stand-ai': 'd3000000-0000-4000-8000-000000000002',
+  },
+  stamps: {
+    'stamp-1': 'e1000000-0000-4000-8000-000000000001',
+    'stamp-2': 'e1000000-0000-4000-8000-000000000002',
+    'stamp-3': 'e1000000-0000-4000-8000-000000000003',
+  },
+  ratings: {
+    'rating-1': 'e2000000-0000-4000-8000-000000000001',
+    'rating-2': 'e2000000-0000-4000-8000-000000000002',
+    'rating-3': 'e2000000-0000-4000-8000-000000000003',
+  },
+  leads: {
+    'lead-1': 'e3000000-0000-4000-8000-000000000001',
+    'lead-2': 'e3000000-0000-4000-8000-000000000002',
+  },
+  access_logs: {
+    'access-1': 'e4000000-0000-4000-8000-000000000001',
+    'access-2': 'e4000000-0000-4000-8000-000000000002',
+  },
+};
+
+/** Tablas transaccionales que reciben las columnas de sincronización de la Spec 07. */
+const TRANSACTIONAL_TABLES = ['stamps', 'ratings', 'leads', 'access_logs'] as const;
+
+/**
+ * SQL que crea la tabla temporal `<table>_id_map (old_id, new_id)` con las filas de `table`
+ * cuyo id no es un UUID: los IDs conocidos del seed antiguo reciben su UUID fijo y el resto,
+ * uno aleatorio.
+ */
+function createIdMap(table: string): string {
+  const knownIds = Object.entries(LEGACY_SEED_IDS[table] ?? {})
+    .map(([oldId, newId]) => `WHEN '${oldId}' THEN '${newId}'`)
+    .join(' ');
+  const newId = knownIds.length > 0 ? `CASE id ${knownIds} ELSE ${SQLITE_UUID_V4} END` : SQLITE_UUID_V4;
+  return `CREATE TEMP TABLE ${table}_id_map AS
+      SELECT id AS old_id, ${newId} AS new_id FROM ${table} WHERE NOT (${isSqliteUuid('id')});`;
+}
+
+/**
+ * SQL que cambia el id de las filas de `table` según `<table>_id_map` y actualiza las columnas que
+ * lo referencian. Si el UUID destino ya existe (p. ej. el seed de la demo ya creó a Ana), la fila
+ * antigua se fusiona con él: sus referencias pasan a la existente y la antigua se borra. Si una
+ * referencia choca con una restricción UNIQUE (el mismo sello en las dos filas), se conserva la de
+ * la fila existente.
+ */
+function remapIds(table: string, references: readonly ColumnReference[]): string {
+  const map = `${table}_id_map`;
+  return `
+    UPDATE OR IGNORE ${table}
+      SET id = (SELECT new_id FROM ${map} WHERE old_id = ${table}.id)
+      WHERE id IN (SELECT old_id FROM ${map});
+    ${references
+      .map(
+        ([refTable, column]) => `UPDATE OR IGNORE ${refTable}
+      SET ${column} = (SELECT new_id FROM ${map} WHERE old_id = ${refTable}.${column})
+      WHERE ${column} IN (SELECT old_id FROM ${map});
+    DELETE FROM ${refTable} WHERE ${column} IN (SELECT old_id FROM ${map});`,
+      )
+      .join('\n    ')}
+    DELETE FROM ${table} WHERE id IN (SELECT old_id FROM ${map});
+    DROP TABLE ${map};`;
+}
 
 const SEED_EVENTO_1_ID = '00000000-0000-4000-8000-000000000001';
 const SEED_EVENTO_2_ID = '00000000-0000-4000-8000-000000000002';
@@ -513,6 +637,52 @@ const MIGRATIONS: string[] = [
     DELETE FROM eventos WHERE id IN (SELECT old_id FROM evento_id_map);
     DROP TABLE evento_id_map;
   `,
+  // 8 (TASK-15): columnas de sincronización de la Spec 07 en las tablas transaccionales y paso a
+  // UUID v4 de los IDs del seed antiguo (`user-attendee-1`, `zone-vip`, `stand-tech`,
+  // `stamp-1`…), que Supabase rechazaría. Las FK no tienen ON UPDATE CASCADE, así que se
+  // actualizan a mano; `defer_foreign_keys` aplaza su comprobación al COMMIT de la migración.
+  // Las filas existentes quedan 'synced' (vienen del seed o de Supabase, como en la migración 4);
+  // las nuevas nacen 'pending'.
+  `
+    PRAGMA defer_foreign_keys = ON;
+
+    ${TRANSACTIONAL_TABLES.map(
+      (table) => `ALTER TABLE ${table} ADD COLUMN updated_at TEXT;
+    ALTER TABLE ${table} ADD COLUMN deleted_at TEXT;
+    ALTER TABLE ${table} ADD COLUMN sync_status TEXT NOT NULL DEFAULT 'pending'
+      CHECK (sync_status IN ('pending', 'synced'));
+    UPDATE ${table} SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), sync_status = 'synced';
+    CREATE INDEX idx_${table}_sync_status ON ${table}(sync_status);`,
+    ).join('\n    ')}
+
+    ${createIdMap('users')}
+    ${remapIds('users', USER_ID_REFERENCES)}
+
+    ${createIdMap('zones')}
+    ${remapIds('zones', ZONE_ID_REFERENCES)}
+
+    ${createIdMap('stands')}
+    ${remapIds('stands', STAND_ID_REFERENCES)}
+
+    -- La migración 4 copió stamps → user_stamps y ratings → stand_ratings con el mismo id.
+    ${createIdMap('stamps')}
+    UPDATE OR IGNORE user_stamps
+      SET id = (SELECT new_id FROM stamps_id_map WHERE old_id = user_stamps.id)
+      WHERE id IN (SELECT old_id FROM stamps_id_map);
+    ${remapIds('stamps', [])}
+
+    ${createIdMap('ratings')}
+    UPDATE OR IGNORE stand_ratings
+      SET id = (SELECT new_id FROM ratings_id_map WHERE old_id = stand_ratings.id)
+      WHERE id IN (SELECT old_id FROM ratings_id_map);
+    ${remapIds('ratings', [])}
+
+    ${createIdMap('leads')}
+    ${remapIds('leads', [])}
+
+    ${createIdMap('access_logs')}
+    ${remapIds('access_logs', [])}
+  `,
 ];
 
 /**
@@ -589,10 +759,11 @@ export async function seedBaseMapData(database: SQLiteDatabase): Promise<void> {
       );
     }
 
+    // Datos de ejemplo locales: no se suben a Supabase.
     for (const accessLog of MAP_MOCK_ACCESS_LOGS) {
       await database.runAsync(
-        `INSERT OR IGNORE INTO access_logs (id, user_id, zone_id, action, timestamp)
-         VALUES (?, ?, ?, ?, ?)`,
+        `INSERT OR IGNORE INTO access_logs (id, user_id, zone_id, action, timestamp, sync_status)
+         VALUES (?, ?, ?, ?, ?, 'synced')`,
         accessLog.id,
         accessLog.user_id,
         accessLog.zone_id,
@@ -671,6 +842,20 @@ export async function seedDevData(database: SQLiteDatabase): Promise<void> {
         tag.user_id,
         tag.stand_id,
         tag.zone_id,
+      );
+    }
+
+    for (const accessLog of DEMO_ACCESS_LOGS) {
+      await database.runAsync(
+        `INSERT OR IGNORE INTO access_logs (
+           id, user_id, zone_id, action, timestamp, updated_at, sync_status
+         ) VALUES (?, ?, ?, ?, ?, ?, 'synced')`,
+        accessLog.id,
+        accessLog.user_id,
+        accessLog.zone_id,
+        accessLog.action,
+        accessLog.timestamp,
+        accessLog.timestamp,
       );
     }
   });

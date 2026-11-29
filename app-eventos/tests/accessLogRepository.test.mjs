@@ -8,7 +8,7 @@ const ZONE_ID = '22222222-2222-4222-8222-222222222222';
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const ISO_8601 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
-// Tabla access_logs tal y como quedará tras TASK-15 (con sync_status).
+// Tabla access_logs tal y como queda tras la migración 8 (TASK-15), sin las FK a users y zones.
 function openDatabase() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(`
@@ -18,7 +18,9 @@ function openDatabase() {
       zone_id TEXT,
       action TEXT NOT NULL CHECK (action IN ('ENTRY', 'EXIT')),
       timestamp TEXT DEFAULT CURRENT_TIMESTAMP,
-      sync_status TEXT NOT NULL
+      updated_at TEXT,
+      deleted_at TEXT,
+      sync_status TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('pending', 'synced'))
     );
   `);
   return {
@@ -48,6 +50,8 @@ test('registra una entrada con UUID v4, hora ISO 8601 y sync_status pending', as
   assert.equal(row.zone_id, ZONE_ID);
   assert.equal(row.action, 'ENTRY');
   assert.equal(row.timestamp, log.timestamp);
+  assert.equal(row.updated_at, log.timestamp);
+  assert.equal(row.deleted_at, null);
   assert.equal(row.sync_status, 'pending');
   sqlite.close();
 });

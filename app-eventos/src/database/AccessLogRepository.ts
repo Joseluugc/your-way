@@ -13,7 +13,7 @@ import type { AccessAction, UUID } from '../domain/map/mapTypes';
 /**
  * Guarda en SQLite las entradas y salidas del control de puertas.
  * Rechaza dobles entradas y salidas sin entrada (AccessSequenceError).
- * Requiere la columna access_logs.sync_status (TASK-15).
+ * Las columnas de sincronización las añade la migración 8 (TASK-15).
  */
 export class AccessLogRepository {
   private readonly database: SQLiteDatabase;
@@ -46,12 +46,13 @@ export class AccessLogRepository {
     }
 
     await this.database.runAsync(
-      `INSERT INTO access_logs (id, user_id, zone_id, action, timestamp, sync_status)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO access_logs (id, user_id, zone_id, action, timestamp, updated_at, sync_status)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
       log.id,
       log.user_id,
       log.zone_id,
       log.action,
+      log.timestamp,
       log.timestamp,
       log.sync_status,
     );

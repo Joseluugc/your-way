@@ -4,7 +4,7 @@ import type { AccessAction, UUID } from '../map/mapTypes';
 /**
  * Estado de sincronización de un access log. Las filas nuevas nacen
  * pendientes para que la sincronización con Supabase las suba después.
- * Si TASK-15 fija otro valor, solo hay que cambiar estas constantes.
+ * Mismos valores que la columna access_logs.sync_status (migración 8, TASK-15).
  */
 export type AccessLogSyncStatus = 'pending' | 'synced';
 export const ACCESS_LOG_PENDING_STATUS: AccessLogSyncStatus = 'pending';

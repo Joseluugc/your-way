@@ -98,7 +98,8 @@ test('la migración nº 4 crea las tablas de gamificación y stands.zone_id', as
 test('copia stamps → user_stamps y ratings → stand_ratings sin generar XP', async () => {
   const temp = await createVersion3Database();
   try {
-    await runInitialize(temp.database);
+    // Solo hasta la migración 4: la 8 (TASK-15) pasa después los IDs `stamp-1`… a UUID.
+    await runMigrations(temp.database, 4);
 
     const stamps = temp.sqlite
       .prepare('SELECT * FROM user_stamps ORDER BY id')

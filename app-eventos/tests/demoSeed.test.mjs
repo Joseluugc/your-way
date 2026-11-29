@@ -201,6 +201,13 @@ test('[US-06.1] el seed local carga exactamente los mismos datos que supabase/se
       byId(seedRows('nfc_tags')),
     );
 
+    assert.deepEqual(
+      local(
+        "SELECT id, user_id, zone_id, action, timestamp FROM access_logs WHERE id LIKE 'd6%'",
+      ),
+      byId(seedRows('access_logs')),
+    );
+
     const [seedEvento] = seedRows('eventos');
     assert.equal(seedEvento.id, DEMO_EVENTO.id);
     assert.ok(temp.sqlite.prepare('SELECT 1 FROM eventos WHERE id = ?').get(seedEvento.id));
@@ -267,7 +274,7 @@ test('[US-06.1] cargar el seed local dos veces no duplica filas', async () => {
 test('[US-06.1] [US-08.1] seed.sql es idempotente: cada INSERT usa ON CONFLICT (...) DO NOTHING', () => {
   const inserts = SEED_SQL.match(/^INSERT INTO /gm) ?? [];
   const guarded = SEED_SQL.match(/^ON CONFLICT \([^)]+\) DO NOTHING;$/gm) ?? [];
-  assert.equal(inserts.length, 6);
+  assert.equal(inserts.length, 7);
   assert.equal(guarded.length, inserts.length);
 });
 

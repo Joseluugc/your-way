@@ -33,6 +33,7 @@ Los roles se cambian de momento desde el panel (*Table Editor → users*). Desde
 - 3 zonas: *Pabellón General* (300 personas, `ATTENDEE`), *Zona VIP & Lounge* (50, `VIP`) y *Backstage Staff* (20, `STAFF`).
 - 4 estands en el plano (coordenadas de 0 a 100).
 - 17 etiquetas NFC, listadas abajo.
+- 119 registros de entrada (`access_logs`, sin usuario) para que el mapa muestre los tres niveles de aforo: Pabellón General al 20 % (verde), Zona VIP al 80 % (naranja) y Backstage al 95 % (rojo).
 
 ## UIDs NFC asignados
 

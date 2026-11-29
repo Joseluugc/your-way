@@ -6,10 +6,10 @@
  * `tests/demoSeed.test.mjs` falla si ambos divergen.
  *
  * Los UUID siguen el formato v4 (versión 4, variante 8) con un prefijo por entidad:
- * d1 = usuarios, d2 = zonas, d3 = estands, d4 = etiquetas NFC.
+ * d1 = usuarios, d2 = zonas, d3 = estands, d4 = etiquetas NFC, d6 = registros de acceso.
  */
 import { MAP_SEED_EVENTS } from '../domain/map/mapMockData.ts';
-import type { UserRole } from '../domain/map/mapTypes.ts';
+import type { AccessLog, UserRole } from '../domain/map/mapTypes.ts';
 
 export type NfcTagType = 'USER_WRISTBAND' | 'STAND_POINT' | 'ZONE_CHECKPOINT';
 
@@ -121,3 +121,26 @@ export const DEMO_NFC_TAGS: DemoNfcTag[] = [
     zone_id: zone.id,
   })),
 ];
+
+/**
+ * Entradas a cada zona para que la demo muestre los tres niveles de aforo
+ * (`calculateZoneOccupancy`): Pabellón General 60/300 = 20 % (verde), Zona VIP 40/50 = 80 %
+ * (naranja) y Backstage 19/20 = 95 % (rojo). Son entradas de público sin pulsera
+ * (`user_id` NULL), así que el control de puertas no bloquea a los usuarios de la demo.
+ */
+export const DEMO_ACCESS_LOG_COUNTS: readonly (readonly [zoneId: string, entries: number])[] = [
+  [DEMO_ZONES[0].id, 60],
+  [DEMO_ZONES[1].id, 40],
+  [DEMO_ZONES[2].id, 19],
+];
+
+export const DEMO_ACCESS_LOGS: AccessLog[] = DEMO_ACCESS_LOG_COUNTS.flatMap(([zoneId, entries], zoneIndex) =>
+  Array.from({ length: entries }, (_, index) => ({
+    id: uuid('d6', (zoneIndex + 1) * 1000 + index + 1),
+    user_id: null,
+    zone_id: zoneId,
+    action: 'ENTRY' as const,
+    // Durante el evento demo (10:00-11:30 UTC), una entrada por minuto.
+    timestamp: new Date(Date.UTC(2026, 10, 15, 10, index)).toISOString(),
+  })),
+);

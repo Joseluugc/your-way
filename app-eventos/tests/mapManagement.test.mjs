@@ -206,6 +206,16 @@ test('migration adds event and sync columns without discarding existing stands',
         '${existingEventId}', 'Evento existente', '2020-01-01T10:00:00Z',
         '2020-01-01T11:00:00Z', 'Sala', NULL, '2020-01-01T00:00:00Z', 'synced'
       );
+      -- Caché de avisos tal y como la deja la migración 2.
+      CREATE TABLE cached_notifications (
+        id TEXT PRIMARY KEY NOT NULL,
+        type TEXT NOT NULL,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        related_zone_id TEXT,
+        received_at TEXT NOT NULL,
+        is_read INTEGER NOT NULL DEFAULT 0
+      );
       PRAGMA user_version = 2;
     `);
 

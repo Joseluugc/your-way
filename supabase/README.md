@@ -13,7 +13,7 @@ Ejecutar en el **SQL Editor** de Supabase, en este orden:
 | 3 | `migrations/0003_core_audit.sql` | UUID, auditoría (`created_at`, `updated_at`, `deleted_at`), trigger de `updated_at`, índices y RLS de las 8 tablas principales (Spec 06) |
 | 4 | `migrations/0004_auth_roles.sql` | Login con email y contraseña: `eventos.codigo`, `evento_miembros`, alta automática en `users` como `ATTENDEE`, protección de `role` y RLS por rol de `users` y `evento_miembros` (Spec 08) |
 | 5 | `seed.sql` | Datos de la demo en vivo (Spec 06) y miembros del evento demo `YWDEMO` (Spec 08) |
-| 6 | `seed_auth.sql` | **Solo en el proyecto de desarrollo.** Cuentas de login de Elena (STAFF) y Ana (ATTENDEE) (Spec 08) |
+| 6 | `seed_auth.sql` | **Solo en el proyecto de desarrollo.** Cuentas de login de Elena (STAFF), Ana (ATTENDEE), María (VIP) y Carlos (EXHIBITOR) (Spec 08) |
 
 Tras aplicar `0004`, en el panel (*Authentication → Sign In / Providers*):
 

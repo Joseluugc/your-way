@@ -19,7 +19,7 @@ npm test                 # Jest (__tests__/ y tests/*.test.mjs)
 npx expo install <pkg>   # SIEMPRE para añadir dependencias
 ```
 
-Ejecuta lint, typecheck y tests antes de dar una tarea por terminada.
+Ejecuta lint, typecheck y tests antes de dar una tarea por terminada. La CI (`.github/workflows/ci.yml`) ejecuta `test:domain`, `tsc`, `expo lint` y `npm test` en cada PR y push a `main`.
 
 Requiere `app-eventos/.env.local` con `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_KEY` (ver `.env.example`); `src/lib/supabase.ts` lanza un error al importarse si faltan.
 

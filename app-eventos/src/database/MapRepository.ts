@@ -206,13 +206,14 @@ export class MapRepository implements MapSyncRepositoryPort {
 
       for (const accessLog of snapshot.access_logs) {
         await this.database.runAsync(
-          `INSERT INTO access_logs (id, user_id, zone_id, action, timestamp)
-           VALUES (?, ?, ?, ?, ?)
+          `INSERT INTO access_logs (id, user_id, zone_id, action, timestamp, sync_status)
+           VALUES (?, ?, ?, ?, ?, 'synced')
            ON CONFLICT(id) DO UPDATE SET
              user_id = excluded.user_id,
              zone_id = excluded.zone_id,
              action = excluded.action,
-             timestamp = excluded.timestamp`,
+             timestamp = excluded.timestamp,
+             sync_status = 'synced'`,
           accessLog.id,
           accessLog.user_id,
           accessLog.zone_id,

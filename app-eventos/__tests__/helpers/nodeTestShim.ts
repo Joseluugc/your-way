@@ -19,6 +19,11 @@ const STORY_BY_FILE: Record<string, string> = {
   'mapManagement.test.mjs': '[US-03.4]',
   'mapOfflineSync.test.mjs': '[US-03.4]',
   'occupancy.test.mjs': '[US-03.2]',
+  // Lectura y resolución de tags NFC (prueba de concepto de la Spec 02).
+  'nfcPoc.test.mjs': '[US-02.2]',
+  // Validador de accesos y registro de entradas/salidas (Spec 05).
+  'accessValidator.test.mjs': '[US-5.2]',
+  'accessLogRepository.test.mjs': '[US-5.2]',
 };
 
 export default function test(name: string, fn: () => unknown): void {

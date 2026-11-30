@@ -1,0 +1,78 @@
+import type { RolEvento } from '../auth/authTypes';
+import { esRolEvento } from '../auth/sesion.ts';
+
+/** Resultado de la RPC `unirse_a_evento` (Spec 09). */
+export type ResultadoUnion =
+  | { resultado: 'unido' | 'ya_miembro'; eventoId: string; titulo: string; rol: RolEvento }
+  | { resultado: 'no_existe' | 'finalizado' | 'en_otro_evento' | 'es_admin' };
+
+export interface MiembroEvento {
+  userId: string;
+  nombre: string;
+  rol: RolEvento;
+}
+
+/**
+ * Pertenencia a eventos. Lo implementa `src/sync/supabaseMembresia.ts`.
+ * Todas las operaciones requieren sesión y red: nada se encola.
+ */
+export interface MembresiaRemotePort {
+  unirse(codigo: string): Promise<ResultadoUnion>;
+  abandonar(): Promise<void>;
+  finalizarEvento(eventoId: string): Promise<void>;
+  listarMiembros(eventoId: string): Promise<MiembroEvento[]>;
+  cambiarRol(eventoId: string, userId: string, rol: RolEvento): Promise<void>;
+}
+
+const RESULTADOS_SIN_EVENTO = ['no_existe', 'finalizado', 'en_otro_evento', 'es_admin'] as const;
+
+/**
+ * Lee el `jsonb` que devuelve la RPC `unirse_a_evento` (`resultado`, `evento_id`, `titulo`,
+ * `rol`). Lanza un error si no tiene la forma esperada.
+ */
+export function parsearResultadoUnion(valor: unknown): ResultadoUnion {
+  if (typeof valor === 'object' && valor !== null) {
+    const { resultado, evento_id, titulo, rol } = valor as Record<string, unknown>;
+    if (
+      (resultado === 'unido' || resultado === 'ya_miembro') &&
+      typeof evento_id === 'string' &&
+      typeof titulo === 'string' &&
+      esRolEvento(rol)
+    ) {
+      return { resultado, eventoId: evento_id, titulo, rol };
+    }
+    const sinEvento = RESULTADOS_SIN_EVENTO.find((posible) => posible === resultado);
+    if (sinEvento) return { resultado: sinEvento };
+  }
+  throw new Error('La respuesta de unirse_a_evento no tiene la forma esperada.');
+}
+
+/** Mensaje que ve el usuario tras intentar unirse. */
+export function mensajeResultadoUnion(resultado: ResultadoUnion): string {
+  switch (resultado.resultado) {
+    case 'unido':
+      return resultado.rol === 'STAFF'
+        ? `Te has unido a «${resultado.titulo}» como staff`
+        : `Te has unido a «${resultado.titulo}»`;
+    case 'ya_miembro':
+      return `Ya eres miembro de «${resultado.titulo}»`;
+    case 'en_otro_evento':
+      return 'Ya perteneces a otro evento. Abandónalo para unirte a este';
+    case 'es_admin':
+      return 'Los administradores no se unen a eventos';
+    case 'finalizado':
+      return 'Este evento ha finalizado';
+    case 'no_existe':
+      return 'No existe ningún evento con ese código';
+  }
+}
+
+/** Mensajes que se muestran antes de llamar a Supabase. */
+export const MENSAJE_CODIGO_INVALIDO = 'El código tiene 6 letras o números';
+export const MENSAJE_QR_AJENO = 'Este QR no es de un evento de Your Way';
+export const MENSAJE_SIN_PERMISO_CAMARA = 'Sin permiso de cámara. Escribe el código del evento.';
+export const MENSAJE_SIN_RED_UNIRSE = 'Necesitas conexión para unirte a un evento';
+export const MENSAJE_SIN_RED_MIEMBROS = 'Necesitas conexión para gestionar miembros';
+export const MENSAJE_SIN_RED_FINALIZAR = 'Necesitas conexión para finalizar el evento';
+export const MENSAJE_SIN_RED_ABANDONAR = 'Necesitas conexión para abandonar el evento';
+export const MENSAJE_ERROR_MEMBRESIA = 'No se pudo completar la operación. Inténtalo de nuevo.';

@@ -110,24 +110,34 @@ async function fetchTableRows(table: string, columns: string): Promise<unknown[]
   }
 }
 
+/**
+ * Usuarios relacionados con el plano. Spec 09: `users.role` ya es el rol global (ADMIN/USER);
+ * el `role` local es el rol del usuario en su evento (`evento_miembros.rol`). Si no es miembro
+ * de un evento visible para quien sincroniza (la RLS no devuelve la fila), se guarda ATTENDEE.
+ */
 async function fetchReferencedUsers(ids: string[]): Promise<MapSyncUser[]> {
   const users: MapSyncUser[] = [];
 
   for (let offset = 0; offset < ids.length; offset += PAGE_SIZE) {
     const pageIds = ids.slice(offset, offset + PAGE_SIZE);
-    const { data, error } = await supabase
-      .from('users')
-      .select('id, name, email, role, company, linkedin_url, created_at')
-      .in('id', pageIds);
-    if (error) {
-      throw new Error(`No se pudieron sincronizar los usuarios relacionados: ${error.message}`);
+    const [usersResult, membersResult] = await Promise.all([
+      supabase.from('users').select('id, name, email, company, linkedin_url, created_at').in('id', pageIds),
+      supabase.from('evento_miembros').select('user_id, rol').in('user_id', pageIds).is('deleted_at', null),
+    ]);
+    if (usersResult.error) {
+      throw new Error(`No se pudieron sincronizar los usuarios relacionados: ${usersResult.error.message}`);
+    }
+    if (membersResult.error) {
+      throw new Error(`No se pudo sincronizar el rol de los usuarios: ${membersResult.error.message}`);
     }
 
-    const rows: unknown = data;
-    if (!Array.isArray(rows)) {
+    const rows: unknown = usersResult.data;
+    const memberRows: unknown = membersResult.data;
+    if (!Array.isArray(rows) || !Array.isArray(memberRows)) {
       throw new Error('La respuesta remota de usuarios no tiene el formato esperado.');
     }
-    users.push(...rows.map(parseMapUser));
+    const roleByUser = new Map(memberRows.map(parseMemberRole));
+    users.push(...rows.map((row) => parseMapUser(row, roleByUser)));
   }
 
   return users;
@@ -212,14 +222,19 @@ function parseAccessLog(value: unknown): AccessLog {
   };
 }
 
-function parseMapUser(value: unknown): MapSyncUser {
+function parseMemberRole(value: unknown): [string, UserRole] {
+  if (!isRecord(value) || !isUuid(value.user_id) || !isUserRole(value.rol) || value.rol === null) {
+    throw new Error('La respuesta remota contiene un miembro de evento con datos inválidos.');
+  }
+  return [value.user_id, value.rol];
+}
+
+function parseMapUser(value: unknown, roleByUser: ReadonlyMap<string, UserRole>): MapSyncUser {
   if (
     !isRecord(value) ||
     !isUuid(value.id) ||
     typeof value.name !== 'string' ||
     typeof value.email !== 'string' ||
-    !isUserRole(value.role) ||
-    value.role === null ||
     !isNullableString(value.company) ||
     !isNullableString(value.linkedin_url) ||
     !isNullableTimestamp(value.created_at)
@@ -231,7 +246,7 @@ function parseMapUser(value: unknown): MapSyncUser {
     id: value.id,
     name: value.name,
     email: value.email,
-    role: value.role,
+    role: roleByUser.get(value.id) ?? 'ATTENDEE',
     company: value.company,
     linkedin_url: value.linkedin_url,
     created_at: value.created_at,

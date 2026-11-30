@@ -5,11 +5,15 @@
  * - `online = false`: las consultas fallan como sin conexión (la sesión guardada sigue).
  * - `hasSession = false`: no hay sesión iniciada; `ensureSession` devuelve `false` (Spec 08).
  * - `failNextUpsert()`: la siguiente subida falla (corte de red a mitad de sincronización).
+ * - `rejectNextUpsertWith(error)`: la siguiente subida la rechaza Postgres con ese error
+ *   (p. ej. `23505` por un código repetido o por un segundo evento activo, Spec 09).
  * - El "servidor" asigna `updated_at` con su propio reloj, como el trigger de Supabase,
  *   e ignora el que envíe el cliente.
  */
 type Row = Record<string, unknown> & { id: string; updated_at: string };
 type Result = { data: Row[] | null; error: Error | null };
+/** Error de PostgREST: `code` es el SQLSTATE de Postgres. */
+export type PostgresError = Error & { code: string };
 
 class FakeEventosRemote {
   online = true;
@@ -17,18 +21,24 @@ class FakeEventosRemote {
   readonly rows = new Map<string, Row>();
   readonly upserts: Record<string, unknown>[][] = [];
   private shouldFailUpsert = false;
+  private nextUpsertError: PostgresError | null = null;
   private clock = Date.parse('2026-11-20T09:00:00.000Z');
 
   reset(): void {
     this.online = true;
     this.hasSession = true;
     this.shouldFailUpsert = false;
+    this.nextUpsertError = null;
     this.rows.clear();
     this.upserts.length = 0;
   }
 
   failNextUpsert(): void {
     this.shouldFailUpsert = true;
+  }
+
+  rejectNextUpsertWith(code: string, message: string): void {
+    this.nextUpsertError = Object.assign(new Error(message), { code });
   }
 
   /** Cambio hecho por otro dispositivo directamente en el servidor. */
@@ -42,6 +52,11 @@ class FakeEventosRemote {
       this.shouldFailUpsert = false;
       return { error: new Error('Network request failed') };
     }
+    if (this.nextUpsertError) {
+      const error = this.nextUpsertError;
+      this.nextUpsertError = null;
+      return { error };
+    }
     this.upserts.push(rows);
     for (const row of rows) {
       const id = row.id as string;
@@ -50,13 +65,14 @@ class FakeEventosRemote {
     return { error: null };
   }
 
-  select(cursor: string | null, limit: number): Result {
+  /** Como PostgREST: devuelve exactamente las columnas pedidas, con `null` si no tienen valor. */
+  select(columns: string[], cursor: string | null, limit: number): Result {
     if (!this.online) return { data: null, error: new Error('Network request failed') };
     const data = [...this.rows.values()]
       .filter((row) => cursor === null || row.updated_at > cursor)
       .sort((a, b) => a.updated_at.localeCompare(b.updated_at))
       .slice(0, limit)
-      .map((row) => ({ ...row }));
+      .map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null])) as Row);
     return { data, error: null };
   }
 
@@ -71,8 +87,10 @@ export const mockEventosRemote = new FakeEventosRemote();
 class QueryBuilder implements PromiseLike<Result> {
   private cursor: string | null = null;
   private max = Number.POSITIVE_INFINITY;
+  private columns: string[] = [];
 
-  select(): this {
+  select(columns: string): this {
+    this.columns = columns.split(',').map((column) => column.trim());
     return this;
   }
 
@@ -98,7 +116,7 @@ class QueryBuilder implements PromiseLike<Result> {
     onfulfilled?: ((value: Result) => TResult1 | PromiseLike<TResult1>) | null,
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
   ): PromiseLike<TResult1 | TResult2> {
-    return Promise.resolve(mockEventosRemote.select(this.cursor, this.max)).then(
+    return Promise.resolve(mockEventosRemote.select(this.columns, this.cursor, this.max)).then(
       onfulfilled,
       onrejected,
     );

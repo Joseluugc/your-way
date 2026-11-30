@@ -17,10 +17,11 @@ jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ estado:
 const mockedSync = jest.mocked(syncEventos);
 
 function Consumer() {
-  const { requestSync, lastSyncedAt } = useSync();
+  const { requestSync, lastSyncedAt, conflictoEventoActivo } = useSync();
   return (
     <Pressable onPress={requestSync}>
       <Text>{lastSyncedAt ? 'sincronizado' : 'sin sincronizar'}</Text>
+      {conflictoEventoActivo ? <Text>evento activo en el servidor</Text> : null}
     </Pressable>
   );
 }
@@ -36,7 +37,7 @@ describe('[US-07.1] [US-07.3] disparadores de la sincronización (SyncProvider)'
     jest.clearAllMocks();
     mockNetwork = { isConnected: true, isInternetReachable: true };
     mockEstado = 'con-sesion';
-    mockedSync.mockResolvedValue(undefined);
+    mockedSync.mockResolvedValue({ conflictoEventoActivo: false });
   });
 
   it('[US-08.2] sin sesión no sincroniza; al iniciar sesión sincroniza', async () => {
@@ -96,5 +97,15 @@ describe('[US-07.1] [US-07.3] disparadores de la sincronización (SyncProvider)'
   it('[US-07.1] useSync fuera del proveedor lanza un error claro', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     await expect(render(<Consumer />)).rejects.toThrow('useSync debe usarse dentro de SyncProvider.');
+  });
+
+  it('[US-09.1] expone el conflicto de evento activo de la última sincronización', async () => {
+    mockedSync.mockResolvedValue({ conflictoEventoActivo: true });
+    await render(tree());
+    expect(await screen.findByText('evento activo en el servidor')).toBeOnTheScreen();
+
+    mockedSync.mockResolvedValue({ conflictoEventoActivo: false });
+    await fireEvent.press(screen.getByText('sincronizado'));
+    await waitFor(() => expect(screen.queryByText('evento activo en el servidor')).toBeNull());
   });
 });

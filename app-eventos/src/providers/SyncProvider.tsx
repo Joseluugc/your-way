@@ -18,6 +18,11 @@ interface SyncContextValue {
   requestSync: () => void;
   /** Hora local de la última sincronización correcta (solo en memoria). */
   lastSyncedAt: Date | null;
+  /**
+   * La última sincronización no pudo subir un evento porque el ADMIN ya tiene otro activo en
+   * Supabase (Spec 09). El evento sigue `pending`.
+   */
+  conflictoEventoActivo: boolean;
 }
 
 const SyncContext = createContext<SyncContextValue | null>(null);
@@ -31,11 +36,15 @@ export function SyncProvider({ children }: PropsWithChildren) {
   const { estado } = useAuth();
   const networkState = useNetworkState();
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+  const [conflictoEventoActivo, setConflictoEventoActivo] = useState(false);
   const wasOnline = useRef<boolean | null>(null);
 
   const requestSync = useCallback(() => {
     syncEventos(database)
-      .then(() => setLastSyncedAt(new Date()))
+      .then((resultado) => {
+        setLastSyncedAt(new Date());
+        setConflictoEventoActivo(resultado.conflictoEventoActivo);
+      })
       .catch((error: unknown) => {
         console.warn('Sincronización de eventos fallida; se reintentará más tarde.', error);
       });
@@ -56,7 +65,10 @@ export function SyncProvider({ children }: PropsWithChildren) {
     }
   }, [online, requestSync]);
 
-  const value = useMemo(() => ({ requestSync, lastSyncedAt }), [requestSync, lastSyncedAt]);
+  const value = useMemo(
+    () => ({ requestSync, lastSyncedAt, conflictoEventoActivo }),
+    [requestSync, lastSyncedAt, conflictoEventoActivo],
+  );
 
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;
 }

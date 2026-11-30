@@ -684,7 +684,7 @@ const MIGRATIONS: string[] = [
     ${createIdMap('access_logs')}
     ${remapIds('access_logs', [])}
   `,
-  // 9 (TASK-26): gestion local de salas por evento y persistencia de puntos en el plano.
+  // 10 (TASK-26): gestion local de salas por evento y persistencia de puntos en el plano.
   `
     ALTER TABLE zones ADD COLUMN evento_id TEXT REFERENCES eventos(id) ON DELETE CASCADE;
     ALTER TABLE zones ADD COLUMN map_x REAL;
@@ -696,6 +696,16 @@ const MIGRATIONS: string[] = [
       SELECT id FROM eventos ORDER BY fecha_inicio, id LIMIT 1
     ) WHERE evento_id IS NULL;
     CREATE INDEX idx_zones_evento_id ON zones(evento_id);
+  `,
+  // 11 (Spec 09): códigos para unirse (asistentes y staff), organizador y fin del evento.
+  // `finalizado_at` NULL = activo; solo lo cambia la RPC `finalizar_evento` y aquí solo se baja.
+  // Se borra el cursor de `eventos` para volver a bajar todos los eventos con las columnas nuevas.
+  `
+    ALTER TABLE eventos ADD COLUMN codigo TEXT;
+    ALTER TABLE eventos ADD COLUMN codigo_staff TEXT;
+    ALTER TABLE eventos ADD COLUMN organizador_id TEXT;
+    ALTER TABLE eventos ADD COLUMN finalizado_at TEXT;
+    DELETE FROM local_sync_state WHERE scope = 'eventos';
   `,
 ];
 

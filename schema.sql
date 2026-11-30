@@ -1,5 +1,5 @@
 -- Esquema base de la base central (Supabase / PostgreSQL).
--- Refleja el resultado de aplicar supabase/migrations/0001 a 0005 sobre el esquema inicial.
+-- Refleja el resultado de aplicar supabase/migrations/0001 a 0006 sobre el esquema inicial.
 -- Datos de la demo: supabase/seed.sql.
 
 -- Extensión usada por el valor por defecto de `eventos.id`.
@@ -54,6 +54,9 @@ CREATE TABLE zones (
     max_capacity INT NOT NULL,
     current_capacity INT DEFAULT 0,
     required_role user_role DEFAULT 'ATTENDEE',
+    evento_id UUID,
+    map_x FLOAT,
+    map_y FLOAT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at TIMESTAMPTZ
@@ -148,6 +151,11 @@ CREATE INDEX idx_eventos_updated_at ON eventos(updated_at);
 CREATE UNIQUE INDEX eventos_un_activo_por_admin ON eventos (organizador_id)
   WHERE finalizado_at IS NULL AND deleted_at IS NULL;
 
+ALTER TABLE zones
+  ADD CONSTRAINT zones_evento_id_fkey
+  FOREIGN KEY (evento_id) REFERENCES eventos(id) ON DELETE CASCADE;
+CREATE INDEX idx_zones_evento_id ON zones(evento_id);
+
 -- Sync (Spec 07): trigger y RLS en supabase/migrations/0001_eventos_sync.sql
 CREATE FUNCTION set_eventos_updated_at() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -200,8 +208,53 @@ END;
 $$;
 
 -- 10. Tabla de Notificaciones
--- Pendiente: el contrato de notificaciones lo define la Spec 03 (tipo, contenido,
--- zona relacionada y fecha). En local se cachean en `cached_notifications`.
+CREATE TYPE notification_type AS ENUM (
+    'ORGANIZATION_NOTICE',
+    'SCHEDULE_CHANGE',
+    'CAPACITY_ALERT'
+);
+
+CREATE TABLE notifications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    evento_id UUID REFERENCES eventos(id) ON DELETE CASCADE,
+    recipient_user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    type notification_type NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    content TEXT NOT NULL,
+    related_zone_id UUID REFERENCES zones(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at TIMESTAMPTZ
+);
+
+CREATE INDEX idx_notifications_evento_created ON notifications(evento_id, created_at DESC);
+
+CREATE TABLE device_push_tokens (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expo_push_token VARCHAR(255) NOT NULL,
+    platform VARCHAR(20) NOT NULL CHECK (platform IN ('android', 'ios', 'web')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at TIMESTAMPTZ,
+    UNIQUE (user_id, expo_push_token)
+);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'access_logs'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.access_logs;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'notifications'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.notifications;
+  END IF;
+END $$;
 
 -- 11. Gamificación, pasaporte digital y valoración (Spec 04)
 -- Migración: supabase/migrations/0002_gamification.sql (allí también se copian stamps/ratings).
@@ -395,6 +448,18 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   );
 $$;
 
+CREATE FUNCTION puede_gestionar_evento(p_evento_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT es_organizador(p_evento_id) OR EXISTS (
+    SELECT 1
+    FROM evento_miembros
+    WHERE evento_id = p_evento_id
+      AND user_id = auth.uid()
+      AND rol = 'STAFF'
+      AND deleted_at IS NULL
+  );
+$$;
+
 -- `codigo` y `codigo_staff` comparten espacio de unicidad (error 23505 si chocan).
 CREATE FUNCTION comprobar_codigos_evento() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
@@ -551,9 +616,11 @@ END;
 $$;
 
 REVOKE EXECUTE ON FUNCTION is_admin(), es_organizador(uuid), es_miembro(uuid),
+  puede_gestionar_evento(uuid),
   unirse_a_evento(text), abandonar_evento(), finalizar_evento(uuid)
   FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION is_admin(), es_organizador(uuid), es_miembro(uuid),
+  puede_gestionar_evento(uuid),
   unirse_a_evento(text), abandonar_evento(), finalizar_evento(uuid)
   TO authenticated;
 
@@ -578,6 +645,13 @@ CREATE POLICY eventos_update ON eventos FOR UPDATE TO authenticated
 DROP POLICY stands_select ON stands;
 CREATE POLICY stands_select ON stands FOR SELECT TO authenticated
   USING (evento_id IS NOT NULL AND (es_organizador(evento_id) OR es_miembro(evento_id)));
+DROP POLICY stands_insert ON stands;
+DROP POLICY stands_update ON stands;
+CREATE POLICY stands_insert ON stands FOR INSERT TO authenticated
+  WITH CHECK (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id));
+CREATE POLICY stands_update ON stands FOR UPDATE TO authenticated
+  USING (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id))
+  WITH CHECK (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id));
 
 -- RLS de `evento_miembros` (Spec 09): filas propias, del evento que organiza o del evento al
 -- que pertenece; sin INSERT desde el cliente (solo RPC); UPDATE (cambio de rol) solo el
@@ -588,3 +662,68 @@ CREATE POLICY evento_miembros_select ON evento_miembros FOR SELECT TO authentica
 CREATE POLICY evento_miembros_update ON evento_miembros FOR UPDATE TO authenticated
   USING (es_organizador(evento_id))
   WITH CHECK (es_organizador(evento_id));
+
+-- RLS del mapa, aforo y notificaciones (Spec 03; 0006_spec03_realtime_notifications_zones.sql).
+DROP POLICY zones_select ON zones;
+DROP POLICY IF EXISTS zones_insert ON zones;
+DROP POLICY IF EXISTS zones_update ON zones;
+CREATE POLICY zones_select ON zones FOR SELECT TO authenticated
+  USING (evento_id IS NOT NULL AND (es_organizador(evento_id) OR es_miembro(evento_id)));
+CREATE POLICY zones_insert ON zones FOR INSERT TO authenticated
+  WITH CHECK (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id));
+CREATE POLICY zones_update ON zones FOR UPDATE TO authenticated
+  USING (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id))
+  WITH CHECK (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id));
+
+DROP POLICY access_logs_select ON access_logs;
+CREATE POLICY access_logs_select ON access_logs FOR SELECT TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR EXISTS (
+      SELECT 1 FROM zones
+      WHERE zones.id = access_logs.zone_id
+        AND (es_organizador(zones.evento_id) OR es_miembro(zones.evento_id))
+    )
+  );
+REVOKE SELECT ON TABLE public.access_logs FROM PUBLIC, anon, authenticated;
+GRANT SELECT (id, zone_id, action, "timestamp", created_at, updated_at, deleted_at)
+  ON TABLE public.access_logs TO authenticated;
+
+CREATE TRIGGER trg_notifications_updated_at
+BEFORE INSERT OR UPDATE ON notifications
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE TRIGGER trg_device_push_tokens_updated_at
+BEFORE INSERT OR UPDATE ON device_push_tokens
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
+CREATE POLICY notifications_select ON notifications FOR SELECT TO authenticated
+  USING (
+    deleted_at IS NULL
+    AND (
+      recipient_user_id = auth.uid()
+      OR (evento_id IS NULL AND recipient_user_id IS NULL)
+      OR (
+        evento_id IS NOT NULL
+        AND (es_organizador(evento_id) OR es_miembro(evento_id))
+      )
+    )
+  );
+CREATE POLICY notifications_insert ON notifications FOR INSERT TO authenticated
+  WITH CHECK (
+    evento_id IS NOT NULL
+    AND recipient_user_id IS NULL
+    AND puede_gestionar_evento(evento_id)
+  );
+CREATE POLICY notifications_update ON notifications FOR UPDATE TO authenticated
+  USING (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id))
+  WITH CHECK (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id));
+
+ALTER TABLE device_push_tokens ENABLE ROW LEVEL SECURITY;
+CREATE POLICY device_push_tokens_select ON device_push_tokens FOR SELECT TO authenticated
+  USING (user_id = auth.uid());
+CREATE POLICY device_push_tokens_insert ON device_push_tokens FOR INSERT TO authenticated
+  WITH CHECK (user_id = auth.uid());
+CREATE POLICY device_push_tokens_update ON device_push_tokens FOR UPDATE TO authenticated
+  USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
+CREATE POLICY device_push_tokens_delete ON device_push_tokens FOR DELETE TO authenticated
+  USING (user_id = auth.uid());

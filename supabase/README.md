@@ -13,8 +13,9 @@ Ejecutar en el **SQL Editor** de Supabase, en este orden:
 | 3 | `migrations/0003_core_audit.sql` | UUID, auditoría (`created_at`, `updated_at`, `deleted_at`), trigger de `updated_at`, índices y RLS de las 8 tablas principales (Spec 06) |
 | 4 | `migrations/0004_auth_roles.sql` | Login con email y contraseña: `eventos.codigo`, `evento_miembros`, alta automática en `users` como `ATTENDEE`, protección de `role` y RLS por rol de `users` y `evento_miembros` (Spec 08) |
 | 5 | `migrations/0005_eventos_roles_union.sql` | Roles por evento: `users.role` pasa a `ADMIN`/`USER` y `evento_miembros.rol` guarda `STAFF`/`ATTENDEE`/`VIP`/`EXHIBITOR`; `codigo_staff`, `organizador_id` y `finalizado_at` en `eventos`; un evento activo por `ADMIN` y un evento a la vez por usuario; RPC `unirse_a_evento`, `abandonar_evento` y `finalizar_evento`; RLS de `eventos`, `stands` y `evento_miembros` por organizador y pertenencia (Spec 09) |
-| 6 | `seed.sql` | Datos de la demo en vivo (Spec 06), organizadora y miembros del evento demo `YWDEMO` con su rol (Spec 08 y 09) |
-| 7 | `seed_auth.sql` | **Solo en el proyecto de desarrollo.** Cuentas de login de Elena (ADMIN), Ana (ATTENDEE), María (VIP), Carlos (EXHIBITOR), Irene (ADMIN), Hugo y Nora (USER) (Spec 08 y 09) |
+| 6 | `migrations/0006_spec03_realtime_notifications_zones.sql` | Vinculación de salas al evento, políticas RLS por pertenencia/organización, aforo Realtime sin exponer `user_id`, notificaciones y tokens push (Spec 03) |
+| 7 | `seed.sql` | Datos de la demo en vivo (Spec 06), organizadora y miembros del evento demo `YWDEMO` con su rol (Spec 08 y 09) |
+| 8 | `seed_auth.sql` | **Solo en el proyecto de desarrollo.** Cuentas de login de Elena (ADMIN), Ana (ATTENDEE), María (VIP), Carlos (EXHIBITOR), Irene (ADMIN), Hugo y Nora (USER) (Spec 08 y 09) |
 
 Comprobaciones en `verificacion/`: `01_estructura_y_seed.sql` (Spec 06), `02_rls.sql` (sin DELETE) y `03_union_eventos.sql` (Spec 09, simula usuarios y lo deshace todo al terminar).
 
@@ -29,7 +30,7 @@ Roles (Spec 09):
 - **Por evento** (`evento_miembros.rol`): `STAFF` o `ATTENDEE` según el código con el que se une (`codigo_staff` o `codigo`); el organizador cambia el rol de cada miembro (así se asignan `VIP` y `EXHIBITOR`).
 - El `ADMIN` no es miembro de su evento: lo ve por `eventos.organizador_id`.
 
-- `../schema.sql` es el esquema base completo, equivalente a aplicar las migraciones. Un cambio de esquema nuevo va en un fichero numerado nuevo (`0006_…`); nunca se edita una migración ya aplicada.
+- `../schema.sql` es el esquema base completo, equivalente a aplicar las migraciones. Un cambio de esquema nuevo va en un fichero numerado nuevo (`0007_…`); nunca se edita una migración ya aplicada.
 - `seed.sql` es idempotente: usa UUID fijos e `INSERT … ON CONFLICT (id) DO NOTHING`, así que se puede ejecutar varias veces sin duplicar filas.
 - En modo desarrollo, la app carga los mismos datos con los mismos UUID (`app-eventos/src/database/demoSeedData.ts`). El test `app-eventos/tests/demoSeed.test.mjs` falla si `seed.sql` y ese fichero divergen.
 

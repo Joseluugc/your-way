@@ -16,9 +16,11 @@ import EventMapCanvas, {
 } from '../components/EventMapCanvas';
 import { MapRepository } from '../database/MapRepository';
 import { createOrUpdateStand } from '../domain/map/manageStand';
-import type { Stand, UserRole } from '../domain/map/mapTypes';
+import type { Stand } from '../domain/map/mapTypes';
+import { esStaff } from '../domain/auth/roles';
 import NotificationCenter from '../components/NotificationCenter';
 import { useMapData } from '../hooks/useMapData';
+import { useAuth } from '../providers/AuthProvider';
 import { useEventNotifications } from '../providers/NotificationProvider';
 
 interface StandDraft {
@@ -56,10 +58,12 @@ export default function MapScreen() {
     markAllRead,
     simulateNotification,
   } = useEventNotifications();
+  // Solo UX: la autorización real de escritura en `stands` la impone RLS en Supabase.
+  const { rol } = useAuth();
+  const staff = rol !== null && esStaff(rol);
   const [panning, setPanning] = useState(false);
   const [notificationCenterVisible, setNotificationCenterVisible] = useState(false);
   const [permissionRationaleVisible, setPermissionRationaleVisible] = useState(false);
-  const [activeRole, setActiveRole] = useState<UserRole>('ATTENDEE');
   const [standDraft, setStandDraft] = useState<StandDraft | null>(null);
   const [placingStandLocation, setPlacingStandLocation] = useState(false);
   const [standFormError, setStandFormError] = useState<string | null>(null);
@@ -103,7 +107,7 @@ export default function MapScreen() {
     setStandFormError(null);
     try {
       await createOrUpdateStand(
-        activeRole,
+        rol ?? 'ATTENDEE',
         {
           id: standDraft.id,
           name: standDraft.name,
@@ -195,39 +199,7 @@ export default function MapScreen() {
             ))}
           </ScrollView>
 
-          <View style={styles.roleRow}>
-            <Text style={styles.selectorLabel}>Rol temporal</Text>
-            <View style={styles.roleOptions}>
-              {(['ATTENDEE', 'STAFF'] as const).map((role) => (
-                <Pressable
-                  key={role}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    role === 'STAFF' ? 'Rol STAFF: gestionar estands' : 'Rol ATTENDEE: solo consulta'
-                  }
-                  accessibilityState={{ selected: activeRole === role }}
-                  onPress={() => {
-                    setActiveRole(role);
-                    if (role !== 'STAFF') {
-                      setStandDraft(null);
-                      setPlacingStandLocation(false);
-                    }
-                  }}
-                  style={[styles.roleOption, activeRole === role && styles.selectedRoleOption]}
-                >
-                  <Text
-                    style={[
-                      styles.roleOptionText,
-                      activeRole === role && styles.selectedSelectorOptionText,
-                    ]}
-                  >
-                    {role === 'STAFF' ? 'STAFF · gestionar' : 'ATTENDEE'}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-          {activeRole === 'STAFF' ? (
+          {staff ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Añadir estand"
@@ -238,11 +210,7 @@ export default function MapScreen() {
             >
               <Text style={styles.addStandButtonText}>＋ Añadir estand</Text>
             </Pressable>
-          ) : (
-            <Text style={styles.roleHint}>
-              El selector es temporal para la demo; la autorización real debe venir de la sesión del servidor.
-            </Text>
-          )}
+          ) : null}
         </View>
 
         {standDraft ? (
@@ -332,7 +300,7 @@ export default function MapScreen() {
           lastUpdatedAt={lastUpdatedAt}
           loading={loading}
           onPanningChange={setPanning}
-          managementMode={activeRole === 'STAFF'}
+          managementMode={staff}
           placingStandLocation={placingStandLocation}
           previewCoordinates={
             standDraft?.map_x !== null && standDraft?.map_x !== undefined &&
@@ -547,11 +515,6 @@ const styles = StyleSheet.create({
   selectedSelectorOption: { backgroundColor: '#E2EFEB', borderColor: '#13695F' },
   selectorOptionText: { color: '#526B63', fontSize: 11, fontWeight: '600' },
   selectedSelectorOptionText: { color: '#13695F', fontWeight: '700' },
-  roleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 3 },
-  roleOptions: { flexDirection: 'row', gap: 6 },
-  roleOption: { borderWidth: 1, borderColor: '#7E8E88', borderRadius: 8, paddingHorizontal: 9, paddingVertical: 7 },
-  selectedRoleOption: { backgroundColor: '#E2EFEB', borderColor: '#13695F' },
-  roleOptionText: { color: '#526B63', fontSize: 10, fontWeight: '600' },
   addStandButton: {
     alignSelf: 'flex-start',
     marginTop: 10,
@@ -561,7 +524,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   addStandButtonText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
-  roleHint: { color: '#5A6A64', fontSize: 10, lineHeight: 15, marginTop: 8 },
   standForm: {
     backgroundColor: '#FFFFFF',
     borderColor: '#C9D8D1',

@@ -16,6 +16,7 @@ import {
  * y del formulario de creación de eventos, en varios estados (modales y formularios abiertos).
  */
 let mockDatabase: unknown = null;
+let mockRol: 'ATTENDEE' | 'STAFF' = 'ATTENDEE';
 
 jest.mock('expo-sqlite', () => ({
   useSQLiteContext: () => mockDatabase,
@@ -28,6 +29,7 @@ jest.mock('../../src/lib/supabase', () => require('../helpers/fakeSupabase').fak
 jest.mock('../../src/providers/SyncProvider', () => ({
   useSync: () => ({ requestSync: jest.fn(), lastSyncedAt: null }),
 }));
+jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ rol: mockRol }) }));
 jest.mock('../../src/providers/NotificationProvider', () => ({
   useEventNotifications: () => ({
     notifications: [],
@@ -56,6 +58,7 @@ describe('[US-06.3] auditoría de accesibilidad de las pantallas', () => {
   let temp: Awaited<ReturnType<typeof createAppDatabase>>;
 
   beforeEach(async () => {
+    mockRol = 'ATTENDEE';
     temp = await createAppDatabase();
     mockDatabase = temp.database;
   });
@@ -91,9 +94,9 @@ describe('[US-06.3] auditoría de accesibilidad de las pantallas', () => {
   });
 
   it('[US-06.3] ruta mapa en modo STAFF con el formulario de estand: etiquetas y contraste', async () => {
+    mockRol = 'STAFF';
     await render(<MapaRoute />);
     await waitFor(() => expect(screen.getByText('Sala al 69%')).toBeOnTheScreen());
-    await fireEvent.press(screen.getByText('STAFF · gestionar'));
     await fireEvent.press(screen.getByText('＋ Añadir estand'));
     expectAccessible('mapa STAFF con formulario de estand');
   });

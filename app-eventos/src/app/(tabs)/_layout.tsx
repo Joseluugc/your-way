@@ -1,36 +1,44 @@
-import { Pressable, StyleSheet, Text, type ColorValue } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { Tabs } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { esStaff } from '../../domain/auth/roles';
+import BotonAbandonarEvento from '../../components/BotonAbandonarEvento';
+import { pestanasPorPerfil } from '../../domain/auth/roles';
 import { useAuth } from '../../providers/AuthProvider';
 
 /**
- * Pestañas por rol (Spec 08, US-08.4). `Tabs.Protected` impide además abrir por URL una ruta de
- * otro rol: se redirige a la pestaña inicial del rol (Resumen o Pasaporte). Es solo UX; la autorización real es RLS.
- * STAFF: Resumen, Mapa y Puertas. ATTENDEE, VIP y EXHIBITOR: Pasaporte, Escáner y Mapa.
- * El orden de declaración es el orden de la barra (ver `pestanasPorRol`).
+ * Pestañas según el perfil (Spec 08, US-08.4; Spec 09). `Tabs.Protected` impide además abrir por
+ * URL una ruta de otro perfil: se redirige a la pestaña inicial (Resumen o Pasaporte). Es solo
+ * UX; la autorización real es RLS.
+ * ADMIN y STAFF del evento: Resumen, Mapa y Puertas. ATTENDEE, VIP y EXHIBITOR: Pasaporte,
+ * Escáner y Mapa. El orden de declaración es el orden de la barra (ver `pestanasPorPerfil`).
  */
 export default function TabsLayout() {
-  const { rol } = useAuth();
-  const staff = rol !== null && esStaff(rol);
+  const { perfil } = useAuth();
+  const pestanas = perfil ? pestanasPorPerfil(perfil) : [];
+  const gestion = pestanas.includes('index');
 
   return (
     <Tabs
       screenOptions={{
         headerShown: true,
-        headerRight: () => <BotonCerrarSesion />,
+        headerRight: () => (
+          <View style={styles.cabecera}>
+            <BotonAbandonarEvento />
+            <BotonCerrarSesion />
+          </View>
+        ),
         tabBarActiveTintColor: '#13695F',
         tabBarInactiveTintColor: '#5A6A64',
       }}
     >
       {/* Sin redirectTo, Expo Router llevaría a otra pestaña cualquiera (p. ej. NFC). */}
-      <Tabs.Protected guard={staff} redirectTo="/pasaporte">
+      <Tabs.Protected guard={gestion} redirectTo="/pasaporte">
         <Tabs.Screen
           name="index"
           options={{ title: 'Resumen', tabBarLabel: 'Resumen', tabBarIcon: icono({ ios: 'square.grid.2x2', android: 'dashboard', web: 'dashboard' }) }}
         />
       </Tabs.Protected>
-      <Tabs.Protected guard={!staff} redirectTo="/">
+      <Tabs.Protected guard={pestanas.includes('pasaporte')} redirectTo="/">
         <Tabs.Screen
           name="pasaporte"
           options={{ title: 'Pasaporte', tabBarLabel: 'Pasaporte', tabBarIcon: icono({ ios: 'person.text.rectangle', android: 'badge', web: 'badge' }) }}
@@ -44,7 +52,7 @@ export default function TabsLayout() {
           name="mapa"
           options={{ title: 'Mapa', tabBarLabel: 'Mapa', tabBarIcon: icono({ ios: 'map', android: 'map', web: 'map' }) }}
         />
-      <Tabs.Protected guard={staff} redirectTo="/pasaporte">
+      <Tabs.Protected guard={pestanas.includes('puertas')} redirectTo="/pasaporte">
         <Tabs.Screen
           name="puertas"
           options={{ title: 'Puertas', tabBarLabel: 'Puertas', tabBarIcon: icono({ ios: 'door.left.hand.open', android: 'door_front', web: 'door_front' }) }}
@@ -91,6 +99,7 @@ function BotonCerrarSesion() {
 }
 
 const styles = StyleSheet.create({
+  cabecera: { flexDirection: 'row', alignItems: 'center' },
   boton: { paddingHorizontal: 16, paddingVertical: 8 },
   texto: { color: '#13695F', fontSize: 15, fontWeight: '600' },
 });

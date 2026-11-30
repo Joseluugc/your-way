@@ -4,15 +4,32 @@ import {
   getEventosCursor,
   getPendingEventos,
   markEventoSynced,
+  reasignarCodigos,
   setEventosCursor,
+  type Evento,
   type RemoteEvento,
 } from '../database/eventQueries';
+import { generarCodigosEvento } from '../domain/eventos/codigoEvento';
+import { bytesAleatorios } from '../lib/bytesAleatorios';
 import { ensureSession, supabase } from '../lib/supabase';
 
 const PAGE_SIZE = 1000;
-const REMOTE_COLUMNS = 'id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, updated_at, deleted_at';
+// Un solo literal: supabase-js infiere el tipo de las filas a partir de él.
+const REMOTE_COLUMNS =
+  'id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, codigo, codigo_staff, organizador_id, finalizado_at, updated_at, deleted_at';
 
-let running: Promise<void> | null = null;
+/** Índice de Supabase que limita a un evento activo por ADMIN (Spec 09). */
+const INDICE_UN_ACTIVO_POR_ADMIN = 'eventos_un_activo_por_admin';
+
+export interface ResultadoSyncEventos {
+  /**
+   * Algún evento pendiente sigue sin subir porque el ADMIN ya tiene otro activo en Supabase
+   * (Spec 09). El dashboard lo avisa.
+   */
+  conflictoEventoActivo: boolean;
+}
+
+let running: Promise<ResultadoSyncEventos> | null = null;
 let rerun = false;
 
 /**
@@ -20,21 +37,23 @@ let rerun = false;
  * Solo hay una ejecución a la vez; si se pide otra mientras corre, se repite al terminar.
  * Sin sesión se omite sin error. Si falla, las filas locales siguen `pending` y el error se propaga.
  */
-export function syncEventos(db: SQLiteDatabase): Promise<void> {
+export function syncEventos(db: SQLiteDatabase): Promise<ResultadoSyncEventos> {
   if (running) {
     rerun = true;
     return running;
   }
 
   running = (async () => {
+    let resultado: ResultadoSyncEventos = { conflictoEventoActivo: false };
     try {
       do {
         rerun = false;
         // Sin sesión (Spec 08) no se sube ni se baja nada: las filas siguen `pending`.
-        if (!(await ensureSession())) return;
-        await uploadPending(db);
+        if (!(await ensureSession())) return resultado;
+        resultado = await uploadPending(db);
         await downloadChanges(db);
       } while (rerun);
+      return resultado;
     } finally {
       running = null;
     }
@@ -43,27 +62,51 @@ export function syncEventos(db: SQLiteDatabase): Promise<void> {
   return running;
 }
 
-async function uploadPending(db: SQLiteDatabase): Promise<void> {
-  const pending = await getPendingEventos(db);
-  if (pending.length === 0) return;
+/**
+ * Sube cada evento pendiente por separado, para que un conflicto de uno no bloquee al resto.
+ * Ante un 23505 (Spec 09):
+ * - por `eventos_un_activo_por_admin`: la fila sigue `pending` y se avisa en el dashboard;
+ * - por un código repetido: se asignan códigos nuevos y la fila sigue `pending` hasta la
+ *   siguiente sincronización.
+ * Cualquier otro error se propaga y deja pendientes las filas que falten.
+ */
+async function uploadPending(db: SQLiteDatabase): Promise<ResultadoSyncEventos> {
+  let conflictoEventoActivo = false;
 
-  // `updated_at` lo asigna el trigger del servidor; `sync_status` es solo local.
-  const rows = pending.map(({ id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, deleted_at }) => ({
-    id,
-    titulo,
-    fecha_inicio,
-    fecha_fin,
-    ubicacion,
-    descripcion,
-    deleted_at,
-  }));
+  for (const evento of await getPendingEventos(db)) {
+    const { error } = await supabase.from('eventos').upsert([aFilaRemota(evento)], { onConflict: 'id' });
 
-  const { error } = await supabase.from('eventos').upsert(rows, { onConflict: 'id' });
-  if (error) throw error;
-
-  for (const evento of pending) {
-    await markEventoSynced(db, evento.id, evento.updated_at);
+    if (!error) {
+      await markEventoSynced(db, evento.id, evento.updated_at);
+    } else if (!esClaveDuplicada(error)) {
+      throw error;
+    } else if (error.message.includes(INDICE_UN_ACTIVO_POR_ADMIN)) {
+      conflictoEventoActivo = true;
+    } else {
+      await reasignarCodigos(db, evento.id, generarCodigosEvento(bytesAleatorios));
+    }
   }
+
+  return { conflictoEventoActivo };
+}
+
+/**
+ * Columnas que se suben. `updated_at` lo asigna el trigger del servidor, `sync_status` es solo
+ * local y `finalizado_at` solo lo cambia la RPC `finalizar_evento`.
+ */
+function aFilaRemota(evento: Evento) {
+  const {
+    id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
+    codigo, codigo_staff, organizador_id, deleted_at,
+  } = evento;
+  return {
+    id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
+    codigo, codigo_staff, organizador_id, deleted_at,
+  };
+}
+
+function esClaveDuplicada(error: { code?: string }): boolean {
+  return error.code === '23505';
 }
 
 async function downloadChanges(db: SQLiteDatabase): Promise<void> {

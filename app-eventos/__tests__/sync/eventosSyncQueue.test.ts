@@ -14,6 +14,10 @@ import { createTempDatabase, plain } from '../helpers/sqliteHarness';
 
 // Sin Supabase ni red real: la cola se prueba contra un doble en memoria.
 jest.mock('../../src/lib/supabase', () => require('../helpers/fakeSupabase').fakeSupabaseModule);
+// Bytes aleatorios de Node en lugar del módulo nativo de expo-crypto.
+jest.mock('../../src/lib/bytesAleatorios', () => ({
+  bytesAleatorios: (cantidad: number) => require('node:crypto').randomBytes(cantidad),
+}));
 
 const EVENTO: NuevoEvento = {
   id: 'e0000000-0000-4000-8000-000000000001',
@@ -22,6 +26,9 @@ const EVENTO: NuevoEvento = {
   fecha_fin: '2026-11-20T11:00:00.000Z',
   ubicacion: 'Sala 1',
   descripcion: null,
+  codigo: 'ABC234',
+  codigo_staff: 'XYZ789',
+  organizador_id: 'd1000000-0000-4000-8000-000000000011',
 };
 
 describe('[US-07.1] [US-07.2] [US-07.3] cola de sincronización offline → online', () => {
@@ -62,7 +69,7 @@ describe('[US-07.1] [US-07.2] [US-07.3] cola de sincronización offline → onli
     mockEventosRemote.hasSession = false;
     await insertEvent(temp.database, EVENTO);
 
-    await expect(syncEventos(temp.database)).resolves.toBeUndefined();
+    await expect(syncEventos(temp.database)).resolves.toEqual({ conflictoEventoActivo: false });
 
     expect(localRow(EVENTO.id)?.sync_status).toBe('pending');
     expect(mockEventosRemote.upserts).toEqual([]);
@@ -118,7 +125,13 @@ describe('[US-07.1] [US-07.2] [US-07.3] cola de sincronización offline → onli
     await insertEvent(temp.database, EVENTO);
 
     await applyRemoteEventos(temp.database, [
-      { ...EVENTO, titulo: 'Versión de otro dispositivo', updated_at: '2026-11-20T12:00:00.000Z', deleted_at: null },
+      {
+        ...EVENTO,
+        titulo: 'Versión de otro dispositivo',
+        updated_at: '2026-11-20T12:00:00.000Z',
+        deleted_at: null,
+        finalizado_at: null,
+      },
     ]);
 
     expect(localRow(EVENTO.id)).toMatchObject({ titulo: EVENTO.titulo, sync_status: 'pending' });
@@ -179,5 +192,129 @@ describe('[US-07.1] [US-07.2] [US-07.3] cola de sincronización offline → onli
 
     expect(mockEventosRemote.rows.get(EVENTO.id)?.deleted_at).not.toBeNull();
     expect(localRow(EVENTO.id)?.sync_status).toBe('synced');
+  });
+});
+
+describe('[US-09.1] subida de eventos con códigos (Spec 09)', () => {
+  let temp: ReturnType<typeof createTempDatabase>;
+  const OTRO: NuevoEvento = {
+    ...EVENTO,
+    id: 'e0000000-0000-4000-8000-000000000002',
+    titulo: 'Otro evento',
+    fecha_inicio: '2026-11-21T10:00:00.000Z',
+    fecha_fin: '2026-11-21T11:00:00.000Z',
+    codigo: 'DEF567',
+    codigo_staff: 'GHJ234',
+  };
+
+  beforeEach(async () => {
+    mockEventosRemote.reset();
+    temp = createTempDatabase();
+    await initializeDatabase(temp.database);
+    await runMigrations(temp.database);
+    temp.sqlite.exec('DELETE FROM stands; DELETE FROM eventos;');
+  });
+
+  afterEach(() => {
+    temp.cleanup();
+  });
+
+  const localRow = (id: string) =>
+    plain(
+      temp.sqlite
+        .prepare('SELECT codigo, codigo_staff, organizador_id, finalizado_at, sync_status FROM eventos WHERE id = ?')
+        .all(id),
+    )[0] as Record<string, string | null> | undefined;
+
+  it('sube los códigos y el organizador, y no envía finalizado_at', async () => {
+    await insertEvent(temp.database, EVENTO);
+    await syncEventos(temp.database);
+
+    const [subido] = mockEventosRemote.upserts[0];
+    expect(subido).toMatchObject({
+      codigo: EVENTO.codigo,
+      codigo_staff: EVENTO.codigo_staff,
+      organizador_id: EVENTO.organizador_id,
+    });
+    expect(subido).not.toHaveProperty('finalizado_at');
+  });
+
+  it('baja finalizado_at y los códigos de un evento remoto', async () => {
+    mockEventosRemote.writeFromOtherDevice({
+      ...EVENTO,
+      deleted_at: null,
+      finalizado_at: '2026-11-20T15:00:00.000Z',
+    });
+
+    await syncEventos(temp.database);
+
+    expect(localRow(EVENTO.id)).toEqual({
+      codigo: EVENTO.codigo,
+      codigo_staff: EVENTO.codigo_staff,
+      organizador_id: EVENTO.organizador_id,
+      finalizado_at: '2026-11-20T15:00:00.000Z',
+      sync_status: 'synced',
+    });
+  });
+
+  it('ante un código repetido (23505) asigna códigos nuevos y la fila sigue pending', async () => {
+    await insertEvent(temp.database, EVENTO);
+    mockEventosRemote.rejectNextUpsertWith(
+      '23505',
+      'duplicate key value violates unique constraint "eventos_codigo_key"',
+    );
+
+    await expect(syncEventos(temp.database)).resolves.toEqual({ conflictoEventoActivo: false });
+
+    const fila = localRow(EVENTO.id);
+    expect(fila?.sync_status).toBe('pending');
+    expect(fila?.codigo).toMatch(/^[A-Z2-9]{6}$/);
+    expect(fila?.codigo_staff).toMatch(/^[A-Z2-9]{6}$/);
+    expect(fila?.codigo).not.toBe(EVENTO.codigo);
+    expect(fila?.codigo).not.toBe(fila?.codigo_staff);
+
+    // En la siguiente sincronización se sube con los códigos nuevos.
+    await syncEventos(temp.database);
+    expect(localRow(EVENTO.id)?.sync_status).toBe('synced');
+    expect(mockEventosRemote.rows.get(EVENTO.id)?.codigo).toBe(fila?.codigo);
+  });
+
+  it('con otro evento activo en el servidor la fila sigue pending, se avisa y no se cambian los códigos', async () => {
+    await insertEvent(temp.database, EVENTO);
+    mockEventosRemote.rejectNextUpsertWith(
+      '23505',
+      'duplicate key value violates unique constraint "eventos_un_activo_por_admin"',
+    );
+
+    await expect(syncEventos(temp.database)).resolves.toEqual({ conflictoEventoActivo: true });
+
+    expect(localRow(EVENTO.id)).toMatchObject({
+      codigo: EVENTO.codigo,
+      codigo_staff: EVENTO.codigo_staff,
+      sync_status: 'pending',
+    });
+    expect(mockEventosRemote.rows.size).toBe(0);
+  });
+
+  it('un conflicto en un evento no impide subir los demás', async () => {
+    await insertEvent(temp.database, EVENTO);
+    await insertEvent(temp.database, OTRO);
+    mockEventosRemote.rejectNextUpsertWith(
+      '23505',
+      'duplicate key value violates unique constraint "eventos_un_activo_por_admin"',
+    );
+
+    await syncEventos(temp.database);
+
+    const estados = [localRow(EVENTO.id)?.sync_status, localRow(OTRO.id)?.sync_status].sort();
+    expect(estados).toEqual(['pending', 'synced']);
+  });
+
+  it('cualquier otro error se propaga y deja la fila pending', async () => {
+    await insertEvent(temp.database, EVENTO);
+    mockEventosRemote.rejectNextUpsertWith('42501', 'new row violates row-level security policy');
+
+    await expect(syncEventos(temp.database)).rejects.toThrow('row-level security');
+    expect(localRow(EVENTO.id)?.sync_status).toBe('pending');
   });
 });

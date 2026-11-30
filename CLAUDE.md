@@ -27,10 +27,17 @@ Requiere `app-eventos/.env.local` con `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_
 
 Hexagonal / DDD, flujo `app → screens → hooks → database | sync → domain`:
 
-- `src/app/` — solo rutas; reexportan pantallas de `src/screens/`. `login` sin sesión; con sesión, `(tabs)/` filtradas por rol (`domain/auth/roles.ts`, `Tabs.Protected`): STAFF ve `index` (Resumen), `mapa`, `puertas`; ATTENDEE/VIP/EXHIBITOR ven `pasaporte`, `escaner`, `mapa`. `nfc` (PoC) solo en `__DEV__`. `puertas`, `pasaporte` y `escaner` aún usan `ProximamenteScreen`. El filtrado es UX: la autorización real es RLS.
-- `src/domain/` — lógica pura, **sin imports de React Native ni Expo** (los tests la ejecutan con Node). Subdominios: `auth`, `map`, `nfc`, `b2b`, `gamification`, `events` (bus), `notifications`, `sync`, `accessibility`. Define puertos (`MapRepositoryPort`, `MapRemoteDataSource`, `NfcReaderPort`, `GamificationRepositoryPort`…) que implementan `database/`, `sync/` y `nfc/`.
+- `src/app/` — solo rutas; reexportan pantallas de `src/screens/`. La navegación sale del perfil (`domain/auth/roles.ts`, `pestanasPorPerfil`) con `Stack.Protected` en `_layout.tsx` y `Tabs.Protected` en `(tabs)/_layout.tsx`:
+  - Sin sesión: `login`.
+  - `USER` sin evento: solo `unirse` (código) y `unirse-qr` (cámara).
+  - `ADMIN` y `STAFF` del evento: `index` (Resumen), `mapa`, `puertas`.
+  - `ATTENDEE`/`VIP`/`EXHIBITOR` del evento: `pasaporte`, `escaner`, `mapa`.
+  - `nfc` (PoC) solo en `__DEV__`. `puertas`, `pasaporte` y `escaner` aún usan `ProximamenteScreen`.
+  - Al cambiar el perfil (unirse, abandonar) no se navega a mano: las guardas llevan a la pantalla que toca. El filtrado es UX: la autorización real es RLS.
+- `src/domain/` — lógica pura, **sin imports de React Native ni Expo** (los tests la ejecutan con Node). Subdominios: `auth`, `eventos` (códigos y QR, evento activo, membresía), `map`, `nfc`, `b2b`, `gamification`, `events` (bus), `notifications`, `sync`, `accessibility`. Define puertos (`MapRepositoryPort`, `MapRemoteDataSource`, `NfcReaderPort`, `MembresiaRemotePort`, `GamificationRepositoryPort`…) que implementan `database/`, `sync/` y `nfc/`.
 - `src/database/` — esquema y migraciones locales en `initializeDatabase.ts` (`your-way-v2.db`), repositorios SQLite (mapa, eventos, NFC, accesos, gamificación, notificaciones, dashboard) y datos demo (`demoSeedData.ts`, debe coincidir con `supabase/seed.sql`; lo comprueba `tests/demoSeed.test.mjs`).
-- `src/sync/` + `src/lib/supabase.ts` — adaptadores Supabase (`eventosSync`, `supabaseMapDataSource`, `supabaseAuth`). Login con email y contraseña (Spec 08); **no hay sesiones anónimas**. `ensureSession()` solo comprueba/renueva la sesión guardada: sin sesión devuelve `false` y la sincronización se omite.
+- `src/sync/` + `src/lib/supabase.ts` — adaptadores Supabase (`eventosSync`, `supabaseMapDataSource`, `supabaseAuth`, `supabaseMembresia`). Login con email y contraseña (Spec 08); **no hay sesiones anónimas**. `ensureSession()` solo comprueba/renueva la sesión guardada: sin sesión devuelve `false` y la sincronización se omite.
+- Roles (Spec 09): `users.role` remoto es global (`ADMIN` crea eventos, `USER` se une); el rol en cada evento está en `evento_miembros.rol` (`STAFF`/`ATTENDEE`/`VIP`/`EXHIBITOR`). `PerfilActivo` (`yourway:perfil`) guarda `rol` global y `evento: { id, titulo, rol } | null`; el `ADMIN` no es miembro de su evento (`eventos.organizador_id`). Unirse, abandonar, finalizar y gestionar miembros van por RPC o con red, **nunca se encolan**. Los dos códigos de evento (`codigo`, `codigo_staff`) se generan en el móvil con `expo-crypto` (`src/lib/bytesAleatorios.ts`).
 - `src/nfc/` — `NfcManagerReader`, adaptador de `react-native-nfc-manager` para `NfcReaderPort`.
 - Gamificación (Spec 04, en desarrollo; diseño en `specs/004-gamification-passport/`): dominio en `src/domain/gamification/`, persistencia en `database/GamificationRepository.ts`, composición en `providers/GamificationProvider.tsx`. Se comunica con otros módulos solo por eventos (`src/domain/events/eventBus.ts`) y por `IRankingProjectionPort`.
 - `src/providers/` — anidados en `_layout.tsx` dentro de `SQLiteProvider`: `AuthProvider` → `SyncProvider` (sincroniza al montar y al recuperar conexión con `expo-network`) → `GamificationProvider` → `NotificationProvider`.
@@ -43,12 +50,14 @@ Hexagonal / DDD, flujo `app → screens → hooks → database | sync → domain
 - Borrado lógico con `deleted_at` (no hay policy de DELETE en Supabase).
 - `syncEventos` serializa ejecuciones (una a la vez, repite si se pidió otra mientras corría).
 - Ojo: `eventos.sync_status` usa `'pending' | 'synced'`, `stands.sync_status` usa `'PENDING' | 'SYNCED'` y las tablas de gamificación usan `synced INTEGER (0 | 1)`.
+- `eventos` se sube fila a fila: un `23505` por `eventos_un_activo_por_admin` deja la fila `pending` y avisa en el dashboard; por un código repetido se regeneran los códigos. `finalizado_at` solo se baja (lo cambia la RPC `finalizar_evento`).
 
 ## Base de datos
 
 - Cambios de esquema local: añade una migración **al final** del array `MIGRATIONS` de `initializeDatabase.ts` (versionado con `PRAGMA user_version`; nunca edites una ya publicada).
-- Cambios de esquema remoto: nuevo fichero numerado en `supabase/migrations/` (hoy `0001`–`0004`) y refleja el resultado en `schema.sql`. Orden de aplicación y seeds en `supabase/README.md`.
-- Remoto: UUID v4 en todas las tablas; las 8 principales llevan `created_at`, `updated_at`, `deleted_at`. RLS para `authenticated` (SELECT/INSERT/UPDATE, sin DELETE). `users.id = auth.uid()` (alta por trigger como `ATTENDEE`); solo un STAFF cambia `role` o escribe en `evento_miembros`. `xp_transactions` es append-only.
+- Cambios de esquema remoto: nuevo fichero numerado en `supabase/migrations/` (hoy `0001`–`0005`) y refleja el resultado en `schema.sql`. Orden de aplicación y seeds en `supabase/README.md`.
+- Remoto: UUID v4 en todas las tablas; las 8 principales llevan `created_at`, `updated_at`, `deleted_at`. RLS para `authenticated` (SELECT/INSERT/UPDATE, sin DELETE). `users.id = auth.uid()` (alta por trigger como `USER`); solo un `ADMIN` cambia `role`. `eventos`, `stands` y `evento_miembros` solo los ven el organizador y los miembros activos (`es_organizador`, `es_miembro`); `evento_miembros` no admite INSERT desde el cliente (solo las RPC `SECURITY DEFINER`) y solo el organizador cambia roles.
+- `users.role` local **no** es el rol global: guarda el rol del usuario en el evento (lo usan el mapa, el dashboard y `accessValidator`). Las cuentas `ADMIN` no se guardan en el `users` local. `xp_transactions` es append-only.
 - Diagramas ER actualizados en `README.md` (sección *Base de datos*): mantenlos al día al cambiar el esquema.
 
 ## Convenciones
@@ -56,5 +65,5 @@ Hexagonal / DDD, flujo `app → screens → hooks → database | sync → domain
 - TypeScript `strict`, sin `any`. Código, comentarios, commits y UI en español.
 - Commits: descripción en infinitivo + referencia a la historia, p. ej. `implementar X [US-03.5]`.
 - Ramas por persona/feature; a `main` solo por Pull Request.
-- Especificaciones en `specs/`: 01, 03, 06, 07 y 08 implementadas; 02 NFC (PoC), 04 gamificación (base, diseño en `specs/004-gamification-passport/`) y 05 B2B/accesos (dominio) en desarrollo. Skills de Spec Kit en `.github/skills/` (enlazadas desde `app-eventos/.claude/skills`).
-- El NFC requiere dispositivo físico y development build (`react-native-nfc-manager` ya instalado); no funciona en Expo Go, emulador ni web.
+- Especificaciones en `specs/`: 01, 03, 06, 07 y 08 implementadas; 09 (unión a eventos por código y QR) implementada, pendiente de validar en dispositivo; 02 NFC (PoC), 04 gamificación (base, diseño en `specs/004-gamification-passport/`) y 05 B2B/accesos (dominio) en desarrollo. Skills de Spec Kit en `.github/skills/` (enlazadas desde `app-eventos/.claude/skills`).
+- El NFC requiere dispositivo físico y development build (`react-native-nfc-manager` ya instalado); no funciona en Expo Go, emulador ni web. Lo mismo el escáner de QR (`expo-camera`, plugin en `app.json`).

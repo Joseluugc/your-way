@@ -32,6 +32,13 @@
       "expo-notifications",
       "expo-dev-client",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Your Way usa la cámara para escanear el QR del evento.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "react-native-nfc-manager",
         {
           "nfcPermission": "Your Way usa el NFC para leer las pulseras y los puntos NFC del evento."

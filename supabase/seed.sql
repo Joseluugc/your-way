@@ -1,7 +1,7 @@
 -- Spec 06 (US-06.1): datos semilla de la demo en vivo.
 --
 -- Idempotente: UUID v4 fijos e INSERT ... ON CONFLICT (id) DO NOTHING, así que ejecutarlo
--- dos veces seguidas no duplica filas. Requiere las migraciones 0001 a 0004.
+-- dos veces seguidas no duplica filas. Requiere las migraciones 0001 a 0005.
 -- Ejecutar en el SQL Editor de Supabase (como postgres, que no está sujeto a RLS).
 --
 -- Fuente de los datos: app-eventos/src/database/demoSeedData.ts. La base local carga los
@@ -15,19 +15,26 @@ INSERT INTO eventos (id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion
     ('00000000-0000-4000-8000-000000000001', 'Presentación Your Way', '2026-11-15T10:00:00.000Z', '2026-11-15T11:30:00.000Z', 'Auditorio Principal', 'Evento de ejemplo para validar el mapa y la gestión de estands.')
 ON CONFLICT (id) DO NOTHING;
 
--- 10 usuarios: 5 ATTENDEE, 2 VIP, 2 STAFF, 1 EXHIBITOR
+-- 13 usuarios (Spec 09): 2 ADMIN (Elena e Irene) y 11 USER. El rol de cada uno en el
+-- evento demo está en evento_miembros, al final.
 INSERT INTO users (id, name, email, role, company) VALUES
-    ('d1000000-0000-4000-8000-000000000001', 'Ana Gómez', 'ana.gomez@yourway.demo', 'ATTENDEE', NULL),
-    ('d1000000-0000-4000-8000-000000000002', 'Luis Martín', 'luis.martin@yourway.demo', 'ATTENDEE', NULL),
-    ('d1000000-0000-4000-8000-000000000003', 'Lucía Fernández', 'lucia.fernandez@yourway.demo', 'ATTENDEE', 'Universidad de Córdoba'),
-    ('d1000000-0000-4000-8000-000000000004', 'Pablo Ruiz', 'pablo.ruiz@yourway.demo', 'ATTENDEE', NULL),
-    ('d1000000-0000-4000-8000-000000000005', 'Sara Molina', 'sara.molina@yourway.demo', 'ATTENDEE', 'StartUp Lab'),
-    ('d1000000-0000-4000-8000-000000000006', 'María López', 'maria.lopez@yourway.demo', 'VIP', 'Inversores Sur'),
-    ('d1000000-0000-4000-8000-000000000007', 'Javier Torres', 'javier.torres@yourway.demo', 'VIP', 'Ayuntamiento'),
-    ('d1000000-0000-4000-8000-000000000008', 'Elena Navarro', 'elena.navarro@yourway.demo', 'STAFF', 'Your Way'),
-    ('d1000000-0000-4000-8000-000000000009', 'Diego Castro', 'diego.castro@yourway.demo', 'STAFF', 'Your Way'),
-    ('d1000000-0000-4000-8000-000000000010', 'Carlos Ruiz', 'carlos.ruiz@yourway.demo', 'EXHIBITOR', 'Tech Solutions')
+    ('d1000000-0000-4000-8000-000000000001', 'Ana Gómez', 'ana.gomez@yourway.demo', 'USER', NULL),
+    ('d1000000-0000-4000-8000-000000000002', 'Luis Martín', 'luis.martin@yourway.demo', 'USER', NULL),
+    ('d1000000-0000-4000-8000-000000000003', 'Lucía Fernández', 'lucia.fernandez@yourway.demo', 'USER', 'Universidad de Córdoba'),
+    ('d1000000-0000-4000-8000-000000000004', 'Pablo Ruiz', 'pablo.ruiz@yourway.demo', 'USER', NULL),
+    ('d1000000-0000-4000-8000-000000000005', 'Sara Molina', 'sara.molina@yourway.demo', 'USER', 'StartUp Lab'),
+    ('d1000000-0000-4000-8000-000000000006', 'María López', 'maria.lopez@yourway.demo', 'USER', 'Inversores Sur'),
+    ('d1000000-0000-4000-8000-000000000007', 'Javier Torres', 'javier.torres@yourway.demo', 'USER', 'Ayuntamiento'),
+    ('d1000000-0000-4000-8000-000000000008', 'Elena Navarro', 'elena.navarro@yourway.demo', 'ADMIN', 'Your Way'),
+    ('d1000000-0000-4000-8000-000000000009', 'Diego Castro', 'diego.castro@yourway.demo', 'USER', 'Your Way'),
+    ('d1000000-0000-4000-8000-000000000010', 'Carlos Ruiz', 'carlos.ruiz@yourway.demo', 'USER', 'Tech Solutions'),
+    ('d1000000-0000-4000-8000-000000000011', 'Irene Vargas', 'irene.vargas@yourway.demo', 'ADMIN', NULL),
+    ('d1000000-0000-4000-8000-000000000012', 'Hugo Prieto', 'hugo.prieto@yourway.demo', 'USER', NULL),
+    ('d1000000-0000-4000-8000-000000000013', 'Nora Sánchez', 'nora.sanchez@yourway.demo', 'USER', NULL)
 ON CONFLICT (id) DO NOTHING;
+
+-- En una base migrada con 0005, Diego (antes STAFF global) quedó como ADMIN: pasa a USER.
+UPDATE users SET role = 'USER' WHERE id = 'd1000000-0000-4000-8000-000000000009';
 
 -- 3 zonas: general, VIP y STAFF
 INSERT INTO zones (id, name, max_capacity, current_capacity, required_role) VALUES
@@ -44,7 +51,7 @@ INSERT INTO stands (id, name, owner_id, map_x, map_y, evento_id, zone_id) VALUES
     ('d3000000-0000-4000-8000-000000000004', 'Lounge Partners', NULL, 84, 78, '00000000-0000-4000-8000-000000000001', 'd2000000-0000-4000-8000-000000000002')
 ON CONFLICT (id) DO NOTHING;
 
--- 17 etiquetas NFC: 10 pulseras, 4 puntos de estand y 3 controles de zona
+-- 16 etiquetas NFC: 9 pulseras (Elena, ADMIN, no lleva), 4 puntos de estand y 3 controles de zona
 INSERT INTO nfc_tags (id, uid, type, user_id, stand_id, zone_id) VALUES
     ('d4000000-0000-4000-8000-000000000001', '04:A1:00:00:00:01', 'USER_WRISTBAND', 'd1000000-0000-4000-8000-000000000001', NULL, NULL),
     ('d4000000-0000-4000-8000-000000000002', '04:A1:00:00:00:02', 'USER_WRISTBAND', 'd1000000-0000-4000-8000-000000000002', NULL, NULL),
@@ -53,7 +60,6 @@ INSERT INTO nfc_tags (id, uid, type, user_id, stand_id, zone_id) VALUES
     ('d4000000-0000-4000-8000-000000000005', '04:A1:00:00:00:05', 'USER_WRISTBAND', 'd1000000-0000-4000-8000-000000000005', NULL, NULL),
     ('d4000000-0000-4000-8000-000000000006', '04:A1:00:00:00:06', 'USER_WRISTBAND', 'd1000000-0000-4000-8000-000000000006', NULL, NULL),
     ('d4000000-0000-4000-8000-000000000007', '04:A1:00:00:00:07', 'USER_WRISTBAND', 'd1000000-0000-4000-8000-000000000007', NULL, NULL),
-    ('d4000000-0000-4000-8000-000000000008', '04:A1:00:00:00:08', 'USER_WRISTBAND', 'd1000000-0000-4000-8000-000000000008', NULL, NULL),
     ('d4000000-0000-4000-8000-000000000009', '04:A1:00:00:00:09', 'USER_WRISTBAND', 'd1000000-0000-4000-8000-000000000009', NULL, NULL),
     ('d4000000-0000-4000-8000-000000000010', '04:A1:00:00:00:0A', 'USER_WRISTBAND', 'd1000000-0000-4000-8000-000000000010', NULL, NULL),
     ('d4000000-0000-4000-8000-000000000101', '04:B1:00:00:00:01', 'STAND_POINT', NULL, 'd3000000-0000-4000-8000-000000000001', NULL),
@@ -64,6 +70,10 @@ INSERT INTO nfc_tags (id, uid, type, user_id, stand_id, zone_id) VALUES
     ('d4000000-0000-4000-8000-000000000202', '04:C1:00:00:00:02', 'ZONE_CHECKPOINT', NULL, NULL, 'd2000000-0000-4000-8000-000000000002'),
     ('d4000000-0000-4000-8000-000000000203', '04:C1:00:00:00:03', 'ZONE_CHECKPOINT', NULL, NULL, 'd2000000-0000-4000-8000-000000000003')
 ON CONFLICT (id) DO NOTHING;
+
+-- En una base sembrada antes de la Spec 09, la pulsera de Elena queda con borrado lógico.
+UPDATE nfc_tags SET deleted_at = now()
+WHERE id = 'd4000000-0000-4000-8000-000000000008' AND deleted_at IS NULL;
 
 -- 119 entradas de público sin pulsera (user_id NULL) para mostrar los tres niveles de aforo:
 -- Pabellón General 60/300 = 20 % (verde), Zona VIP 40/50 = 80 % (naranja), Backstage 19/20 = 95 % (rojo)
@@ -189,16 +199,26 @@ INSERT INTO access_logs (id, user_id, zone_id, action, timestamp) VALUES
     ('d6000000-0000-4000-8000-000000003019', NULL, 'd2000000-0000-4000-8000-000000000003', 'ENTRY', '2026-11-15T10:18:00.000Z')
 ON CONFLICT (id) DO NOTHING;
 
--- Spec 08: código del evento demo y sus miembros (Elena, STAFF; Ana, ATTENDEE;
--- María, VIP; Carlos, EXHIBITOR).
+-- Spec 08 y 09: códigos del evento demo, su organizadora (Elena, ADMIN) y sus miembros con
+-- el rol de cada uno en el evento. Elena no es miembro: lo ve por organizador_id.
+-- Irene (ADMIN), Hugo y Nora (USER) no tienen evento.
 -- UPDATE y no INSERT: el evento puede existir ya de una ejecución anterior.
-UPDATE eventos SET codigo = 'YWDEMO' WHERE id = '00000000-0000-4000-8000-000000000001';
+UPDATE eventos
+SET codigo = 'YWDEMO',
+    codigo_staff = 'YWSTAF',
+    organizador_id = 'd1000000-0000-4000-8000-000000000008'
+WHERE id = '00000000-0000-4000-8000-000000000001';
 
-INSERT INTO evento_miembros (evento_id, user_id) VALUES
-    ('00000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000008'),
-    ('00000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000001'),
-    ('00000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000006'),
-    ('00000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000010')
+INSERT INTO evento_miembros (evento_id, user_id, rol) VALUES
+    ('00000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000001', 'ATTENDEE'),
+    ('00000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000002', 'ATTENDEE'),
+    ('00000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000003', 'ATTENDEE'),
+    ('00000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000004', 'ATTENDEE'),
+    ('00000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000005', 'ATTENDEE'),
+    ('00000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000006', 'VIP'),
+    ('00000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000007', 'VIP'),
+    ('00000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000009', 'STAFF'),
+    ('00000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000010', 'EXHIBITOR')
 ON CONFLICT (evento_id, user_id) DO NOTHING;
 
 COMMIT;

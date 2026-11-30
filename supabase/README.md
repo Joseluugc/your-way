@@ -12,27 +12,34 @@ Ejecutar en el **SQL Editor** de Supabase, en este orden:
 | 2 | `migrations/0002_gamification.sql` | Tablas de gamificación (Spec 04) |
 | 3 | `migrations/0003_core_audit.sql` | UUID, auditoría (`created_at`, `updated_at`, `deleted_at`), trigger de `updated_at`, índices y RLS de las 8 tablas principales (Spec 06) |
 | 4 | `migrations/0004_auth_roles.sql` | Login con email y contraseña: `eventos.codigo`, `evento_miembros`, alta automática en `users` como `ATTENDEE`, protección de `role` y RLS por rol de `users` y `evento_miembros` (Spec 08) |
-| 5 | `seed.sql` | Datos de la demo en vivo (Spec 06) y miembros del evento demo `YWDEMO` (Spec 08) |
-| 6 | `seed_auth.sql` | **Solo en el proyecto de desarrollo.** Cuentas de login de Elena (STAFF), Ana (ATTENDEE), María (VIP) y Carlos (EXHIBITOR) (Spec 08) |
+| 5 | `migrations/0005_eventos_roles_union.sql` | Roles por evento: `users.role` pasa a `ADMIN`/`USER` y `evento_miembros.rol` guarda `STAFF`/`ATTENDEE`/`VIP`/`EXHIBITOR`; `codigo_staff`, `organizador_id` y `finalizado_at` en `eventos`; un evento activo por `ADMIN` y un evento a la vez por usuario; RPC `unirse_a_evento`, `abandonar_evento` y `finalizar_evento`; RLS de `eventos`, `stands` y `evento_miembros` por organizador y pertenencia (Spec 09) |
+| 6 | `seed.sql` | Datos de la demo en vivo (Spec 06), organizadora y miembros del evento demo `YWDEMO` con su rol (Spec 08 y 09) |
+| 7 | `seed_auth.sql` | **Solo en el proyecto de desarrollo.** Cuentas de login de Elena (ADMIN), Ana (ATTENDEE), María (VIP), Carlos (EXHIBITOR), Irene (ADMIN), Hugo y Nora (USER) (Spec 08 y 09) |
+
+Comprobaciones en `verificacion/`: `01_estructura_y_seed.sql` (Spec 06), `02_rls.sql` (sin DELETE) y `03_union_eventos.sql` (Spec 09, simula usuarios y lo deshace todo al terminar).
 
 Tras aplicar `0004`, en el panel (*Authentication → Sign In / Providers*):
 
 - Desactivar **Allow anonymous sign-ins**: la app ya no usa sesiones anónimas.
-- Desactivar **Confirm email**: quien se registra entra directamente, siempre como `ATTENDEE`.
+- Desactivar **Confirm email**: quien se registra entra directamente, siempre como `USER` (desde `0005`).
 
-Los roles se cambian de momento desde el panel (*Table Editor → users*). Desde la API solo puede hacerlo un `STAFF`.
+Roles (Spec 09):
 
-- `../schema.sql` es el esquema base completo, equivalente a aplicar las migraciones. Un cambio de esquema nuevo va en un fichero numerado nuevo (`0004_…`); nunca se edita una migración ya aplicada.
+- **Global** (`users.role`): `ADMIN` crea y organiza un evento; `USER` se une a eventos. Para convertir a alguien en `ADMIN` se usa el panel (*Table Editor → users*); desde la API solo puede hacerlo otro `ADMIN`.
+- **Por evento** (`evento_miembros.rol`): `STAFF` o `ATTENDEE` según el código con el que se une (`codigo_staff` o `codigo`); el organizador cambia el rol de cada miembro (así se asignan `VIP` y `EXHIBITOR`).
+- El `ADMIN` no es miembro de su evento: lo ve por `eventos.organizador_id`.
+
+- `../schema.sql` es el esquema base completo, equivalente a aplicar las migraciones. Un cambio de esquema nuevo va en un fichero numerado nuevo (`0006_…`); nunca se edita una migración ya aplicada.
 - `seed.sql` es idempotente: usa UUID fijos e `INSERT … ON CONFLICT (id) DO NOTHING`, así que se puede ejecutar varias veces sin duplicar filas.
 - En modo desarrollo, la app carga los mismos datos con los mismos UUID (`app-eventos/src/database/demoSeedData.ts`). El test `app-eventos/tests/demoSeed.test.mjs` falla si `seed.sql` y ese fichero divergen.
 
 ## Datos de la demo
 
-- 1 evento: *Presentación Your Way* (`00000000-0000-4000-8000-000000000001`).
-- 10 usuarios: 5 `ATTENDEE`, 2 `VIP`, 2 `STAFF`, 1 `EXHIBITOR`.
+- 1 evento: *Presentación Your Way* (`00000000-0000-4000-8000-000000000001`), organizado por Elena, con código de asistentes `YWDEMO` y de staff `YWSTAF`.
+- 13 usuarios: 2 `ADMIN` (Elena, organizadora del evento demo, e Irene, sin evento) y 11 `USER`. En el evento demo hay 9 miembros: 5 `ATTENDEE`, 2 `VIP`, 1 `STAFF` (Diego) y 1 `EXHIBITOR`. Hugo y Nora no tienen evento.
 - 3 zonas: *Pabellón General* (300 personas, `ATTENDEE`), *Zona VIP & Lounge* (50, `VIP`) y *Backstage Staff* (20, `STAFF`).
 - 4 estands en el plano (coordenadas de 0 a 100).
-- 17 etiquetas NFC, listadas abajo.
+- 16 etiquetas NFC, listadas abajo (Elena, `ADMIN`, no lleva pulsera; el UID `04:A1:00:00:00:08` queda libre).
 - 119 registros de entrada (`access_logs`, sin usuario) para que el mapa muestre los tres niveles de aforo: Pabellón General al 20 % (verde), Zona VIP al 80 % (naranja) y Backstage al 95 % (rojo).
 
 ## UIDs NFC asignados
@@ -41,7 +48,7 @@ Grabar estos UIDs en las etiquetas físicas antes de la demo.
 
 ### Pulseras (`USER_WRISTBAND`)
 
-| UID | Usuario | Rol | UUID del usuario |
+| UID | Usuario | Rol en `YWDEMO` | UUID del usuario |
 | --- | --- | --- | --- |
 | `04:A1:00:00:00:01` | Ana Gómez | ATTENDEE | `d1000000-0000-4000-8000-000000000001` |
 | `04:A1:00:00:00:02` | Luis Martín | ATTENDEE | `d1000000-0000-4000-8000-000000000002` |
@@ -50,7 +57,6 @@ Grabar estos UIDs en las etiquetas físicas antes de la demo.
 | `04:A1:00:00:00:05` | Sara Molina | ATTENDEE | `d1000000-0000-4000-8000-000000000005` |
 | `04:A1:00:00:00:06` | María López | VIP | `d1000000-0000-4000-8000-000000000006` |
 | `04:A1:00:00:00:07` | Javier Torres | VIP | `d1000000-0000-4000-8000-000000000007` |
-| `04:A1:00:00:00:08` | Elena Navarro | STAFF | `d1000000-0000-4000-8000-000000000008` |
 | `04:A1:00:00:00:09` | Diego Castro | STAFF | `d1000000-0000-4000-8000-000000000009` |
 | `04:A1:00:00:00:0A` | Carlos Ruiz | EXHIBITOR | `d1000000-0000-4000-8000-000000000010` |
 

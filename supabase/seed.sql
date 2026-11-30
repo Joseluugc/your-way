@@ -1,7 +1,7 @@
 -- Spec 06 (US-06.1): datos semilla de la demo en vivo.
 --
 -- Idempotente: UUID v4 fijos e INSERT ... ON CONFLICT (id) DO NOTHING, así que ejecutarlo
--- dos veces seguidas no duplica filas. Requiere las migraciones 0001 a 0005.
+-- dos veces seguidas no duplica filas. Requiere las migraciones 0001 a 0006.
 -- Ejecutar en el SQL Editor de Supabase (como postgres, que no está sujeto a RLS).
 --
 -- Fuente de los datos: app-eventos/src/database/demoSeedData.ts. La base local carga los
@@ -37,10 +37,10 @@ ON CONFLICT (id) DO NOTHING;
 UPDATE users SET role = 'USER' WHERE id = 'd1000000-0000-4000-8000-000000000009';
 
 -- 3 zonas: general, VIP y STAFF
-INSERT INTO zones (id, name, max_capacity, current_capacity, required_role) VALUES
-    ('d2000000-0000-4000-8000-000000000001', 'Pabellón General', 300, 0, 'ATTENDEE'),
-    ('d2000000-0000-4000-8000-000000000002', 'Zona VIP & Lounge', 50, 0, 'VIP'),
-    ('d2000000-0000-4000-8000-000000000003', 'Backstage Staff', 20, 0, 'STAFF')
+INSERT INTO zones (id, name, max_capacity, current_capacity, required_role, evento_id) VALUES
+    ('d2000000-0000-4000-8000-000000000001', 'Pabellón General', 300, 0, 'ATTENDEE', '00000000-0000-4000-8000-000000000001'),
+    ('d2000000-0000-4000-8000-000000000002', 'Zona VIP & Lounge', 50, 0, 'VIP', '00000000-0000-4000-8000-000000000001'),
+    ('d2000000-0000-4000-8000-000000000003', 'Backstage Staff', 20, 0, 'STAFF', '00000000-0000-4000-8000-000000000001')
 ON CONFLICT (id) DO NOTHING;
 
 -- 4 estands (coordenadas en el plano, sistema map-units-0-100)

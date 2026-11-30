@@ -106,12 +106,84 @@ export class MapRepository implements MapSyncRepositoryPort {
     );
   }
 
-  getZones(): Promise<Zone[]> {
+  getZones(eventId?: string | null): Promise<Zone[]> {
+    if (eventId) {
+      return this.database.getAllAsync<Zone>(`
+        SELECT id, name, max_capacity, current_capacity, required_role,
+               evento_id, map_x, map_y, sync_status
+        FROM zones
+        WHERE evento_id = ?
+        ORDER BY name COLLATE NOCASE
+      `, eventId);
+    }
     return this.database.getAllAsync<Zone>(`
-      SELECT id, name, max_capacity, current_capacity, required_role
+      SELECT id, name, max_capacity, current_capacity, required_role,
+             evento_id, map_x, map_y, sync_status
       FROM zones
       ORDER BY name COLLATE NOCASE
     `);
+  }
+
+  async saveZone(zone: Zone): Promise<void> {
+    await this.database.runAsync(
+      `INSERT INTO zones (
+         id, name, max_capacity, current_capacity, required_role,
+         evento_id, map_x, map_y, sync_status
+       ) VALUES (?, ?, ?, 0, ?, ?, ?, ?, 'PENDING')
+       ON CONFLICT(id) DO UPDATE SET
+         name = excluded.name,
+         max_capacity = excluded.max_capacity,
+         required_role = excluded.required_role,
+         evento_id = excluded.evento_id,
+         map_x = excluded.map_x,
+         map_y = excluded.map_y,
+         sync_status = 'PENDING'`,
+      zone.id,
+      zone.name,
+      zone.max_capacity,
+      zone.required_role ?? null,
+      zone.evento_id ?? null,
+      zone.map_x ?? null,
+      zone.map_y ?? null,
+    );
+  }
+
+  async getPendingZones(): Promise<Zone[]> {
+    return this.database.getAllAsync<Zone>(`
+      SELECT id, name, max_capacity, current_capacity, required_role,
+             evento_id, map_x, map_y, sync_status
+      FROM zones
+      WHERE sync_status = 'PENDING'
+      ORDER BY name COLLATE NOCASE
+    `);
+  }
+
+  async markZoneSynced(zone: Zone): Promise<void> {
+    await this.database.runAsync(
+      `UPDATE zones SET sync_status = 'SYNCED'
+       WHERE id = ? AND sync_status = 'PENDING'`,
+      zone.id,
+    );
+  }
+
+  async saveAccessLog(accessLog: AccessLog): Promise<void> {
+    await this.database.runAsync(
+      `INSERT INTO access_logs (id, user_id, zone_id, action, timestamp, updated_at, sync_status)
+       VALUES (?, ?, ?, ?, ?, ?, 'synced')
+       ON CONFLICT(id) DO UPDATE SET
+         user_id = COALESCE(excluded.user_id, access_logs.user_id),
+         zone_id = excluded.zone_id,
+         action = excluded.action,
+         timestamp = excluded.timestamp,
+         updated_at = excluded.updated_at,
+         sync_status = 'synced'`,
+      accessLog.id,
+      accessLog.user_id,
+      accessLog.zone_id,
+      accessLog.action,
+      accessLog.timestamp,
+      accessLog.timestamp,
+    );
   }
 
   getAccessLogs(): Promise<AccessLog[]> {
@@ -166,18 +238,27 @@ export class MapRepository implements MapSyncRepositoryPort {
       // Zonas antes que estands: `stands.zone_id` las referencia.
       for (const zone of snapshot.zones) {
         await this.database.runAsync(
-          `INSERT INTO zones (id, name, max_capacity, current_capacity, required_role)
-           VALUES (?, ?, ?, ?, ?)
+          `INSERT INTO zones (
+             id, name, max_capacity, current_capacity, required_role,
+             evento_id, map_x, map_y, sync_status
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
              max_capacity = excluded.max_capacity,
              current_capacity = excluded.current_capacity,
-             required_role = excluded.required_role`,
+             required_role = excluded.required_role,
+             evento_id = excluded.evento_id,
+             map_x = excluded.map_x,
+             map_y = excluded.map_y,
+             sync_status = CASE WHEN zones.sync_status = 'PENDING' THEN 'PENDING' ELSE 'SYNCED' END`,
           zone.id,
           zone.name,
           zone.max_capacity,
           zone.current_capacity,
           zone.required_role,
+          zone.evento_id ?? null,
+          zone.map_x ?? null,
+          zone.map_y ?? null,
         );
       }
 
@@ -210,7 +291,7 @@ export class MapRepository implements MapSyncRepositoryPort {
           `INSERT INTO access_logs (id, user_id, zone_id, action, timestamp, sync_status)
            VALUES (?, ?, ?, ?, ?, 'synced')
            ON CONFLICT(id) DO UPDATE SET
-             user_id = excluded.user_id,
+             user_id = COALESCE(excluded.user_id, access_logs.user_id),
              zone_id = excluded.zone_id,
              action = excluded.action,
              timestamp = excluded.timestamp,

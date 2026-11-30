@@ -29,7 +29,11 @@ jest.mock('../../src/providers/AuthProvider', () => ({
   useAuth: () => ({ perfil: mockPerfil, logout: jest.fn() }),
 }));
 
-const pantalla = (texto: string) => () => <Text>{`pantalla ${texto}`}</Text>;
+const pantalla = (texto: string) => {
+  const Pantalla = () => <Text>{`pantalla ${texto}`}</Text>;
+  Pantalla.displayName = `Pantalla(${texto})`;
+  return Pantalla;
+};
 
 // Rutas reales del grupo (tabs) con pantallas mínimas: se prueba la navegación, no las pantallas.
 const rutas = {

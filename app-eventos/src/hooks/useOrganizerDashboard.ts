@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useSQLiteContext } from 'expo-sqlite';
+import { addDatabaseChangeListener, useSQLiteContext } from 'expo-sqlite';
 import {
   OrganizerDashboardRepository,
   type OrganizerDashboardStats,
@@ -45,6 +45,16 @@ export function useOrganizerDashboard() {
       active = false;
     };
   }, [database, reloadVersion]);
+
+  useEffect(() => {
+    const subscription = addDatabaseChangeListener(({ tableName }) => {
+      if (tableName === 'access_logs' || tableName === 'zones') {
+        setReloadVersion((version) => version + 1);
+      }
+    });
+
+    return () => subscription.remove();
+  }, []);
 
   const refresh = useCallback(() => {
     setState((current) => ({ ...current, loading: true, error: null }));

@@ -61,7 +61,11 @@ const ADMIN = conPerfil({ ...BASE, rol: 'ADMIN', evento: null });
 const miembro = (rol: RolEvento) =>
   conPerfil({ ...BASE, rol: 'USER', evento: { id: 'e1', titulo: 'Presentación Your Way', rol } });
 
-const pantalla = (texto: string) => () => <Text>{`pantalla ${texto}`}</Text>;
+const pantalla = (texto: string) => {
+  const Pantalla = () => <Text>{`pantalla ${texto}`}</Text>;
+  Pantalla.displayName = `Pantalla(${texto})`;
+  return Pantalla;
+};
 
 // Layouts reales (raíz y pestañas) con pantallas mínimas: se prueba la navegación.
 const rutas = {

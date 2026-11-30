@@ -21,6 +21,12 @@ import {
   type EventNotification,
   type EventNotificationType,
 } from '../domain/notifications/eventNotification';
+import type {
+  CapacityAlertZone,
+  CapacityThresholdCrossing,
+} from '../domain/map/evaluateCapacityThresholdCrossing';
+import { supabase, ensureSession } from '../lib/supabase';
+import { useAuth } from './AuthProvider';
 
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
@@ -48,6 +54,7 @@ interface NotificationContextValue {
   dismissBanner: () => void;
   markRead: (id: string) => Promise<void>;
   markAllRead: () => Promise<void>;
+  publishAlert: (crossing: CapacityThresholdCrossing, zone: CapacityAlertZone) => Promise<void>;
   simulateNotification: (
     type: EventNotificationType,
     relatedZoneId?: string | null,
@@ -58,6 +65,8 @@ const NotificationContext = createContext<NotificationContextValue | null>(null)
 
 export function NotificationProvider({ children }: PropsWithChildren) {
   const database = useSQLiteContext();
+  const { perfil, estado } = useAuth();
+  const perfilId = perfil?.id ?? null;
   const networkState = useNetworkState();
   const isOnline =
     networkState.isConnected === true && networkState.isInternetReachable !== false;
@@ -143,6 +152,11 @@ export function NotificationProvider({ children }: PropsWithChildren) {
           setPermissionState(
             status === 'granted' ? 'granted' : status === 'denied' ? 'denied' : 'unknown',
           );
+          if (status === 'granted' && perfil?.id) {
+            void registerExpoPushToken(perfil.id).catch((tokenError: unknown) => {
+              setError(errorMessage(tokenError, 'No se pudo registrar el token de notificaciones.'));
+            });
+          }
         }
       })
       .catch((permissionError: unknown) => {
@@ -186,7 +200,94 @@ export function NotificationProvider({ children }: PropsWithChildren) {
       receivedSubscription.remove();
       responseSubscription.remove();
     };
-  }, [database, receiveNotificationData]);
+  }, [database, perfil?.id, receiveNotificationData]);
+
+  useEffect(() => {
+    if (!isOnline || estado !== 'con-sesion' || !perfil) {
+      return;
+    }
+
+    let active = true;
+    const channel = supabase
+      .channel(`notifications-${perfil.id}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'notifications' },
+        (payload: { new?: unknown }) => {
+          const row = payload.new;
+          if (!isRecord(row)) return;
+          if (
+            row.recipient_user_id !== null &&
+            row.recipient_user_id !== undefined &&
+            row.recipient_user_id !== perfil.id
+          ) {
+            return;
+          }
+          if (
+            typeof row.id !== 'string' ||
+            typeof row.type !== 'string' ||
+            typeof row.title !== 'string' ||
+            typeof row.content !== 'string'
+          ) {
+            return;
+          }
+          void receiveNotificationData({
+            id: row.id,
+            type: row.type,
+            title: row.title,
+            content: row.content,
+            related_zone_id: typeof row.related_zone_id === 'string'
+              ? row.related_zone_id
+              : null,
+            received_at: typeof row.created_at === 'string'
+              ? row.created_at
+              : new Date().toISOString(),
+            is_read: false,
+          }).catch((receiveError: unknown) => {
+            if (active) setError(errorMessage(receiveError, 'No se pudo guardar el aviso recibido.'));
+          });
+        },
+      );
+
+    void channel.subscribe();
+    void (async () => {
+      try {
+        if (!(await ensureSession())) return;
+        const { data, error } = await supabase
+          .from('notifications')
+          .select('id, type, title, content, related_zone_id, created_at')
+          .or(`recipient_user_id.is.null,recipient_user_id.eq.${perfil.id}`)
+          .is('deleted_at', null)
+          .order('created_at', { ascending: false })
+          .limit(100);
+        if (error) throw error;
+        if (!Array.isArray(data) || !active) return;
+        for (const row of data) {
+          if (!isRecord(row)) continue;
+          if (typeof row.id !== 'string' || typeof row.type !== 'string' ||
+              typeof row.title !== 'string' || typeof row.content !== 'string') continue;
+          await receiveNotificationData({
+            id: row.id,
+            type: row.type,
+            title: row.title,
+            content: row.content,
+            related_zone_id: typeof row.related_zone_id === 'string' ? row.related_zone_id : null,
+            received_at: typeof row.created_at === 'string'
+              ? row.created_at
+              : new Date().toISOString(),
+            is_read: false,
+          });
+        }
+      } catch (loadError: unknown) {
+        if (active) setError(errorMessage(loadError, 'No se pudieron cargar los avisos remotos.'));
+      }
+    })();
+
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [isOnline, estado, perfil, receiveNotificationData]);
 
   const requestPermission = useCallback(async () => {
     if (Platform.OS === 'web') {
@@ -195,11 +296,24 @@ export function NotificationProvider({ children }: PropsWithChildren) {
     }
 
     try {
+      if (Platform.OS === 'android') {
+        await Notifications.setNotificationChannelAsync('default', {
+          name: 'Avisos de Your Way',
+          importance: 4,
+          vibrationPattern: [0, 250, 250, 250],
+          lightColor: '#13695F',
+        });
+      }
       const current = await Notifications.getPermissionsAsync();
       const result =
         current.status === 'granted' ? current : await Notifications.requestPermissionsAsync();
       const granted = result.status === 'granted';
       setPermissionState(granted ? 'granted' : 'denied');
+      if (granted) {
+        void registerExpoPushToken(perfilId).catch((tokenError: unknown) => {
+          setError(errorMessage(tokenError, 'No se pudo registrar el token de notificaciones.'));
+        });
+      }
       setError(null);
       return granted;
     } catch (permissionError: unknown) {
@@ -207,7 +321,7 @@ export function NotificationProvider({ children }: PropsWithChildren) {
       setError(errorMessage(permissionError, 'No se pudo activar el permiso de notificaciones.'));
       return false;
     }
-  }, []);
+  }, [perfilId]);
 
   const openSettings = useCallback(async () => {
     try {
@@ -245,6 +359,24 @@ export function NotificationProvider({ children }: PropsWithChildren) {
       setError(errorMessage(markError, 'No se pudieron marcar los avisos como leídos.'));
     }
   }, [database]);
+
+  const publishAlert = useCallback(
+    async (crossing: CapacityThresholdCrossing, zone: CapacityAlertZone) => {
+      const isClosing = crossing === 'CAPACITY_CLOSE';
+      await storeNotification({
+        id: createUuidV4(),
+        type: 'CAPACITY_ALERT',
+        title: isClosing ? 'Aforo casi completo' : 'Espacio disponible',
+        content: isClosing
+          ? `La zona ${zone.name} ha alcanzado el 95 % de ocupación.`
+          : `La ocupación de ${zone.name} ha bajado del 95 %; vuelve a haber espacio disponible.`,
+        related_zone_id: zone.id,
+        received_at: new Date().toISOString(),
+        is_read: false,
+      });
+    },
+    [storeNotification],
+  );
 
   const simulateNotification = useCallback(
     async (type: EventNotificationType, relatedZoneId?: string | null) => {
@@ -304,6 +436,7 @@ export function NotificationProvider({ children }: PropsWithChildren) {
       dismissBanner: () => setBanner(null),
       markRead,
       markAllRead,
+      publishAlert,
       simulateNotification,
     }),
     [
@@ -317,6 +450,7 @@ export function NotificationProvider({ children }: PropsWithChildren) {
       openSettings,
       markRead,
       markAllRead,
+      publishAlert,
       simulateNotification,
     ],
   );
@@ -368,6 +502,31 @@ function createUuidV4(): string {
     const value = character === 'x' ? randomValue : (randomValue & 0x3) | 0x8;
     return value.toString(16);
   });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+async function registerExpoPushToken(userId: string | null): Promise<void> {
+  if (!userId || Platform.OS === 'web') return;
+  if (!(await ensureSession())) return;
+
+  const tokenResponse = await Notifications.getExpoPushTokenAsync();
+  const expoPushToken = tokenResponse.data;
+  if (!expoPushToken) return;
+
+  const { error } = await supabase
+    .from('device_push_tokens')
+    .upsert(
+      {
+        user_id: userId,
+        expo_push_token: expoPushToken,
+        platform: Platform.OS,
+      },
+      { onConflict: 'user_id,expo_push_token' },
+    );
+  if (error) throw new Error(error.message);
 }
 
 function errorMessage(error: unknown, fallback: string): string {

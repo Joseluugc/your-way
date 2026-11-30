@@ -203,7 +203,7 @@ test('[US-06.1] el seed local carga exactamente los mismos datos que supabase/se
     );
     assert.deepEqual(
       local(
-        "SELECT id, name, max_capacity, current_capacity, required_role FROM zones WHERE id LIKE 'd2%'",
+        "SELECT id, name, max_capacity, current_capacity, required_role, evento_id FROM zones WHERE id LIKE 'd2%'",
       ),
       byId(seedRows('zones')),
     );

@@ -13,6 +13,7 @@ import { plain } from '../helpers/sqliteHarness';
  */
 let mockDatabase: unknown = null;
 let mockNetwork = { isConnected: false, isInternetReachable: false };
+const mockPublishAlert = jest.fn(async () => undefined);
 // Spec 09: el mapa depende del perfil (evento y rol en el evento).
 const miembro = (rol: RolEvento, eventoId: string = MAP_SEED_EVENT_IDS[0]): PerfilActivo => ({
   id: 'u1',
@@ -44,6 +45,7 @@ jest.mock('../../src/providers/NotificationProvider', () => ({
     openSettings: jest.fn(),
     markRead: jest.fn(),
     markAllRead: jest.fn(),
+    publishAlert: mockPublishAlert,
     simulateNotification: jest.fn(),
   }),
 }));

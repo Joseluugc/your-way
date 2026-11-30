@@ -9,7 +9,7 @@ import {
   type PerfilActivo,
   type TipoErrorAuth,
 } from '../domain/auth/authTypes';
-import { esRol } from '../domain/auth/sesion';
+import { normalizarRol } from '../domain/auth/sesion';
 import { supabase } from '../lib/supabase';
 
 /** Códigos de Supabase Auth que indican que la sesión guardada ya no sirve. */
@@ -79,10 +79,11 @@ export class SupabaseAuth implements AuthRemotePort {
 
 function aPerfil(fila: Record<string, unknown>): PerfilActivo {
   const { id, name, email, role } = fila;
-  if (typeof id !== 'string' || typeof name !== 'string' || typeof email !== 'string' || !esRol(role)) {
+  const rolNormalizado = normalizarRol(role);
+  if (typeof id !== 'string' || typeof name !== 'string' || typeof email !== 'string' || !rolNormalizado) {
     throw new AuthError('desconocido', 'La fila de users no tiene la forma esperada.');
   }
-  return { id, nombre: name, email, rol: role };
+  return { id, nombre: name, email, rol: rolNormalizado };
 }
 
 function aAuthError(error: unknown): AuthError {

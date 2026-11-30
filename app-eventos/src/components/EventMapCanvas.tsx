@@ -22,6 +22,7 @@ import OccupancyIndicator from './OccupancyIndicator';
 import type {
   MapCoordinates,
   Stand,
+  Zone,
   ZoneOccupancy,
 } from '../domain/map/mapTypes';
 
@@ -45,9 +46,11 @@ interface EventMapCanvasProps {
   onPanningChange?: (panning: boolean) => void;
   managementMode?: boolean;
   placingStandLocation?: boolean;
+  placingZoneLocation?: boolean;
   previewCoordinates?: MapCoordinates | null;
   onMapCoordinateSelect?: (coordinates: MapCoordinates) => void;
   onEditStand?: (stand: Stand) => void;
+  onEditZone?: (zone: Zone) => void;
 }
 
 /**
@@ -116,9 +119,11 @@ export default function EventMapCanvas({
   onPanningChange,
   managementMode = false,
   placingStandLocation = false,
+  placingZoneLocation = false,
   previewCoordinates = null,
   onMapCoordinateSelect,
   onEditStand,
+  onEditZone,
 }: EventMapCanvasProps) {
   const [selectedItem, setSelectedItem] = useState<SelectedMapItem | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -392,7 +397,7 @@ export default function EventMapCanvas({
               </G>
             </Svg>
             <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-              {placingStandLocation ? (
+              {placingStandLocation || placingZoneLocation ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Elegir ubicación del estand tocando el plano"
@@ -419,7 +424,7 @@ export default function EventMapCanvas({
                   viewHeight,
                 );
                 return (
-                  !placingStandLocation ? <Pressable
+                  !placingStandLocation && !placingZoneLocation ? <Pressable
                     key={stand.id}
                     accessible={true}
                     accessibilityRole="button"
@@ -441,7 +446,7 @@ export default function EventMapCanvas({
                   viewHeight,
                 );
                 return (
-                  !placingStandLocation ? <Pressable
+                  !placingStandLocation && !placingZoneLocation ? <Pressable
                     key={zone.zone.id}
                     accessible={true}
                     accessibilityRole="button"
@@ -461,7 +466,7 @@ export default function EventMapCanvas({
             </View>
           </View>
           <Text style={styles.gestureHint}>
-            {placingStandLocation
+            {placingStandLocation || placingZoneLocation
               ? 'Toca el plano para elegir la ubicación. Puedes ajustar el zoom y desplazarte antes de elegir.'
               : 'Arrastra el plano para desplazarte y usa + / − para el zoom.'}
           </Text>
@@ -546,6 +551,19 @@ export default function EventMapCanvas({
                 accessibilityLabel={`Editar ubicación y datos del estand ${selectedItem.value.name}`}
                 onPress={() => {
                   onEditStand(selectedItem.value);
+                  setSelectedItem(null);
+                }}
+                style={styles.sheetEditButton}
+              >
+                <Text style={styles.sheetEditText}>Editar ubicación y datos</Text>
+              </Pressable>
+            ) : null}
+            {managementMode && selectedItem?.kind === 'zone' && onEditZone ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Editar ubicación y datos de la sala ${selectedItem.value.zone.name}`}
+                onPress={() => {
+                  onEditZone(selectedItem.value.zone);
                   setSelectedItem(null);
                 }}
                 style={styles.sheetEditButton}

@@ -16,8 +16,8 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
     await requireSession();
     const [standRows, zoneRows, accessLogRows] = await Promise.all([
       fetchTableRows('stands', 'id, name, owner_id, map_x, map_y, evento_id, zone_id'),
-      fetchTableRows('zones', 'id, name, max_capacity, current_capacity, required_role'),
-      fetchTableRows('access_logs', 'id, user_id, zone_id, action, timestamp'),
+      fetchTableRows('zones', 'id, name, max_capacity, current_capacity, required_role, evento_id, map_x, map_y'),
+      fetchTableRows('access_logs', 'id, zone_id, action, timestamp'),
     ]);
     const stands = standRows.map(parseStand);
     const accessLogs = accessLogRows.map(parseAccessLog);
@@ -40,7 +40,6 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
     if (stands.length === 0) {
       return;
     }
-
     await requireSession();
     const rows = stands.map(({ id, name, owner_id, map_x, map_y, evento_id, zone_id }) => ({
       id,
@@ -54,6 +53,25 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
     const { error } = await supabase.from('stands').upsert(rows, { onConflict: 'id' });
     if (error) {
       throw new Error(`No se pudieron sincronizar los estands pendientes: ${error.message}`);
+    }
+  }
+
+  async upsertZones(zones: readonly Zone[]): Promise<void> {
+    if (zones.length === 0) return;
+    await requireSession();
+    const rows = zones.map(({ id, name, max_capacity, required_role, evento_id, map_x, map_y }) => ({
+      id,
+      name,
+      max_capacity,
+      current_capacity: 0,
+      required_role,
+      evento_id,
+      map_x,
+      map_y,
+    }));
+    const { error } = await supabase.from('zones').upsert(rows, { onConflict: 'id' });
+    if (error) {
+      throw new Error(`No se pudieron sincronizar las salas pendientes: ${error.message}`);
     }
   }
 }
@@ -151,7 +169,12 @@ function parseZone(value: unknown): Zone {
     typeof value.max_capacity !== 'number' ||
     !Number.isInteger(value.max_capacity) ||
     !isNullableInteger(value.current_capacity) ||
-    !isUserRole(value.required_role)
+    !isUserRole(value.required_role) ||
+    (value.evento_id !== undefined && value.evento_id !== null && !isUuid(value.evento_id)) ||
+    (value.map_x !== undefined && value.map_x !== null &&
+      (typeof value.map_x !== 'number' || !Number.isFinite(value.map_x))) ||
+    (value.map_y !== undefined && value.map_y !== null &&
+      (typeof value.map_y !== 'number' || !Number.isFinite(value.map_y)))
   ) {
     throw new Error('La respuesta remota contiene una zona con datos inválidos.');
   }
@@ -162,6 +185,9 @@ function parseZone(value: unknown): Zone {
     max_capacity: value.max_capacity,
     current_capacity: value.current_capacity,
     required_role: value.required_role,
+    ...(typeof value.evento_id === 'string' ? { evento_id: value.evento_id } : {}),
+    ...(typeof value.map_x === 'number' ? { map_x: value.map_x } : {}),
+    ...(typeof value.map_y === 'number' ? { map_y: value.map_y } : {}),
   };
 }
 
@@ -169,7 +195,7 @@ function parseAccessLog(value: unknown): AccessLog {
   if (
     !isRecord(value) ||
     !isUuid(value.id) ||
-    !isNullableUuid(value.user_id) ||
+    (value.user_id !== undefined && !isNullableUuid(value.user_id)) ||
     !isNullableUuid(value.zone_id) ||
     (value.action !== 'ENTRY' && value.action !== 'EXIT') ||
     !isNullableTimestamp(value.timestamp)
@@ -179,7 +205,7 @@ function parseAccessLog(value: unknown): AccessLog {
 
   return {
     id: value.id,
-    user_id: value.user_id,
+    user_id: typeof value.user_id === 'string' ? value.user_id : null,
     zone_id: value.zone_id,
     action: value.action,
     timestamp: value.timestamp,

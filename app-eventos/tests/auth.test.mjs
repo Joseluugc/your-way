@@ -6,6 +6,7 @@ import { esStaff, pestanasPorRol } from '../src/domain/auth/roles.ts';
 import {
   decidirTrasFalloRefresco,
   mensajeErrorAuth,
+  normalizarRol,
   parsearPerfil,
   serializarPerfil,
 } from '../src/domain/auth/sesion.ts';
@@ -53,6 +54,13 @@ test('[US-08.2] un fallo de red mantiene la sesión; una sesión inválida la ci
 
 test('[US-08.2] el perfil guardado se recupera tal cual', () => {
   assert.deepEqual(parsearPerfil(serializarPerfil(ELENA)), ELENA);
+});
+
+test('[US-08.2] normaliza roles heredados ADMIN y USER', () => {
+  assert.equal(normalizarRol('ADMIN'), 'STAFF');
+  assert.equal(normalizarRol('USER'), 'ATTENDEE');
+  assert.equal(normalizarRol('STAFF'), 'STAFF');
+  assert.equal(normalizarRol('ORGANIZER'), null);
 });
 
 test('[US-08.2] un perfil guardado ausente, corrupto o con rol desconocido se ignora', () => {

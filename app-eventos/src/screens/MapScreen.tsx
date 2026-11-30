@@ -16,8 +16,9 @@ import EventMapCanvas, {
 } from '../components/EventMapCanvas';
 import { MapRepository } from '../database/MapRepository';
 import { createOrUpdateStand } from '../domain/map/manageStand';
-import type { Stand } from '../domain/map/mapTypes';
+import type { Stand, Zone } from '../domain/map/mapTypes';
 import { esStaff } from '../domain/auth/roles';
+import { createOrUpdateZone } from '../domain/map/manageZone';
 import NotificationCenter from '../components/NotificationCenter';
 import { useMapData } from '../hooks/useMapData';
 import { useAuth } from '../providers/AuthProvider';
@@ -27,6 +28,15 @@ interface StandDraft {
   id?: string;
   name: string;
   ownerId: string;
+  map_x: number | null;
+  map_y: number | null;
+}
+
+interface ZoneDraft {
+  id?: string;
+  name: string;
+  maxCapacity: string;
+  requiredRole: 'ATTENDEE' | 'VIP' | 'STAFF' | 'EXHIBITOR';
   map_x: number | null;
   map_y: number | null;
 }
@@ -67,12 +77,18 @@ export default function MapScreen() {
   const [standDraft, setStandDraft] = useState<StandDraft | null>(null);
   const [placingStandLocation, setPlacingStandLocation] = useState(false);
   const [standFormError, setStandFormError] = useState<string | null>(null);
+  const [zoneDraft, setZoneDraft] = useState<ZoneDraft | null>(null);
+  const [placingZoneLocation, setPlacingZoneLocation] = useState(false);
+  const [zoneFormError, setZoneFormError] = useState<string | null>(null);
+  const [savingZone, setSavingZone] = useState(false);
   const [savingStand, setSavingStand] = useState(false);
   const lastUpdatedAt = snapshot?.last_synced_at ?? null;
   const mapStands = snapshot?.stands ?? [];
   const mapZones = snapshot?.zones ?? [];
   const notificationZones = mapZones.map((occupancy) => occupancy.zone);
-  const timestampLabel = getOccupancyFreshnessLabel('cache', lastUpdatedAt);
+  const occupancyDataSource =
+    syncStatus === 'realtime' && !isOffline ? 'realtime' : 'cache';
+  const timestampLabel = getOccupancyFreshnessLabel(occupancyDataSource, lastUpdatedAt);
 
   const continuePermissionRequest = () => {
     setPermissionRationaleVisible(false);
@@ -127,6 +143,65 @@ export default function MapScreen() {
       );
     } finally {
       setSavingStand(false);
+    }
+  };
+
+  const startNewZone = () => {
+    setZoneFormError(null);
+    setZoneDraft({
+      name: '',
+      maxCapacity: '100',
+      requiredRole: 'ATTENDEE',
+      map_x: null,
+      map_y: null,
+    });
+    setPlacingZoneLocation(false);
+  };
+
+  const startEditingZone = (zone: Zone) => {
+    setZoneFormError(null);
+    setZoneDraft({
+      id: zone.id,
+      name: zone.name,
+      maxCapacity: String(zone.max_capacity),
+      requiredRole: zone.required_role ?? 'ATTENDEE',
+      map_x: zone.map_x ?? null,
+      map_y: zone.map_y ?? null,
+    });
+    setPlacingZoneLocation(false);
+  };
+
+  const saveZone = async () => {
+    if (!zoneDraft || !activeEventId) {
+      setZoneFormError('Selecciona un evento antes de guardar la sala.');
+      return;
+    }
+    setSavingZone(true);
+    setZoneFormError(null);
+    try {
+      const maxCapacity = Number(zoneDraft.maxCapacity);
+      await createOrUpdateZone(
+        rol ?? 'ATTENDEE',
+        {
+          id: zoneDraft.id,
+          name: zoneDraft.name,
+          max_capacity: maxCapacity,
+          required_role: zoneDraft.requiredRole,
+          evento_id: activeEventId,
+          map_x: zoneDraft.map_x ?? Number.NaN,
+          map_y: zoneDraft.map_y ?? Number.NaN,
+        },
+        new MapRepository(database),
+      );
+      setZoneDraft(null);
+      setPlacingZoneLocation(false);
+      refresh();
+    } catch (saveError: unknown) {
+      setZoneFormError(
+        saveError instanceof Error ? saveError.message : 'No se pudo guardar la sala.',
+      );
+    } finally {
+      setSavingZone(false);
     }
   };
 
@@ -200,16 +275,28 @@ export default function MapScreen() {
           </ScrollView>
 
           {staff ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Añadir estand"
-              accessibilityState={{ disabled: !activeEventId }}
-              disabled={!activeEventId}
-              onPress={startNewStand}
-              style={[styles.addStandButton, !activeEventId && styles.disabledSyncButton]}
-            >
-              <Text style={styles.addStandButtonText}>＋ Añadir estand</Text>
-            </Pressable>
+            <View style={styles.managementButtons}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Añadir estand"
+                accessibilityState={{ disabled: !activeEventId }}
+                disabled={!activeEventId}
+                onPress={startNewStand}
+                style={[styles.addStandButton, !activeEventId && styles.disabledSyncButton]}
+              >
+                <Text style={styles.addStandButtonText}>＋ Añadir estand</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Añadir sala"
+                accessibilityState={{ disabled: !activeEventId }}
+                disabled={!activeEventId}
+                onPress={startNewZone}
+                style={[styles.addStandButton, !activeEventId && styles.disabledSyncButton]}
+              >
+                <Text style={styles.addStandButtonText}>＋ Añadir sala</Text>
+              </Pressable>
+            </View>
           ) : null}
         </View>
 
@@ -288,33 +375,131 @@ export default function MapScreen() {
           </View>
         ) : null}
 
+        {zoneDraft ? (
+          <View style={styles.standForm}>
+            <Text style={styles.standFormTitle}>
+              {zoneDraft.id ? 'Editar sala' : 'Nueva sala'}
+            </Text>
+            <TextInput
+              accessibilityLabel="Nombre de la sala"
+              maxLength={100}
+              onChangeText={(name) => setZoneDraft((draft) => draft ? { ...draft, name } : draft)}
+              placeholder="Nombre de la sala"
+              style={styles.standInput}
+              value={zoneDraft.name}
+            />
+            <TextInput
+              accessibilityLabel="Aforo máximo"
+              keyboardType="number-pad"
+              onChangeText={(maxCapacity) =>
+                setZoneDraft((draft) => draft ? { ...draft, maxCapacity } : draft)
+              }
+              placeholder="Aforo máximo"
+              style={styles.standInput}
+              value={zoneDraft.maxCapacity}
+            />
+            <Text style={styles.coordinateLabel}>
+              Rol requerido: {zoneDraft.requiredRole}
+            </Text>
+            <View style={styles.standFormActions}>
+              {(['ATTENDEE', 'VIP', 'STAFF', 'EXHIBITOR'] as const).map((role) => (
+                <Pressable
+                  key={role}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Rol requerido ${role}`}
+                  onPress={() => setZoneDraft((draft) => draft ? { ...draft, requiredRole: role } : draft)}
+                  style={[
+                    styles.locationButton,
+                    zoneDraft.requiredRole === role && styles.locationButtonActive,
+                  ]}
+                >
+                  <Text style={styles.locationButtonText}>{role}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={styles.coordinateLabel}>
+              Ubicación:{' '}
+              {zoneDraft.map_x === null || zoneDraft.map_y === null
+                ? 'sin seleccionar'
+                : `${zoneDraft.map_x.toFixed(2)}, ${zoneDraft.map_y.toFixed(2)}`}
+            </Text>
+            <View style={styles.standFormActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={placingZoneLocation ? 'Cancelar la elección de ubicación de la sala' : 'Elegir ubicación de la sala en el plano'}
+                onPress={() => setPlacingZoneLocation((placing) => !placing)}
+                style={[styles.locationButton, placingZoneLocation && styles.locationButtonActive]}
+              >
+                <Text style={styles.locationButtonText}>
+                  {placingZoneLocation ? 'Toca el plano…' : 'Elegir ubicación en el plano'}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Guardar sala"
+                accessibilityState={{ disabled: savingZone, busy: savingZone }}
+                disabled={savingZone}
+                onPress={() => void saveZone()}
+                style={[styles.saveStandButton, savingZone && styles.disabledSyncButton]}
+              >
+                <Text style={styles.saveStandText}>{savingZone ? 'Guardando…' : 'Guardar'}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancelar la edición de la sala"
+                onPress={() => {
+                  setZoneDraft(null);
+                  setPlacingZoneLocation(false);
+                  setZoneFormError(null);
+                }}
+                style={styles.cancelStandButton}
+              >
+                <Text style={styles.cancelStandText}>Cancelar</Text>
+              </Pressable>
+            </View>
+            {zoneFormError ? <Text style={styles.standFormError}>{zoneFormError}</Text> : null}
+          </View>
+        ) : null}
+
         <Text style={styles.syncLabel}>
           {timestampLabel}
-          {isOffline ? ' · último dato conocido, no es tiempo real' : ' · actualización puntual, no tiempo real'}
+          {occupancyDataSource === 'cache'
+            ? ' · último dato conocido, no es tiempo real'
+            : ''}
         </Text>
 
         <EventMapCanvas
           stands={mapStands}
           zones={mapZones}
-          occupancyDataSource="cache"
+          occupancyDataSource={occupancyDataSource}
           lastUpdatedAt={lastUpdatedAt}
           loading={loading}
           onPanningChange={setPanning}
           managementMode={staff}
           placingStandLocation={placingStandLocation}
+          placingZoneLocation={placingZoneLocation}
           previewCoordinates={
-            standDraft?.map_x !== null && standDraft?.map_x !== undefined &&
-            standDraft.map_y !== null
-              ? { map_x: standDraft.map_x, map_y: standDraft.map_y }
-              : null
+            placingZoneLocation && zoneDraft?.map_x != null && zoneDraft.map_y != null
+              ? { map_x: zoneDraft.map_x, map_y: zoneDraft.map_y }
+              : standDraft?.map_x != null && standDraft.map_y != null
+                ? { map_x: standDraft.map_x, map_y: standDraft.map_y }
+                : null
           }
+          onEditStand={startEditingStand}
+          onEditZone={startEditingZone}
           onMapCoordinateSelect={(coordinates) => {
+            if (placingZoneLocation) {
+              setZoneDraft((draft) =>
+                draft ? { ...draft, map_x: coordinates.map_x, map_y: coordinates.map_y } : draft,
+              );
+              setPlacingZoneLocation(false);
+              return;
+            }
             setStandDraft((draft) =>
               draft ? { ...draft, map_x: coordinates.map_x, map_y: coordinates.map_y } : draft,
             );
             setPlacingStandLocation(false);
           }}
-          onEditStand={startEditingStand}
         />
 
         <Pressable
@@ -515,6 +700,7 @@ const styles = StyleSheet.create({
   selectedSelectorOption: { backgroundColor: '#E2EFEB', borderColor: '#13695F' },
   selectorOptionText: { color: '#526B63', fontSize: 11, fontWeight: '600' },
   selectedSelectorOptionText: { color: '#13695F', fontWeight: '700' },
+  managementButtons: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   addStandButton: {
     alignSelf: 'flex-start',
     marginTop: 10,

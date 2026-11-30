@@ -4,6 +4,7 @@ import {
   MAP_MOCK_STANDS,
   MAP_MOCK_ZONES,
   MAP_SEED_EVENTS,
+  MAP_SEED_EVENT_IDS,
 } from '../domain/map/mapMockData.ts';
 import {
   DEMO_ACCESS_LOGS,
@@ -683,6 +684,19 @@ const MIGRATIONS: string[] = [
     ${createIdMap('access_logs')}
     ${remapIds('access_logs', [])}
   `,
+  // 9 (TASK-26): gestion local de salas por evento y persistencia de puntos en el plano.
+  `
+    ALTER TABLE zones ADD COLUMN evento_id TEXT REFERENCES eventos(id) ON DELETE CASCADE;
+    ALTER TABLE zones ADD COLUMN map_x REAL;
+    ALTER TABLE zones ADD COLUMN map_y REAL;
+    ALTER TABLE zones ADD COLUMN sync_status TEXT NOT NULL DEFAULT 'SYNCED'
+      CHECK (sync_status IN ('PENDING', 'SYNCED'));
+    UPDATE zones SET sync_status = 'SYNCED';
+    UPDATE zones SET evento_id = (
+      SELECT id FROM eventos ORDER BY fecha_inicio, id LIMIT 1
+    ) WHERE evento_id IS NULL;
+    CREATE INDEX idx_zones_evento_id ON zones(evento_id);
+  `,
 ];
 
 /**
@@ -735,13 +749,17 @@ export async function seedBaseMapData(database: SQLiteDatabase): Promise<void> {
     for (const zone of MAP_MOCK_ZONES) {
       await database.runAsync(
         `INSERT OR IGNORE INTO zones (
-           id, name, max_capacity, current_capacity, required_role
-         ) VALUES (?, ?, ?, ?, ?)`,
+           id, name, max_capacity, current_capacity, required_role,
+           evento_id, map_x, map_y, sync_status
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')`,
         zone.id,
         zone.name,
         zone.max_capacity,
         zone.current_capacity,
         zone.required_role,
+        MAP_SEED_EVENT_IDS[0],
+        zone.map_x ?? null,
+        zone.map_y ?? null,
       );
     }
 
@@ -807,12 +825,15 @@ export async function seedDevData(database: SQLiteDatabase): Promise<void> {
 
     for (const zone of DEMO_ZONES) {
       await database.runAsync(
-        `INSERT OR IGNORE INTO zones (id, name, max_capacity, current_capacity, required_role)
-         VALUES (?, ?, ?, 0, ?)`,
+        `INSERT OR IGNORE INTO zones (
+           id, name, max_capacity, current_capacity, required_role,
+           evento_id, sync_status
+         ) VALUES (?, ?, ?, 0, ?, ?, 'SYNCED')`,
         zone.id,
         zone.name,
         zone.max_capacity,
         zone.required_role,
+        DEMO_EVENTO.id,
       );
     }
 

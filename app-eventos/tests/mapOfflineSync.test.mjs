@@ -105,6 +105,32 @@ test('offline use case returns cached occupancy and last successful sync time', 
   }
 });
 
+test('Realtime access logs are saved idempotently and remain available offline', async () => {
+  const opened = await initializeFreshDatabase();
+  try {
+    const repository = new MapRepository(opened.database);
+    const log = {
+      id: '650e8400-e29b-41d4-a716-999999999998',
+      user_id: null,
+      zone_id: MAP_MOCK_ZONES[0].id,
+      action: 'ENTRY',
+      timestamp: '2026-11-20T10:30:00.000Z',
+    };
+    await repository.saveAccessLog(log);
+    await repository.saveAccessLog(log);
+    await repository.recordSuccessfulSync('2026-11-20T10:31:00.000Z');
+
+    const count = await opened.database.getFirstAsync(
+      'SELECT COUNT(*) AS count FROM access_logs WHERE id = ?',
+      log.id,
+    );
+    assert.equal(count.count, 1);
+    assert.equal(await repository.getLastSyncedAt(), '2026-11-20T10:31:00.000Z');
+  } finally {
+    cleanup(opened);
+  }
+});
+
 test('failed remote sync leaves cached data and its last sync time intact', async () => {
   const opened = await initializeFreshDatabase();
   try {

@@ -3,14 +3,14 @@ import { addDatabaseChangeListener, useSQLiteContext } from 'expo-sqlite';
 import { useNetworkState } from 'expo-network';
 import { getMapSnapshot } from '../domain/map/getMapSnapshot';
 import { syncMapAndOccupancy } from '../domain/map/syncMapAndOccupancy';
-import type { MapSnapshot } from '../domain/map/mapTypes';
+import type { AccessLog, MapSnapshot } from '../domain/map/mapTypes';
 import { MapRepository } from '../database/MapRepository';
 import { SupabaseMapDataSource } from '../sync/supabaseMapDataSource';
-import { ensureSession } from '../lib/supabase';
+import { ensureSession, supabase } from '../lib/supabase';
 import { syncEventos } from '../sync/eventosSync';
 import type { Evento } from '../database/eventQueries';
 
-type MapSyncStatus = 'idle' | 'offline' | 'syncing' | 'synced' | 'error';
+type MapSyncStatus = 'idle' | 'offline' | 'syncing' | 'synced' | 'realtime' | 'error';
 
 interface MapDataState {
   snapshot: MapSnapshot | null;
@@ -197,6 +197,92 @@ export function useMapData() {
     };
   }, [database, isOnline, syncVersion, state.eventsLoaded, activeEventId]);
 
+  useEffect(() => {
+    if (!isOnline || typeof supabase.channel !== 'function') {
+      setState((current) => ({ ...current, syncStatus: 'offline' }));
+      return;
+    }
+
+    let active = true;
+    const repository = new MapRepository(database);
+    const channel = supabase
+      .channel(`map-access-logs-${activeEventId ?? 'all'}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'access_logs' },
+        (payload: { new?: unknown; old?: unknown }) => {
+          const row = payload.new;
+          if (!isRecord(row)) return;
+          if (!isUuid(row.id) || (row.action !== 'ENTRY' && row.action !== 'EXIT')) return;
+          if (row.zone_id !== null && typeof row.zone_id !== 'string') return;
+          if (row.timestamp !== null && typeof row.timestamp !== 'string') return;
+
+          const accessLog: AccessLog = {
+            id: row.id,
+            user_id: typeof row.user_id === 'string' ? row.user_id : null,
+            zone_id: typeof row.zone_id === 'string' ? row.zone_id : null,
+            action: row.action,
+            timestamp: typeof row.timestamp === 'string' ? row.timestamp : null,
+          };
+          void repository.saveAccessLog(accessLog).then(() => {
+            if (active) {
+              setState((current) => ({
+                ...current,
+                syncStatus: 'realtime',
+                syncError: null,
+              }));
+              setReloadVersion((version) => version + 1);
+            }
+          });
+        },
+      );
+
+    void channel.subscribe((status) => {
+      if (!active || (status !== 'SUBSCRIBED')) return;
+      void (async () => {
+        try {
+          const { data, error } = await supabase
+            .from('access_logs')
+            .select('id, user_id, zone_id, action, timestamp')
+            .gte('updated_at', (await repository.getLastSyncedAt()) ?? '1970-01-01T00:00:00Z');
+          if (error) throw error;
+          if (!Array.isArray(data)) return;
+          for (const row of data) {
+            if (!isRecord(row) || !isUuid(row.id)) continue;
+            if (row.action !== 'ENTRY' && row.action !== 'EXIT') continue;
+            await repository.saveAccessLog({
+              id: row.id,
+              user_id: typeof row.user_id === 'string' ? row.user_id : null,
+              zone_id: typeof row.zone_id === 'string' ? row.zone_id : null,
+              action: row.action,
+              timestamp: typeof row.timestamp === 'string' ? row.timestamp : null,
+            });
+          }
+          if (active) {
+            await repository.recordSuccessfulSync();
+            setState((current) => ({ ...current, syncStatus: 'realtime', syncError: null }));
+            setReloadVersion((version) => version + 1);
+          }
+        } catch (realtimeError: unknown) {
+          if (active) {
+            setState((current) => ({
+              ...current,
+              syncStatus: 'synced',
+              syncError: realtimeError instanceof Error
+                ? `No se pudo completar el delta de aforo; se conservan los datos locales. ${realtimeError.message}`
+                : 'No se pudo completar el delta de aforo; se conservan los datos locales.',
+            }));
+          }
+        }
+      })();
+    });
+
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [database, isOnline, activeEventId]);
+
   return useMemo(
     () => ({
       ...state,
@@ -207,4 +293,13 @@ export function useMapData() {
     }),
     [state, activeEventId, isOffline, refresh],
   );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isUuid(value: unknown): value is string {
+  return typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }

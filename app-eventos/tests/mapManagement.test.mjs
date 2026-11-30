@@ -7,6 +7,7 @@ import test from 'node:test';
 import { MapRepository } from '../src/database/MapRepository.ts';
 import { initializeAppDatabase } from '../src/database/initializeDatabase.ts';
 import { createOrUpdateStand } from '../src/domain/map/manageStand.ts';
+import { createOrUpdateZone } from '../src/domain/map/manageZone.ts';
 import {
   MAP_SEED_EVENT_IDS,
 } from '../src/domain/map/mapMockData.ts';
@@ -103,6 +104,78 @@ test('validates stand names, positions, event IDs, and optional owner IDs', asyn
     createOrUpdateStand('STAFF', { ...validInput, owner_id: 'not-a-uuid' }, repository),
     /propietario no es válido/i,
   );
+});
+
+test('rejects zone changes unless STAFF and validates zone fields', async () => {
+  const validZone = {
+    id: '650e8400-e29b-41d4-a716-999999999994',
+    name: 'Sala principal',
+    max_capacity: 120,
+    required_role: 'ATTENDEE',
+    evento_id: MAP_SEED_EVENT_IDS[0],
+    map_x: 48,
+    map_y: 62,
+  };
+  let saved = false;
+  const repository = { saveZone: async () => { saved = true; } };
+
+  await assert.rejects(
+    createOrUpdateZone('ATTENDEE', validZone, repository),
+    /rol STAFF/i,
+  );
+  await assert.rejects(
+    createOrUpdateZone('STAFF', { ...validZone, name: '  ' }, repository),
+    /nombre para la sala/i,
+  );
+  await assert.rejects(
+    createOrUpdateZone('STAFF', { ...validZone, max_capacity: 0 }, repository),
+    /aforo máximo/i,
+  );
+  await assert.rejects(
+    createOrUpdateZone('STAFF', { ...validZone, map_x: 101 }, repository),
+    /posición válida/i,
+  );
+  assert.equal(saved, false);
+});
+
+test('persists a zone pending and isolates it by event', async () => {
+  const opened = await createInitializedDatabase();
+  try {
+    const repository = new MapRepository(opened.database);
+    const zoneId = '650e8400-e29b-41d4-a716-999999999995';
+    const zone = await createOrUpdateZone(
+      'STAFF',
+      {
+        id: zoneId,
+        name: 'Sala offline',
+        max_capacity: 80,
+        required_role: 'VIP',
+        evento_id: MAP_SEED_EVENT_IDS[1],
+        map_x: 32,
+        map_y: 44,
+      },
+      repository,
+    );
+    assert.equal(zone.sync_status, 'PENDING');
+    assert.equal((await repository.getZones(MAP_SEED_EVENT_IDS[1])).some((item) => item.id === zoneId), true);
+    assert.equal((await repository.getZones(MAP_SEED_EVENT_IDS[0])).some((item) => item.id === zoneId), false);
+
+    const uploaded = [];
+    await syncMapAndOccupancy(
+      repository,
+      {
+        upsertZones: async (zones) => { uploaded.push(...zones); },
+        upsertStands: async () => {},
+        fetchSnapshot: async () => ({ stands: [], zones: [], access_logs: [], users: [] }),
+      },
+      true,
+      '2026-11-20T12:00:00.000Z',
+    );
+    assert.equal(uploaded.length, 1);
+    assert.equal(uploaded[0].id, zoneId);
+  } finally {
+    cleanup(opened);
+  }
 });
 
 test('maps normalized coordinates reversibly through zoom and pan', () => {

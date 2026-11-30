@@ -36,15 +36,16 @@ export function parsearPerfil(json: string | null): PerfilActivo | null {
 
   if (typeof valor !== 'object' || valor === null) return null;
   const { id, nombre, email, rol } = valor as Record<string, unknown>;
+  const rolNormalizado = normalizarRol(rol);
   if (
     typeof id !== 'string' || id.length === 0 ||
     typeof nombre !== 'string' ||
     typeof email !== 'string' ||
-    !esRol(rol)
+    !rolNormalizado
   ) {
     return null;
   }
-  return { id, nombre, email, rol };
+  return { id, nombre, email, rol: rolNormalizado };
 }
 
 export function serializarPerfil(perfil: PerfilActivo): string {
@@ -52,5 +53,14 @@ export function serializarPerfil(perfil: PerfilActivo): string {
 }
 
 export function esRol(valor: unknown): valor is Rol {
-  return typeof valor === 'string' && (ROLES as readonly string[]).includes(valor);
+  return normalizarRol(valor) !== null;
+}
+
+/** Normaliza nombres heredados que existen en Supabase sin modificar el contrato público. */
+export function normalizarRol(valor: unknown): Rol | null {
+  if (typeof valor !== 'string') return null;
+  if ((ROLES as readonly string[]).includes(valor)) return valor as Rol;
+  if (valor === 'USER') return 'ATTENDEE';
+  if (valor === 'ADMIN') return 'STAFF';
+  return null;
 }

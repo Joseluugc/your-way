@@ -21,6 +21,10 @@ import {
   type EventNotification,
   type EventNotificationType,
 } from '../domain/notifications/eventNotification';
+import type {
+  CapacityAlertZone,
+  CapacityThresholdCrossing,
+} from '../domain/map/evaluateCapacityThresholdCrossing';
 import { supabase, ensureSession } from '../lib/supabase';
 import { useAuth } from './AuthProvider';
 
@@ -50,6 +54,7 @@ interface NotificationContextValue {
   dismissBanner: () => void;
   markRead: (id: string) => Promise<void>;
   markAllRead: () => Promise<void>;
+  publishAlert: (crossing: CapacityThresholdCrossing, zone: CapacityAlertZone) => Promise<void>;
   simulateNotification: (
     type: EventNotificationType,
     relatedZoneId?: string | null,
@@ -355,6 +360,24 @@ export function NotificationProvider({ children }: PropsWithChildren) {
     }
   }, [database]);
 
+  const publishAlert = useCallback(
+    async (crossing: CapacityThresholdCrossing, zone: CapacityAlertZone) => {
+      const isClosing = crossing === 'CAPACITY_CLOSE';
+      await storeNotification({
+        id: createUuidV4(),
+        type: 'CAPACITY_ALERT',
+        title: isClosing ? 'Aforo casi completo' : 'Espacio disponible',
+        content: isClosing
+          ? `La zona ${zone.name} ha alcanzado el 95 % de ocupación.`
+          : `La ocupación de ${zone.name} ha bajado del 95 %; vuelve a haber espacio disponible.`,
+        related_zone_id: zone.id,
+        received_at: new Date().toISOString(),
+        is_read: false,
+      });
+    },
+    [storeNotification],
+  );
+
   const simulateNotification = useCallback(
     async (type: EventNotificationType, relatedZoneId?: string | null) => {
       if (!__DEV__ || !isOnline) {
@@ -413,6 +436,7 @@ export function NotificationProvider({ children }: PropsWithChildren) {
       dismissBanner: () => setBanner(null),
       markRead,
       markAllRead,
+      publishAlert,
       simulateNotification,
     }),
     [
@@ -426,6 +450,7 @@ export function NotificationProvider({ children }: PropsWithChildren) {
       openSettings,
       markRead,
       markAllRead,
+      publishAlert,
       simulateNotification,
     ],
   );

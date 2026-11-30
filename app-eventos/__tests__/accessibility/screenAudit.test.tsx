@@ -57,6 +57,7 @@ jest.mock('../../src/providers/NotificationProvider', () => ({
     openSettings: jest.fn(),
     markRead: jest.fn(),
     markAllRead: jest.fn(),
+    publishAlert: jest.fn(async () => undefined),
     simulateNotification: jest.fn(),
   }),
 }));

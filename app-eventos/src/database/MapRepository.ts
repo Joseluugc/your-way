@@ -171,7 +171,7 @@ export class MapRepository implements MapSyncRepositoryPort {
       `INSERT INTO access_logs (id, user_id, zone_id, action, timestamp, updated_at, sync_status)
        VALUES (?, ?, ?, ?, ?, ?, 'synced')
        ON CONFLICT(id) DO UPDATE SET
-         user_id = excluded.user_id,
+         user_id = COALESCE(excluded.user_id, access_logs.user_id),
          zone_id = excluded.zone_id,
          action = excluded.action,
          timestamp = excluded.timestamp,
@@ -291,7 +291,7 @@ export class MapRepository implements MapSyncRepositoryPort {
           `INSERT INTO access_logs (id, user_id, zone_id, action, timestamp, sync_status)
            VALUES (?, ?, ?, ?, ?, 'synced')
            ON CONFLICT(id) DO UPDATE SET
-             user_id = excluded.user_id,
+             user_id = COALESCE(excluded.user_id, access_logs.user_id),
              zone_id = excluded.zone_id,
              action = excluded.action,
              timestamp = excluded.timestamp,

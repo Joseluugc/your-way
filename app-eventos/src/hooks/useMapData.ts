@@ -11,6 +11,8 @@ import { syncEventos } from '../sync/eventosSync';
 import type { Evento } from '../database/eventQueries';
 import { eventosDelPerfil } from '../domain/eventos/eventoActivo';
 import { useAuth } from '../providers/AuthProvider';
+import { useEventNotifications } from '../providers/NotificationProvider';
+import { useCapacityThresholdAlerts } from './useCapacityThresholdAlerts';
 
 type MapSyncStatus = 'idle' | 'offline' | 'syncing' | 'synced' | 'realtime' | 'error';
 
@@ -28,6 +30,7 @@ export function useMapData() {
   const database = useSQLiteContext();
   const networkState = useNetworkState();
   const { perfil } = useAuth();
+  const { publishAlert } = useEventNotifications();
   const isOffline =
     networkState.isConnected === false || networkState.isInternetReachable === false;
   const isOnline =
@@ -44,6 +47,21 @@ export function useMapData() {
     syncStatus: 'idle',
   });
   const [activeEventId, setActiveEventId] = useState<string | null>(null);
+  const handleCapacityAlertError = useCallback((alertError: unknown) => {
+    setState((current) => ({
+      ...current,
+      syncError: alertError instanceof Error
+        ? `No se pudo guardar la alerta automática de aforo. ${alertError.message}`
+        : 'No se pudo guardar la alerta automática de aforo.',
+    }));
+  }, []);
+
+  useCapacityThresholdAlerts({
+    snapshot: state.snapshot,
+    initialSyncComplete: state.syncStatus !== 'idle' && state.syncStatus !== 'syncing',
+    publishAlert,
+    onError: handleCapacityAlertError,
+  });
 
   const refresh = useCallback(() => {
     if (!isOnline) {
@@ -224,7 +242,7 @@ export function useMapData() {
 
           const accessLog: AccessLog = {
             id: row.id,
-            user_id: typeof row.user_id === 'string' ? row.user_id : null,
+            user_id: null,
             zone_id: typeof row.zone_id === 'string' ? row.zone_id : null,
             action: row.action,
             timestamp: typeof row.timestamp === 'string' ? row.timestamp : null,
@@ -248,7 +266,7 @@ export function useMapData() {
         try {
           const { data, error } = await supabase
             .from('access_logs')
-            .select('id, user_id, zone_id, action, timestamp')
+            .select('id, zone_id, action, timestamp')
             .gte('updated_at', (await repository.getLastSyncedAt()) ?? '1970-01-01T00:00:00Z');
           if (error) throw error;
           if (!Array.isArray(data)) return;
@@ -257,7 +275,7 @@ export function useMapData() {
             if (row.action !== 'ENTRY' && row.action !== 'EXIT') continue;
             await repository.saveAccessLog({
               id: row.id,
-              user_id: typeof row.user_id === 'string' ? row.user_id : null,
+              user_id: null,
               zone_id: typeof row.zone_id === 'string' ? row.zone_id : null,
               action: row.action,
               timestamp: typeof row.timestamp === 'string' ? row.timestamp : null,

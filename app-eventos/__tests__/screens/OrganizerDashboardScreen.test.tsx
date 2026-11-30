@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import OrganizerDashboardScreen from '../../src/screens/OrganizerDashboardScreen';
+import { MapRepository } from '../../src/database/MapRepository';
+import { OrganizerDashboardRepository } from '../../src/database/OrganizerDashboardRepository';
+import { getMapSnapshot } from '../../src/domain/map/getMapSnapshot';
 import { confirmAction } from '../../src/utils/dialogs';
 import { createAppDatabase } from '../helpers/appDatabase';
 
@@ -35,8 +38,9 @@ jest.mock('../../src/utils/dialogs', () => ({
 
 /** Simula el aviso de cambios de `expo-sqlite` (en la app lo emite el motor nativo). */
 const emitChange = (tableName: string) =>
-  act(() => {
+  act(async () => {
     for (const listener of mockListeners) listener({ tableName });
+    await Promise.resolve();
   });
 
 describe('[US-01.3] dashboard del organizador', () => {
@@ -83,6 +87,39 @@ describe('[US-01.3] dashboard del organizador', () => {
 
     expect(screen.getByText('Sala al 95%')).toBeOnTheScreen();
     expect(screen.getByText('95 / 100')).toBeOnTheScreen();
+  });
+
+  it('[TASK-27] dashboard y mapa calculan las mismas cifras desde access_logs', async () => {
+    const mapSnapshot = await getMapSnapshot(new MapRepository(temp.database));
+    const dashboardStats = await new OrganizerDashboardRepository(temp.database).getStats();
+
+    for (const mapZone of mapSnapshot.zones) {
+      const dashboardZone = dashboardStats.zones.find((zone) => zone.id === mapZone.zone.id);
+      expect(dashboardZone).toBeDefined();
+      expect(dashboardZone?.currentCapacity).toBe(mapZone.current_capacity);
+      expect(dashboardZone?.occupancyPercentage).toBe(mapZone.occupancy_percentage);
+      expect(dashboardZone?.occupancyLevel).toBe(mapZone.level);
+    }
+  });
+
+  it('[TASK-27] recalcula el aforo cuando SQLite recibe un nuevo access_log', async () => {
+    await renderLoaded();
+
+    temp.sqlite
+      .prepare(
+        `INSERT INTO access_logs (id, user_id, zone_id, action, timestamp, updated_at, sync_status)
+         VALUES (?, NULL, ?, 'EXIT', ?, ?, 'synced')`,
+      )
+      .run(
+        '650e8400-e29b-41d4-a716-999999999997',
+        '550e8400-e29b-41d4-a716-446655440011',
+        '2026-11-25T10:00:00.000Z',
+        '2026-11-25T10:00:00.000Z',
+      );
+    await emitChange('access_logs');
+
+    await waitFor(() => expect(screen.getByText('68 / 100')).toBeOnTheScreen());
+    expect(screen.getByText('68% ocupado · Verde')).toBeOnTheScreen();
   });
 
   it('[US-07.1] lista los eventos programados y marca los pendientes de sincronizar', async () => {

@@ -1,4 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { calculateZoneOccupancy } from '../domain/map/calculateZoneOccupancy';
+import type { AccessLog, OccupancyLevel, Zone } from '../domain/map/mapTypes';
 
 export type UserRole = 'ATTENDEE' | 'VIP' | 'STAFF' | 'EXHIBITOR';
 
@@ -20,6 +22,8 @@ export interface ZoneSummary {
   name: string;
   currentCapacity: number;
   maxCapacity: number;
+  occupancyPercentage: number | null;
+  occupancyLevel: OccupancyLevel;
 }
 
 export interface OrganizerDashboardStats {
@@ -45,13 +49,6 @@ interface StandSummaryRow {
   rating_count: number;
 }
 
-interface ZoneSummaryRow {
-  id: string;
-  name: string;
-  current_capacity: number | null;
-  max_capacity: number;
-}
-
 interface CountRow {
   total: number;
 }
@@ -62,7 +59,7 @@ export class OrganizerDashboardRepository {
   constructor(private readonly database: SQLiteDatabase) {}
 
   async getStats(): Promise<OrganizerDashboardStats> {
-    const [roleRows, standRows, zoneRows, leadCount, stampCount] = await Promise.all([
+    const [roleRows, standRows, zones, accessLogs, leadCount, stampCount] = await Promise.all([
       this.database.getAllAsync<RoleCountRow>(`
         SELECT role, COUNT(*) AS total
         FROM users
@@ -90,10 +87,16 @@ export class OrganizerDashboardRepository {
         ) AS rating_counts ON rating_counts.stand_id = stands.id
         ORDER BY stands.name COLLATE NOCASE
       `),
-      this.database.getAllAsync<ZoneSummaryRow>(`
-        SELECT id, name, current_capacity, max_capacity
+      this.database.getAllAsync<Zone>(`
+        SELECT id, name, max_capacity, current_capacity, required_role,
+               evento_id, map_x, map_y
         FROM zones
         ORDER BY name COLLATE NOCASE
+      `),
+      this.database.getAllAsync<AccessLog>(`
+        SELECT id, user_id, zone_id, action, timestamp
+        FROM access_logs
+        ORDER BY timestamp IS NULL, timestamp ASC, id ASC
       `),
       this.database.getFirstAsync<CountRow>('SELECT COUNT(*) AS total FROM leads'),
       this.database.getFirstAsync<CountRow>('SELECT COUNT(*) AS total FROM stamps'),
@@ -117,12 +120,17 @@ export class OrganizerDashboardRepository {
         averageRating: row.average_rating,
         ratingCount: row.rating_count,
       })),
-      zones: zoneRows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        currentCapacity: row.current_capacity ?? 0,
-        maxCapacity: row.max_capacity,
-      })),
+      zones: zones.map((zone) => {
+        const occupancy = calculateZoneOccupancy(zone, accessLogs);
+        return {
+          id: zone.id,
+          name: zone.name,
+          currentCapacity: occupancy.current_capacity,
+          maxCapacity: zone.max_capacity,
+          occupancyPercentage: occupancy.occupancy_percentage,
+          occupancyLevel: occupancy.level,
+        };
+      }),
     };
   }
 }

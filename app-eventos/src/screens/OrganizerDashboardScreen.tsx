@@ -206,9 +206,15 @@ export default function OrganizerDashboardScreen() {
             {stats.zones.length > 0 ? (
               <View style={styles.zoneList}>
                 {stats.zones.map((zone) => {
-                  const percentage = zone.maxCapacity > 0
-                    ? Math.min(Math.max((zone.currentCapacity / zone.maxCapacity) * 100, 0), 100)
-                    : 0;
+                  const percentage = zone.occupancyPercentage;
+                  const progressWidth = Math.min(Math.max(percentage ?? 0, 0), 100);
+                  const occupancyColor = zone.occupancyLevel === 'full'
+                    ? '#D26D56'
+                    : zone.occupancyLevel === 'medium'
+                      ? '#C58D2A'
+                      : zone.occupancyLevel === 'available'
+                        ? '#13695F'
+                        : '#7E8E88';
                   return (
                     <View key={zone.id} style={styles.zoneItem}>
                       <View style={styles.zoneTopline}>
@@ -218,10 +224,24 @@ export default function OrganizerDashboardScreen() {
                         </Text>
                       </View>
                       <View style={styles.track}>
-                        <View style={[styles.bar, styles.zoneBar, { width: `${percentage}%` }]} />
+                        <View
+                          style={[
+                            styles.bar,
+                            styles.zoneBar,
+                            { width: `${progressWidth}%`, backgroundColor: occupancyColor },
+                          ]}
+                        />
                       </View>
                       <Text style={styles.rowDetail}>
-                        {zone.maxCapacity > 0 ? `${Math.round(percentage)}% ocupado` : 'Capacidad no definida'}
+                        {percentage === null
+                          ? 'Aforo no disponible'
+                          : `${Math.round(percentage)}% ocupado · ${
+                              zone.occupancyLevel === 'full'
+                                ? 'Rojo'
+                                : zone.occupancyLevel === 'medium'
+                                  ? 'Amarillo'
+                                  : 'Verde'
+                            }`}
                       </Text>
                     </View>
                   );

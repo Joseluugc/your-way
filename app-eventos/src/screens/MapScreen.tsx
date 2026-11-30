@@ -17,7 +17,7 @@ import EventMapCanvas, {
 import { MapRepository } from '../database/MapRepository';
 import { createOrUpdateStand } from '../domain/map/manageStand';
 import type { Stand } from '../domain/map/mapTypes';
-import { esStaff } from '../domain/auth/roles';
+import { puedeEditarEvento } from '../domain/auth/roles';
 import NotificationCenter from '../components/NotificationCenter';
 import { useMapData } from '../hooks/useMapData';
 import { useAuth } from '../providers/AuthProvider';
@@ -59,8 +59,8 @@ export default function MapScreen() {
     simulateNotification,
   } = useEventNotifications();
   // Solo UX: la autorización real de escritura en `stands` la impone RLS en Supabase.
-  const { rol } = useAuth();
-  const staff = rol !== null && esStaff(rol);
+  const { perfil } = useAuth();
+  const staff = puedeEditarEvento(perfil);
   const [panning, setPanning] = useState(false);
   const [notificationCenterVisible, setNotificationCenterVisible] = useState(false);
   const [permissionRationaleVisible, setPermissionRationaleVisible] = useState(false);
@@ -107,7 +107,8 @@ export default function MapScreen() {
     setStandFormError(null);
     try {
       await createOrUpdateStand(
-        rol ?? 'ATTENDEE',
+        // Spec 09: el ADMIN organizador puede modificar lo mismo que el STAFF del evento.
+        staff ? 'STAFF' : (perfil?.evento?.rol ?? 'ATTENDEE'),
         {
           id: standDraft.id,
           name: standDraft.name,

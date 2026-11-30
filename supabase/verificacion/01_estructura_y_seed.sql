@@ -1,4 +1,6 @@
 -- Verificación de la Spec 06 (US-06.1) en Supabase: una fila por comprobación.
+-- Tras la Spec 09, los usuarios del seed tienen rol global ADMIN o USER; la Spec 09 se
+-- comprueba aparte en 03_union_eventos.sql.
 with tablas(orden, t) as (
   values (1,'users'),(2,'nfc_tags'),(3,'stands'),(4,'zones'),
          (5,'stamps'),(6,'ratings'),(7,'leads'),(8,'access_logs')
@@ -58,22 +60,20 @@ comprobaciones(orden, comprobacion, detalle, ok) as (
          (select count(*) from eventos where id = '00000000-0000-4000-8000-000000000001')::text || ' de 1',
          (select count(*) from eventos where id = '00000000-0000-4000-8000-000000000001') = 1
   union all
-  select 13, 'seed: usuarios por rol',
+  select 13, 'seed: usuarios por rol global (Spec 09)',
          coalesce((select string_agg(role::text || '=' || n, ' · ' order by role::text)
                    from (select role, count(*) as n from users where id::text like 'd1%' group by role) r), 'ninguno'),
-         (select count(*) from users where id::text like 'd1%' and role = 'ATTENDEE') = 5
-         and (select count(*) from users where id::text like 'd1%' and role = 'VIP') = 2
-         and (select count(*) from users where id::text like 'd1%' and role = 'STAFF') = 2
-         and (select count(*) from users where id::text like 'd1%' and role = 'EXHIBITOR') = 1
+         (select count(*) from users where id::text like 'd1%' and role::text = 'ADMIN') = 2
+         and (select count(*) from users where id::text like 'd1%' and role::text = 'USER') = 11
   union all
   select 14, 'seed: zonas · estands · etiquetas NFC',
          concat_ws(' · ',
            (select count(*) from zones where id::text like 'd2%') || ' zonas',
            (select count(*) from stands where id::text like 'd3%') || ' estands',
-           (select count(*) from nfc_tags where id::text like 'd4%') || ' etiquetas'),
+           (select count(*) from nfc_tags where id::text like 'd4%' and deleted_at is null) || ' etiquetas activas'),
          (select count(*) from zones where id::text like 'd2%') = 3
          and (select count(*) from stands where id::text like 'd3%') = 4
-         and (select count(*) from nfc_tags where id::text like 'd4%') = 17
+         and (select count(*) from nfc_tags where id::text like 'd4%' and deleted_at is null) = 16
   union all
   select 15, 'datos que la app rechazaría al descargar',
          concat_ws(' · ',

@@ -16,7 +16,7 @@ jest.mock('../../src/lib/supabase', () => {
   class Query {
     private from = 0;
     private to = Number.POSITIVE_INFINITY;
-    private ids: string[] | null = null;
+    private filtro: { columna: string; valores: string[] } | null = null;
     private readonly table: string;
     constructor(tableName: string) {
       this.table = tableName;
@@ -29,8 +29,11 @@ jest.mock('../../src/lib/supabase', () => {
       this.to = to;
       return this;
     }
-    in(_column: string, ids: string[]) {
-      this.ids = ids;
+    in(columna: string, valores: string[]) {
+      this.filtro = { columna, valores };
+      return this;
+    }
+    is() {
       return this;
     }
     upsert(rows: Row[]) {
@@ -39,7 +42,8 @@ jest.mock('../../src/lib/supabase', () => {
     }
     then(resolve: (value: { data: Row[]; error: null }) => unknown) {
       let rows = mockTables[this.table] ?? [];
-      if (this.ids) rows = rows.filter((row) => this.ids!.includes(row.id as string));
+      const filtro = this.filtro;
+      if (filtro) rows = rows.filter((row) => filtro.valores.includes(row[filtro.columna] as string));
       return Promise.resolve({ data: rows.slice(this.from, this.to + 1), error: null }).then(resolve);
     }
   }
@@ -54,11 +58,12 @@ const remoteStand = (index: number) => {
   return { id, name, owner_id, map_x, map_y, evento_id, zone_id };
 };
 const remoteZone = (index: number) => ({ ...DEMO_ZONES[index], current_capacity: 0 });
-const remoteUser = (index: number) => ({
-  ...DEMO_USERS[index],
-  linkedin_url: null,
-  created_at: '2026-11-15T09:00:00.000Z',
-});
+// Spec 09: en Supabase `users.role` es el rol global; el rol en el evento va en evento_miembros.
+const remoteUser = (index: number) => {
+  const { id, name, email, company } = DEMO_USERS[index];
+  return { id, name, email, company, role: 'USER', linkedin_url: null, created_at: '2026-11-15T09:00:00.000Z' };
+};
+const remoteMember = (index: number) => ({ user_id: DEMO_USERS[index].id, rol: DEMO_USERS[index].role });
 const ACCESS_LOG = {
   id: 'a0000000-0000-4000-8000-000000000001',
   user_id: DEMO_USERS[0].id,
@@ -78,6 +83,7 @@ describe('[US-03.4] adaptador remoto del plano (SupabaseMapDataSource)', () => {
     mockTables.zones = [remoteZone(0), remoteZone(1)];
     mockTables.access_logs = [ACCESS_LOG];
     mockTables.users = DEMO_USERS.map((_, index) => remoteUser(index));
+    mockTables.evento_miembros = DEMO_USERS.map((_, index) => remoteMember(index));
   });
 
   it('[US-03.4] descarga estands, zonas y accesos y los marca como sincronizados', async () => {
@@ -96,6 +102,32 @@ describe('[US-03.4] adaptador remoto del plano (SupabaseMapDataSource)', () => {
     expect(snapshot.users.map((user) => user.id).sort()).toEqual(
       [DEMO_STANDS[0].owner_id, ACCESS_LOG.user_id].sort(),
     );
+  });
+
+  it('[US-09.2] el rol local de cada usuario es su rol en el evento, no el rol global', async () => {
+    const carlos = DEMO_USERS.findIndex((user) => user.id === DEMO_STANDS[0].owner_id);
+    const snapshot = await source.fetchSnapshot();
+
+    const roles = Object.fromEntries(snapshot.users.map((user) => [user.id, user.role]));
+    expect(roles).toEqual({
+      [DEMO_USERS[carlos].id]: 'EXHIBITOR',
+      [ACCESS_LOG.user_id]: 'ATTENDEE',
+    });
+  });
+
+  it('[US-09.2] un usuario que no es miembro de un evento visible se guarda como ATTENDEE', async () => {
+    const carlos = DEMO_USERS.findIndex((user) => user.id === DEMO_STANDS[0].owner_id);
+    mockTables.evento_miembros = [];
+
+    const snapshot = await source.fetchSnapshot();
+
+    expect(snapshot.users.find((user) => user.id === DEMO_USERS[carlos].id)?.role).toBe('ATTENDEE');
+  });
+
+  it('[US-09.2] rechaza un miembro de evento con un rol desconocido', async () => {
+    mockTables.evento_miembros = [{ user_id: DEMO_USERS[0].id, rol: 'ADMIN' }];
+
+    await expect(source.fetchSnapshot()).rejects.toThrow('miembro de evento con datos inválidos');
   });
 
   it('[US-03.4] lee todas las páginas de una tabla grande', async () => {
@@ -123,7 +155,9 @@ describe('[US-03.4] adaptador remoto del plano (SupabaseMapDataSource)', () => {
   });
 
   it('[US-03.4] rechaza un usuario relacionado con datos inválidos', async () => {
-    mockTables.users = [{ ...remoteUser(9), role: null }];
+    // Carlos, dueño de los estands: un usuario relacionado con el snapshot.
+    const carlos = DEMO_USERS.findIndex((user) => user.id === DEMO_STANDS[0].owner_id);
+    mockTables.users = [{ ...remoteUser(carlos), name: null }];
 
     await expect(source.fetchSnapshot()).rejects.toThrow('usuario relacionado con datos inválidos');
   });

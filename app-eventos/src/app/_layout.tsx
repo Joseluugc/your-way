@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { initializeAppDatabase } from '../database/initializeDatabase';
+import { pestanasPorPerfil } from '../domain/auth/roles';
 import { AuthProvider, useAuth } from '../providers/AuthProvider';
 import { GamificationProvider } from '../providers/GamificationProvider';
 import { NotificationProvider } from '../providers/NotificationProvider';
@@ -28,14 +29,22 @@ export default function RootLayout() {
   );
 }
 
-/** Sin sesión solo existe `login`; con sesión, solo las pestañas (Spec 08, US-08.1). */
+/**
+ * Sin sesión solo existe `login` (Spec 08, US-08.1). Con sesión, las pestañas del perfil; un
+ * USER sin evento no tiene pestañas y solo ve "Unirse a un evento" (Spec 09).
+ */
 function RootNavigator() {
-  const { estado } = useAuth();
+  const { estado, perfil } = useAuth();
+  const conPestanas = perfil !== null && pestanasPorPerfil(perfil).length > 0;
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={estado === 'con-sesion'}>
+      <Stack.Protected guard={estado === 'con-sesion' && conPestanas}>
         <Stack.Screen name="(tabs)" />
+      </Stack.Protected>
+      <Stack.Protected guard={estado === 'con-sesion' && !conPestanas}>
+        <Stack.Screen name="unirse" />
+        <Stack.Screen name="unirse-qr" />
       </Stack.Protected>
       <Stack.Protected guard={estado === 'sin-sesion'}>
         <Stack.Screen name="login" />

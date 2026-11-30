@@ -9,6 +9,8 @@ import { SupabaseMapDataSource } from '../sync/supabaseMapDataSource';
 import { ensureSession } from '../lib/supabase';
 import { syncEventos } from '../sync/eventosSync';
 import type { Evento } from '../database/eventQueries';
+import { eventosDelPerfil } from '../domain/eventos/eventoActivo';
+import { useAuth } from '../providers/AuthProvider';
 
 type MapSyncStatus = 'idle' | 'offline' | 'syncing' | 'synced' | 'error';
 
@@ -25,6 +27,7 @@ interface MapDataState {
 export function useMapData() {
   const database = useSQLiteContext();
   const networkState = useNetworkState();
+  const { perfil } = useAuth();
   const isOffline =
     networkState.isConnected === false || networkState.isInternetReachable === false;
   const isOnline =
@@ -62,6 +65,8 @@ export function useMapData() {
     const repository = new MapRepository(database);
 
     void repository.getEvents()
+      // Spec 09: el selector muestra solo el evento del perfil (o el activo del ADMIN).
+      .then((todos) => eventosDelPerfil(todos, perfil))
       .then((events) => {
         if (active) {
           setState((current) => ({ ...current, events, eventsLoaded: true }));
@@ -86,7 +91,7 @@ export function useMapData() {
     return () => {
       active = false;
     };
-  }, [database, reloadVersion, activeEventId]);
+  }, [database, reloadVersion, activeEventId, perfil]);
 
   useEffect(() => {
     let active = true;

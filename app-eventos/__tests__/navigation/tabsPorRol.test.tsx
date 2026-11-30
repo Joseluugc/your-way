@@ -3,7 +3,7 @@ import type { ComponentType } from 'react';
 import { Text } from 'react-native';
 import { screen } from '@testing-library/react-native';
 import TabsLayout from '../../src/app/(tabs)/_layout';
-import type { Rol } from '../../src/domain/auth/authTypes';
+import type { PerfilActivo, RolEvento } from '../../src/domain/auth/authTypes';
 
 // Se carga sin sus tipos: `expo-router/testing-library` amplía `expect` de una forma que rompe
 // en `tsc` los matchers de @testing-library/react-native (toBeOnTheScreen…) en todo el proyecto.
@@ -12,9 +12,21 @@ const { renderRouter } = require('expo-router/testing-library') as {
   renderRouter: (rutas: Record<string, ComponentType>, opciones: { initialUrl: string }) => Promise<unknown>;
 };
 
-let mockRol: Rol = 'STAFF';
+const BASE = { id: 'u1', nombre: 'Prueba', email: 'prueba@yourway.demo' };
+const ADMIN: PerfilActivo = { ...BASE, rol: 'ADMIN', evento: null };
+const miembro = (rol: RolEvento): PerfilActivo => ({
+  ...BASE,
+  rol: 'USER',
+  evento: { id: 'e1', titulo: 'Presentación Your Way', rol },
+});
+
+let mockPerfil: PerfilActivo = miembro('STAFF');
+// El botón "Abandonar evento" de la cabecera tiene su propio test.
+jest.mock('../../src/hooks/useMembresia', () => ({
+  useMembresia: () => ({ abandonar: jest.fn(), conectado: true }),
+}));
 jest.mock('../../src/providers/AuthProvider', () => ({
-  useAuth: () => ({ rol: mockRol, logout: jest.fn() }),
+  useAuth: () => ({ perfil: mockPerfil, logout: jest.fn() }),
 }));
 
 const pantalla = (texto: string) => () => <Text>{`pantalla ${texto}`}</Text>;
@@ -35,27 +47,35 @@ const pestanasVisibles = () =>
     (etiqueta) => screen.queryAllByText(etiqueta).length > 0,
   );
 
-describe('[US-08.4] pestañas por rol', () => {
+describe('[US-08.4] [US-09.2] pestañas según el perfil', () => {
   beforeEach(() => {
-    mockRol = 'STAFF';
+    mockPerfil = miembro('STAFF');
   });
 
-  it('STAFF ve Resumen, Mapa y Puertas y arranca en Resumen', async () => {
+  it('el STAFF del evento ve Resumen, Mapa y Puertas y arranca en Resumen', async () => {
     await renderRouter(rutas, { initialUrl: '/' });
 
     expect(screen.getByText('pantalla resumen')).toBeOnTheScreen();
     expect(pestanasVisibles()).toEqual(['Resumen', 'Mapa', 'Puertas']);
   });
 
-  it.each<Rol>(['ATTENDEE', 'VIP', 'EXHIBITOR'])('%s ve Pasaporte, Escáner y Mapa', async (rol) => {
-    mockRol = rol;
+  it('un ADMIN ve Resumen, Mapa y Puertas y arranca en Resumen', async () => {
+    mockPerfil = ADMIN;
+    await renderRouter(rutas, { initialUrl: '/' });
+
+    expect(screen.getByText('pantalla resumen')).toBeOnTheScreen();
+    expect(pestanasVisibles()).toEqual(['Resumen', 'Mapa', 'Puertas']);
+  });
+
+  it.each<RolEvento>(['ATTENDEE', 'VIP', 'EXHIBITOR'])('%s ve Pasaporte, Escáner y Mapa', async (rol) => {
+    mockPerfil = miembro(rol);
     await renderRouter(rutas, { initialUrl: '/pasaporte' });
 
     expect(pestanasVisibles()).toEqual(['Pasaporte', 'Escáner', 'Mapa']);
   });
 
   it.each(['/', '/puertas'])('un ATTENDEE que abre %s no llega a la ruta de STAFF', async (url) => {
-    mockRol = 'ATTENDEE';
+    mockPerfil = miembro('ATTENDEE');
     await renderRouter(rutas, { initialUrl: url });
 
     expect(screen.queryByText('pantalla resumen')).toBeNull();

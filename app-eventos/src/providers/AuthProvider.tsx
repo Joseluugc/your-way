@@ -9,7 +9,11 @@ import {
   type PropsWithChildren,
 } from 'react';
 import { useNetworkState } from 'expo-network';
-import { AuthError, type PerfilActivo, type Rol } from '../domain/auth/authTypes';
+import {
+  AuthError,
+  type EventoDelPerfil,
+  type PerfilActivo,
+} from '../domain/auth/authTypes';
 import { validarCredenciales } from '../domain/auth/credenciales';
 import {
   AVISO_SESION_CADUCADA,
@@ -27,16 +31,17 @@ export type EstadoAuth = 'sin-sesion' | 'con-sesion';
 
 interface AuthContextValue {
   perfil: PerfilActivo | null;
-  rol: Rol | null;
   estado: EstadoAuth;
   /** Aviso para la pantalla de login (p. ej. «Tu sesión ha caducado»). */
   aviso: string | null;
   /** Devuelve el mensaje de error para el formulario, o `null` si entra. */
   login: (email: string, password: string) => Promise<string | null>;
-  /** Registra una cuenta ATTENDEE. Devuelve el mensaje de error, o `null` si entra. */
+  /** Registra una cuenta USER (sin evento). Devuelve el mensaje de error, o `null` si entra. */
   register: (nombre: string, email: string, password: string) => Promise<string | null>;
   /** Cierra sesión en este dispositivo. No borra las filas `pending` de SQLite. */
   logout: () => Promise<void>;
+  /** Guarda el evento del perfil tras unirse (`evento`) o abandonarlo (`null`) (Spec 09). */
+  actualizarEvento: (evento: EventoDelPerfil | null) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -112,11 +117,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const logout = useCallback(() => cerrar(null), [cerrar]);
 
+  const actualizarEvento = useCallback(
+    (evento: EventoDelPerfil | null) => {
+      if (perfil) entrar({ ...perfil, evento });
+    },
+    [perfil, entrar],
+  );
+
   const conSesion = perfil !== null;
 
   // Con red (al abrir la app o al recuperar la conexión) se valida la sesión y se relee la
-  // propia fila de `users`: así llega un cambio de rol hecho en Supabase. Si falla por red, se
-  // mantiene la sesión; si Supabase la rechaza, se vuelve al login con aviso.
+  // propia fila de `users` y la de `evento_miembros`: así llegan un cambio de rol hecho en
+  // Supabase y un evento abandonado o finalizado desde otro dispositivo (Spec 09). Si falla
+  // por red, se mantiene la sesión; si Supabase la rechaza, se vuelve al login con aviso.
   useEffect(() => {
     const previo = wasOnline.current;
     wasOnline.current = online;
@@ -143,8 +156,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [online, conSesion, entrar, cerrar]);
 
   const value = useMemo(
-    () => ({ perfil, rol: perfil?.rol ?? null, estado, aviso, login, register, logout }),
-    [perfil, estado, aviso, login, register, logout],
+    () => ({
+      perfil,
+      estado,
+      aviso,
+      login,
+      register,
+      logout,
+      actualizarEvento,
+    }),
+    [perfil, estado, aviso, login, register, logout, actualizarEvento],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

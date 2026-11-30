@@ -3,7 +3,7 @@
 **Owner:** @joseluu.gc
 **Rama:** `Joselu`
 **Issue:** TASK-29 (#45) · Prioridad Alta · 2 puntos
-**Estado:** 📝 Aprobado
+**Estado:** 📝 Implementado
 **Depende de:** Spec 08 (login, `eventos.codigo`, `evento_miembros`, navegación por rol) y Spec 07 (sincronización de `eventos`)
 **Desbloquea:** TASK-30 (#46, código y QR del organizador), TASK-31 (#47, unirse con código), TASK-32 (#48, unirse escaneando el QR)
 **Fecha:** 2026-11-30

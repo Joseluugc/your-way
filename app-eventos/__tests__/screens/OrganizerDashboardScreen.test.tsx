@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import OrganizerDashboardScreen from '../../src/screens/OrganizerDashboardScreen';
-import { confirmAction } from '../../src/utils/dialogs';
+import type { PerfilActivo } from '../../src/domain/auth/authTypes';
+import { membresiaRemota } from '../../src/sync/supabaseMembresia';
+import { confirmAction, showMessage } from '../../src/utils/dialogs';
 import { createAppDatabase } from '../helpers/appDatabase';
 
 /**
@@ -14,6 +16,17 @@ let mockDatabase: unknown = null;
 const mockListeners = new Set<ChangeListener>();
 const mockRequestSync = jest.fn();
 let mockLastSyncedAt: Date | null = null;
+let mockConflictoEventoActivo = false;
+const ADMIN: PerfilActivo = { id: 'admin-1', nombre: 'Irene', email: 'i@t.com', rol: 'ADMIN', evento: null };
+const STAFF: PerfilActivo = {
+  id: 'staff-1',
+  nombre: 'Hugo',
+  email: 'h@t.com',
+  rol: 'USER',
+  evento: { id: 'evento-irene', titulo: 'Feria Irene', rol: 'STAFF' },
+};
+let mockPerfil: PerfilActivo = ADMIN;
+let mockNetwork = { isConnected: true, isInternetReachable: true };
 
 jest.mock('expo-sqlite', () => ({
   useSQLiteContext: () => mockDatabase,
@@ -23,7 +36,24 @@ jest.mock('expo-sqlite', () => ({
   },
 }));
 jest.mock('../../src/providers/SyncProvider', () => ({
-  useSync: () => ({ requestSync: mockRequestSync, lastSyncedAt: mockLastSyncedAt }),
+  useSync: () => ({
+    requestSync: mockRequestSync,
+    lastSyncedAt: mockLastSyncedAt,
+    conflictoEventoActivo: mockConflictoEventoActivo,
+  }),
+}));
+jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
+jest.mock('expo-network', () => ({ useNetworkState: () => mockNetwork }));
+// Sin Supabase: la membresía remota se simula.
+jest.mock('../../src/sync/supabaseMembresia', () => ({
+  membresiaRemota: {
+    listarMiembros: jest.fn(async () => [
+      { userId: 'nora', nombre: 'Nora Sánchez', rol: 'ATTENDEE' },
+      { userId: 'hugo', nombre: 'Hugo Prieto', rol: 'STAFF' },
+    ]),
+    cambiarRol: jest.fn(async () => undefined),
+    finalizarEvento: jest.fn(async () => undefined),
+  },
 }));
 jest.mock('../../src/utils/dialogs', () => ({
   showMessage: jest.fn(),
@@ -46,6 +76,9 @@ describe('[US-01.3] dashboard del organizador', () => {
     jest.clearAllMocks();
     mockListeners.clear();
     mockLastSyncedAt = null;
+    mockConflictoEventoActivo = false;
+    mockPerfil = ADMIN;
+    mockNetwork = { isConnected: true, isInternetReachable: true };
     temp = await createAppDatabase();
     temp.sqlite.exec(`
       INSERT INTO users (id, name, email, role) VALUES
@@ -146,5 +179,123 @@ describe('[US-01.3] dashboard del organizador', () => {
     mockDatabase = temp.database;
     await fireEvent.press(screen.getByText('Reintentar'));
     await waitFor(() => expect(screen.getByText('Asistencia')).toBeOnTheScreen());
+  });
+
+  it('[US-09.1] avisa si el servidor rechazó el evento por tener otro activo', async () => {
+    await render(<OrganizerDashboardScreen />);
+    expect(screen.queryByText('Ya tienes un evento activo en el servidor')).toBeNull();
+
+    mockConflictoEventoActivo = true;
+    await render(<OrganizerDashboardScreen />);
+    expect(await screen.findByText('Ya tienes un evento activo en el servidor')).toBeOnTheScreen();
+  });
+
+  describe('[US-09.1] [US-09.3] [US-09.4] evento activo del ADMIN', () => {
+    const crearEventoDeIrene = () =>
+      temp.sqlite.exec(`
+        INSERT INTO eventos (
+          id, titulo, fecha_inicio, fecha_fin, ubicacion, codigo, codigo_staff, organizador_id,
+          updated_at, sync_status
+        ) VALUES (
+          'evento-irene', 'Feria Irene', '2026-12-01T10:00:00.000Z', '2026-12-01T12:00:00.000Z',
+          'Sala', 'ABC234', 'XYZ789', 'admin-1', '2026-11-30T10:00:00.000Z', 'synced'
+        );
+      `);
+
+    it('muestra los QR de asistentes y de staff con su código debajo', async () => {
+      crearEventoDeIrene();
+      await renderLoaded();
+
+      expect(await screen.findByText('QR para asistentes')).toBeOnTheScreen();
+      expect(screen.getByText('QR para staff')).toBeOnTheScreen();
+      expect(screen.getByText('ABC234')).toBeOnTheScreen();
+      expect(screen.getByText('XYZ789')).toBeOnTheScreen();
+      expect(screen.getAllByText('¿No se lee el QR? Escribe este código:')).toHaveLength(2);
+    });
+
+    it('sin evento activo no muestra QR', async () => {
+      await renderLoaded();
+
+      expect(screen.queryByText('QR para asistentes')).toBeNull();
+      expect(screen.queryByText('Finalizar evento')).toBeNull();
+    });
+
+    it('lista los miembros con su rol y cambia el rol de uno', async () => {
+      crearEventoDeIrene();
+      await renderLoaded();
+
+      expect(await screen.findByText('Nora Sánchez')).toBeOnTheScreen();
+      expect(jest.mocked(membresiaRemota.listarMiembros)).toHaveBeenCalledWith('evento-irene');
+
+      const [vipDeNora] = screen.getAllByRole('radio', { name: 'VIP' });
+      await fireEvent.press(vipDeNora);
+
+      await waitFor(() =>
+        expect(jest.mocked(membresiaRemota.cambiarRol)).toHaveBeenCalledWith('evento-irene', 'nora', 'VIP'),
+      );
+      await waitFor(() => expect(screen.getAllByRole('radio', { name: 'VIP' })[0]).toBeChecked());
+    });
+
+    it('sin red, la lista muestra "Necesitas conexión para gestionar miembros"', async () => {
+      mockNetwork = { isConnected: false, isInternetReachable: false };
+      crearEventoDeIrene();
+      await renderLoaded();
+
+      expect(await screen.findByText('Necesitas conexión para gestionar miembros')).toBeOnTheScreen();
+      expect(jest.mocked(membresiaRemota.listarMiembros)).not.toHaveBeenCalled();
+    });
+
+    it('"Finalizar evento" pide "Sí, estoy seguro", finaliza y deja al ADMIN sin evento activo', async () => {
+      crearEventoDeIrene();
+      await renderLoaded();
+
+      await fireEvent.press(await screen.findByText('Finalizar evento'));
+
+      expect(jest.mocked(confirmAction)).toHaveBeenCalledWith(
+        'Finalizar evento',
+        expect.any(String),
+        'Sí, estoy seguro',
+        expect.any(Function),
+      );
+      await waitFor(() =>
+        expect(jest.mocked(membresiaRemota.finalizarEvento)).toHaveBeenCalledWith('evento-irene'),
+      );
+      await waitFor(() =>
+        expect(
+          temp.sqlite.prepare("SELECT finalizado_at FROM eventos WHERE id = 'evento-irene'").get(),
+        ).toEqual({ finalizado_at: expect.any(String) }),
+      );
+      expect(mockRequestSync).toHaveBeenCalled();
+
+      await emitChange('eventos');
+      await waitFor(() => expect(screen.queryByText('QR para asistentes')).toBeNull());
+    });
+
+    it('sin red, finalizar avisa y no cambia nada', async () => {
+      mockNetwork = { isConnected: false, isInternetReachable: false };
+      crearEventoDeIrene();
+      await renderLoaded();
+
+      await fireEvent.press(await screen.findByText('Finalizar evento'));
+
+      expect(jest.mocked(showMessage)).toHaveBeenCalledWith(
+        'Sin conexión',
+        'Necesitas conexión para finalizar el evento',
+      );
+      expect(jest.mocked(confirmAction)).not.toHaveBeenCalled();
+      expect(jest.mocked(membresiaRemota.finalizarEvento)).not.toHaveBeenCalled();
+    });
+
+    it('el STAFF ve el Resumen sin QR, sin miembros, sin finalizar ni crear', async () => {
+      mockPerfil = STAFF;
+      crearEventoDeIrene();
+      await renderLoaded();
+
+      await waitFor(() => expect(screen.getByText('Feria Irene')).toBeOnTheScreen());
+      expect(screen.queryByText('QR para asistentes')).toBeNull();
+      expect(screen.queryByText('Miembros')).toBeNull();
+      expect(screen.queryByText('Finalizar evento')).toBeNull();
+      expect(screen.queryByText('+ Crear Nuevo Evento')).toBeNull();
+    });
   });
 });

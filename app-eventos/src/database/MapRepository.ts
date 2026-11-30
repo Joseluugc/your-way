@@ -38,6 +38,7 @@ export class MapRepository implements MapSyncRepositoryPort {
   getEvents(): Promise<Evento[]> {
     return this.database.getAllAsync<Evento>(`
       SELECT id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
+             codigo, codigo_staff, organizador_id, finalizado_at,
              updated_at, deleted_at, sync_status
       FROM eventos
       WHERE deleted_at IS NULL

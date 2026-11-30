@@ -1,20 +1,35 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import CreateEventScreen from '../../src/screens/CreateEventScreen';
-import { insertEvent } from '../../src/database/eventQueries';
+import { getEventosDelOrganizador, insertEvent } from '../../src/database/eventQueries';
+import type { PerfilActivo } from '../../src/domain/auth/authTypes';
 import { showMessage } from '../../src/utils/dialogs';
 
 const mockRequestSync = jest.fn();
+const IRENE: PerfilActivo = {
+  id: 'd1000000-0000-4000-8000-000000000011',
+  nombre: 'Irene Vargas',
+  email: 'irene.vargas@yourway.demo',
+  rol: 'ADMIN',
+  evento: null,
+};
+let mockPerfil: PerfilActivo | null = IRENE;
 
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => ({}) }));
 jest.mock('../../src/providers/SyncProvider', () => ({
   useSync: () => ({ requestSync: mockRequestSync }),
 }));
+jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
 jest.mock('../../src/utils/dialogs', () => ({ showMessage: jest.fn() }));
 jest.mock('../../src/database/eventQueries', () => ({
   insertEvent: jest.fn(async () => undefined),
   getEventos: jest.fn(async () => []),
+  getEventosDelOrganizador: jest.fn(async () => []),
   generateEventId: () => 'e0000000-0000-4000-8000-0000000000aa',
+}));
+// Bytes aleatorios de Node en lugar del módulo nativo de expo-crypto.
+jest.mock('../../src/lib/bytesAleatorios', () => ({
+  bytesAleatorios: (cantidad: number) => require('node:crypto').randomBytes(cantidad),
 }));
 // El selector nativo no existe en Jest: el campo se sustituye por una entrada de texto
 // que recibe una fecha ISO y la entrega como `Date`, igual que el selector real.
@@ -32,6 +47,8 @@ jest.mock('../../src/components/DateTimeField', () => {
 
 const mockedInsertEvent = jest.mocked(insertEvent);
 const mockedShowMessage = jest.mocked(showMessage);
+const mockedEventosDelOrganizador = jest.mocked(getEventosDelOrganizador);
+const CODIGO = expect.stringMatching(/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{6}$/);
 
 async function fillRequiredFields() {
   await fireEvent.changeText(screen.getByPlaceholderText('Ej. Conferencia Tech'), '  Charla QA  ');
@@ -52,6 +69,7 @@ describe('[US-07.1] CreateEventScreen: validación del formulario', () => {
   });
   beforeEach(() => {
     jest.clearAllMocks();
+    mockPerfil = IRENE;
   });
 
   it('[US-07.1] sin título ni ubicación no guarda y avisa de campos incompletos', async () => {
@@ -130,8 +148,13 @@ describe('[US-07.1] CreateEventScreen: validación del formulario', () => {
         fecha_fin: new Date(2026, 10, 16, 9, 30).toISOString(),
         ubicacion: 'Sala 2',
         descripcion: null,
+        codigo: CODIGO,
+        codigo_staff: CODIGO,
+        organizador_id: IRENE.id,
       },
     );
+    const [, guardado] = mockedInsertEvent.mock.calls[0];
+    expect(guardado.codigo).not.toBe(guardado.codigo_staff);
     expect(mockRequestSync).toHaveBeenCalledTimes(1);
     expect(mockedShowMessage).toHaveBeenCalledWith('Éxito', 'Evento guardado correctamente.');
   });
@@ -156,5 +179,42 @@ describe('[US-07.1] CreateEventScreen: validación del formulario', () => {
     await waitFor(() => expect(mockedShowMessage).toHaveBeenCalledWith('Error', expect.any(String)));
     expect(onClose).not.toHaveBeenCalled();
     expect(mockRequestSync).not.toHaveBeenCalled();
+  });
+
+  it('[US-09.1] con un evento activo avisa "Finaliza tu evento actual antes de crear otro" y no crea nada', async () => {
+    mockedEventosDelOrganizador.mockResolvedValueOnce([{ finalizado_at: null, deleted_at: null }]);
+    await render(<CreateEventScreen />);
+    await fillRequiredFields();
+    await save();
+
+    await waitFor(() =>
+      expect(mockedShowMessage).toHaveBeenCalledWith(
+        'Evento activo',
+        'Finaliza tu evento actual antes de crear otro',
+      ),
+    );
+    expect(mockedEventosDelOrganizador).toHaveBeenCalledWith(expect.anything(), IRENE.id);
+    expect(mockedInsertEvent).not.toHaveBeenCalled();
+  });
+
+  it('[US-09.1] con su evento anterior finalizado puede crear otro', async () => {
+    mockedEventosDelOrganizador.mockResolvedValueOnce([
+      { finalizado_at: '2026-11-30T10:00:00.000Z', deleted_at: null },
+    ]);
+    await render(<CreateEventScreen />);
+    await fillRequiredFields();
+    await save();
+
+    await waitFor(() => expect(mockedInsertEvent).toHaveBeenCalledTimes(1));
+  });
+
+  it('[US-09.1] un USER no crea eventos', async () => {
+    mockPerfil = { ...IRENE, rol: 'USER' };
+    await render(<CreateEventScreen />);
+    await fillRequiredFields();
+    await save();
+
+    await waitFor(() => expect(mockedShowMessage).toHaveBeenCalledWith('Sin permiso', expect.any(String)));
+    expect(mockedInsertEvent).not.toHaveBeenCalled();
   });
 });

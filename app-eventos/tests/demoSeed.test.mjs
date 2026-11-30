@@ -278,7 +278,7 @@ test('[US-06.1] [US-08.1] seed.sql es idempotente: cada INSERT usa ON CONFLICT (
   assert.equal(guarded.length, inserts.length);
 });
 
-test('[US-08.1] el evento demo tiene código YWDEMO y Elena (STAFF) y Ana (ATTENDEE) son miembros', () => {
+test('[US-08.1] el evento demo tiene código YWDEMO y sus miembros son Elena (STAFF), Ana (ATTENDEE), María (VIP) y Carlos (EXHIBITOR)', () => {
   assert.match(
     SEED_SQL,
     new RegExp(`^UPDATE eventos SET codigo = 'YWDEMO' WHERE id = '${DEMO_EVENTO.id}';$`, 'm'),
@@ -296,6 +296,8 @@ test('[US-08.1] el evento demo tiene código YWDEMO y Elena (STAFF) y Ana (ATTEN
     [
       [DEMO_EVENTO.id, 'Elena Navarro', 'STAFF'],
       [DEMO_EVENTO.id, 'Ana Gómez', 'ATTENDEE'],
+      [DEMO_EVENTO.id, 'María López', 'VIP'],
+      [DEMO_EVENTO.id, 'Carlos Ruiz', 'EXHIBITOR'],
     ],
   );
 });

@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, type ColorValue } from 'react-native';
 import { Tabs } from 'expo-router';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { esStaff } from '../../domain/auth/roles';
 import { useAuth } from '../../providers/AuthProvider';
 
@@ -24,23 +25,54 @@ export default function TabsLayout() {
     >
       {/* Sin redirectTo, Expo Router llevaría a otra pestaña cualquiera (p. ej. NFC). */}
       <Tabs.Protected guard={staff} redirectTo="/pasaporte">
-        <Tabs.Screen name="index" options={{ title: 'Resumen', tabBarLabel: 'Resumen' }} />
+        <Tabs.Screen
+          name="index"
+          options={{ title: 'Resumen', tabBarLabel: 'Resumen', tabBarIcon: icono({ ios: 'square.grid.2x2', android: 'dashboard', web: 'dashboard' }) }}
+        />
       </Tabs.Protected>
       <Tabs.Protected guard={!staff} redirectTo="/">
-        <Tabs.Screen name="pasaporte" options={{ title: 'Pasaporte', tabBarLabel: 'Pasaporte' }} />
-        <Tabs.Screen name="escaner" options={{ title: 'Escáner', tabBarLabel: 'Escáner' }} />
+        <Tabs.Screen
+          name="pasaporte"
+          options={{ title: 'Pasaporte', tabBarLabel: 'Pasaporte', tabBarIcon: icono({ ios: 'person.text.rectangle', android: 'badge', web: 'badge' }) }}
+        />
+        <Tabs.Screen
+          name="escaner"
+          options={{ title: 'Escáner', tabBarLabel: 'Escáner', tabBarIcon: icono({ ios: 'wave.3.right', android: 'contactless', web: 'contactless' }) }}
+        />
       </Tabs.Protected>
-      <Tabs.Screen name="mapa" options={{ title: 'Mapa', tabBarLabel: 'Mapa' }} />
+      <Tabs.Screen
+          name="mapa"
+          options={{ title: 'Mapa', tabBarLabel: 'Mapa', tabBarIcon: icono({ ios: 'map', android: 'map', web: 'map' }) }}
+        />
       <Tabs.Protected guard={staff} redirectTo="/pasaporte">
-        <Tabs.Screen name="puertas" options={{ title: 'Puertas', tabBarLabel: 'Puertas' }} />
+        <Tabs.Screen
+          name="puertas"
+          options={{ title: 'Puertas', tabBarLabel: 'Puertas', tabBarIcon: icono({ ios: 'door.left.hand.open', android: 'door_front', web: 'door_front' }) }}
+        />
       </Tabs.Protected>
       {/* Prueba de concepto NFC (Spec 02): solo visible en desarrollo. */}
       <Tabs.Screen
         name="nfc"
-        options={{ title: 'NFC', tabBarLabel: 'NFC', href: __DEV__ ? undefined : null }}
+        options={{
+          title: 'NFC',
+          tabBarLabel: 'NFC',
+          tabBarIcon: icono({ ios: 'sensor.tag.radiowaves.forward', android: 'nfc', web: 'nfc' }),
+          href: __DEV__ ? undefined : null,
+        }}
       />
     </Tabs>
   );
+}
+
+/**
+ * Icono de pestaña con `expo-symbols`: SF Symbols en iOS y Material Symbols en Android y web.
+ * Sin `tabBarIcon`, React Navigation pinta un marcador «⏷».
+ */
+function icono(name: SymbolViewProps['name']) {
+  function TabBarIcon({ color, size }: { color: ColorValue; size: number }) {
+    return <SymbolView name={name} tintColor={color} size={size} />;
+  }
+  return TabBarIcon;
 }
 
 function BotonCerrarSesion() {

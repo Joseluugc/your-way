@@ -1,7 +1,7 @@
 -- Spec 08 (US-08.1): cuentas de login de la demo. SOLO para el proyecto de desarrollo.
 --
--- Crea en Supabase Auth las cuentas de Elena Navarro (STAFF) y Ana Gómez (ATTENDEE) con los
--- mismos UUID que sus filas de `users` en seed.sql, el email confirmado y la contraseña de demo
+-- Crea en Supabase Auth las cuentas de Elena Navarro (STAFF), Ana Gómez (ATTENDEE),
+-- María López (VIP) y Carlos Ruiz (EXHIBITOR) con los mismos UUID que sus filas de `users` en seed.sql, el email confirmado y la contraseña de demo
 -- `yourway-demo` (la usan los botones de acceso rápido del login, solo en __DEV__).
 --
 -- Ejecutar en el SQL Editor DESPUÉS de 0004_auth_roles.sql y seed.sql. Idempotente.
@@ -14,15 +14,17 @@
 --     que GoTrue espera como '' y no como NULL.
 --   auth.identities: provider_id, user_id, identity_data, provider, last_sign_in_at,
 --     created_at, updated_at.
--- Si falla en tu versión: crea las dos cuentas en Authentication → Users (email confirmado)
--- y ajusta los UUID de Elena y Ana en seed.sql y en app-eventos/src/database/demoSeedData.ts.
+-- Si falla en tu versión: crea las cuatro cuentas en Authentication → Users (email confirmado)
+-- y ajusta sus UUID en seed.sql y en app-eventos/src/database/demoSeedData.ts.
 
 BEGIN;
 
 WITH demo (id, email, name) AS (
   VALUES
     ('d1000000-0000-4000-8000-000000000008'::uuid, 'elena.navarro@yourway.demo', 'Elena Navarro'),
-    ('d1000000-0000-4000-8000-000000000001'::uuid, 'ana.gomez@yourway.demo', 'Ana Gómez')
+    ('d1000000-0000-4000-8000-000000000001'::uuid, 'ana.gomez@yourway.demo', 'Ana Gómez'),
+    ('d1000000-0000-4000-8000-000000000006'::uuid, 'maria.lopez@yourway.demo', 'María López'),
+    ('d1000000-0000-4000-8000-000000000010'::uuid, 'carlos.ruiz@yourway.demo', 'Carlos Ruiz')
 )
 INSERT INTO auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -47,7 +49,10 @@ SELECT
   jsonb_build_object('sub', u.id::text, 'email', u.email, 'email_verified', true),
   'email', now(), now(), now()
 FROM auth.users u
-WHERE u.id IN ('d1000000-0000-4000-8000-000000000008', 'd1000000-0000-4000-8000-000000000001')
+WHERE u.id IN (
+  'd1000000-0000-4000-8000-000000000008', 'd1000000-0000-4000-8000-000000000001',
+  'd1000000-0000-4000-8000-000000000006', 'd1000000-0000-4000-8000-000000000010'
+)
 ON CONFLICT (provider_id, provider) DO NOTHING;
 
 COMMIT;

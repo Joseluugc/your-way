@@ -11,6 +11,7 @@ import { plain } from '../helpers/sqliteHarness';
  */
 let mockDatabase: unknown = null;
 let mockNetwork = { isConnected: false, isInternetReachable: false };
+let mockRol: 'ATTENDEE' | 'STAFF' = 'ATTENDEE';
 
 jest.mock('expo-sqlite', () => ({
   useSQLiteContext: () => mockDatabase,
@@ -19,6 +20,7 @@ jest.mock('expo-sqlite', () => ({
 jest.mock('expo-network', () => ({ useNetworkState: () => mockNetwork }));
 jest.mock('../../src/lib/supabase', () => require('../helpers/fakeSupabase').fakeSupabaseModule);
 jest.mock('../../src/sync/eventosSync', () => ({ syncEventos: jest.fn() }));
+jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ rol: mockRol }) }));
 jest.mock('../../src/providers/NotificationProvider', () => ({
   useEventNotifications: () => ({
     notifications: [],
@@ -42,6 +44,7 @@ describe('[US-03.1] [US-03.2] [US-03.4] pantalla del mapa', () => {
 
   beforeEach(async () => {
     mockNetwork = { isConnected: false, isInternetReachable: false };
+    mockRol = 'ATTENDEE';
     temp = await createAppDatabase();
     mockDatabase = temp.database;
   });
@@ -143,16 +146,18 @@ describe('[US-03.1] [US-03.2] [US-03.4] pantalla del mapa', () => {
     expect(screen.getByLabelText('Estand: Innovación Digital. Pulsa para ver su ficha.')).toBeOnTheScreen();
   });
 
-  it('[US-03.4] un ATTENDEE no ve la gestión de estands', async () => {
+  it('[US-03.4] [US-08.4] un ATTENDEE no ve la gestión de estands ni puede cambiar de rol', async () => {
     await renderLoaded();
 
     expect(screen.queryByText('＋ Añadir estand')).toBeNull();
-    expect(screen.getByText(/El selector es temporal para la demo/)).toBeOnTheScreen();
+    expect(screen.queryByText('STAFF · gestionar')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Estand: Innovación Digital. Pulsa para ver su ficha.'));
+    expect(screen.queryByText('Editar ubicación y datos')).toBeNull();
   });
 
   it('[US-03.4] STAFF no puede guardar un estand sin nombre', async () => {
+    mockRol = 'STAFF';
     await renderLoaded();
-    await fireEvent.press(screen.getByText('STAFF · gestionar'));
     await fireEvent.press(screen.getByText('＋ Añadir estand'));
 
     expect(screen.getByText('Nuevo estand')).toBeOnTheScreen();
@@ -166,8 +171,8 @@ describe('[US-03.1] [US-03.2] [US-03.4] pantalla del mapa', () => {
   });
 
   it('[US-03.4] STAFF edita un estand y queda pendiente de sincronizar en SQLite', async () => {
+    mockRol = 'STAFF';
     await renderLoaded();
-    await fireEvent.press(screen.getByText('STAFF · gestionar'));
     await fireEvent.press(screen.getByLabelText('Estand: Innovación Digital. Pulsa para ver su ficha.'));
     await fireEvent.press(screen.getByText('Editar ubicación y datos'));
 

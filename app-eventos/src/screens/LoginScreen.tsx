@@ -20,6 +20,8 @@ const CONTRASENA_DEMO = 'yourway-demo';
 const CUENTAS_DEMO = [
   { etiqueta: 'Entrar como Elena (STAFF)', email: 'elena.navarro@yourway.demo' },
   { etiqueta: 'Entrar como Ana (ATTENDEE)', email: 'ana.gomez@yourway.demo' },
+  { etiqueta: 'Entrar como María (VIP)', email: 'maria.lopez@yourway.demo' },
+  { etiqueta: 'Entrar como Carlos (EXHIBITOR)', email: 'carlos.ruiz@yourway.demo' },
 ] as const;
 
 export default function LoginScreen() {

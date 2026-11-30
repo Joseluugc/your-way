@@ -265,6 +265,7 @@ interface MembresiaRemotePort {
 9. **Mapa con el rol del evento.**
    - `supabaseMapDataSource` deja de leer `users.role`. El `role` local de cada usuario sale de `evento_miembros.rol` del evento; si no es miembro, se guarda `ATTENDEE`.
    - El selector de evento del mapa muestra solo el evento del perfil (o el evento activo del `ADMIN`).
+   - `esStaff(rol)` se sustituye por `puedeEditarEvento(perfil)` en `src/domain/auth/roles.ts`, con tests. Devuelve `true` para el `STAFF` del evento y para el `ADMIN` organizador. `MapScreen` lo usa para mostrar la edición de stands. Es solo UX: la RLS de INSERT y UPDATE de `stands` no cambia en esta spec.
 
 ## 5. Historias de Usuario
 
@@ -306,6 +307,7 @@ interface MembresiaRemotePort {
 - [ ] Un `USER` que inserta en `evento_miembros` por REST recibe un error.
 - [ ] Un miembro no ve por REST ni en la app eventos ni stands de otros eventos.
 - [ ] Tras unirse una vez, la app arranca sin red con el mismo evento y las mismas pestañas.
+- [ ] En el Mapa, Hugo (`STAFF` del evento) e Irene (`ADMIN` organizadora) ven la edición de stands. Nora (`ATTENDEE`) no la ve.
 
 ### [US-09.3] Asignar VIP y EXHIBITOR (TASK-30)
 - **Como** administrador
@@ -351,6 +353,7 @@ interface MembresiaRemotePort {
 - **Sí:** RPC `SECURITY DEFINER` para unirse, abandonar y finalizar. La RLS no permite a un `USER` insertar ni actualizar `evento_miembros`.
 - **No:** abrir el INSERT de `evento_miembros` a `user_id = auth.uid()`. Cualquiera se uniría a cualquier evento conociendo su `id`.
 - **Sí:** `ya_miembro` no cambia el rol. Para cambiar de QR se abandona el evento; así se evita que un asistente suba a staff escaneando otro QR.
+- **Sí:** el `STAFF` del evento crea stands, salas, logros y premios. El `ADMIN` crea el evento y puede modificar lo mismo que el staff. Las Specs 11 y 12 aplican este reparto (#56–#59, #62–#64).
 - **Sí:** el `ADMIN` no es miembro de su evento; lo ve por `organizador_id`. Evita mezclar el rol de organizador con los roles del evento.
 - **Sí:** confirmación con botón "Sí, estoy seguro" (`confirmAction`). Es suficiente y ya existe en `src/utils/dialogs.ts`.
 - **No:** obligar a escribir "si estoy seguro". Es más lento y no aporta más seguridad, porque se puede volver a unir.

@@ -32,12 +32,16 @@ export interface ProgresoPasaporte {
 
 const MAX_ESTRELLAS = 5;
 
-/** Sellos conseguidos sobre el total de estands del evento. */
-export function calcularProgreso(sellos: readonly PassportStampCardData[]): ProgresoPasaporte {
-  const total = sellos.length;
-  const conseguidos = sellos.filter((sello) => sello.estado === 'DESBLOQUEADO').length;
+/** Progreso a partir de conteos. `porcentaje` entero 0..100; 0 si `total` = 0. */
+export function progresoDesdeConteo(conseguidos: number, total: number): ProgresoPasaporte {
   const porcentaje = total === 0 ? 0 : Math.round((conseguidos * 100) / total);
   return { conseguidos, total, porcentaje };
+}
+
+/** Sellos conseguidos sobre el total de estands del evento. */
+export function calcularProgreso(sellos: readonly PassportStampCardData[]): ProgresoPasaporte {
+  const conseguidos = sellos.filter((sello) => sello.estado === 'DESBLOQUEADO').length;
+  return progresoDesdeConteo(conseguidos, sellos.length);
 }
 
 function dosDigitos(valor: number): string {

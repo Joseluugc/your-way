@@ -41,7 +41,7 @@ Esta spec es solo maquetación. Los datos salen de un mock tipado. No hay lectur
 - Lectura y escritura en SQLite y sincronización con Supabase (`usePassport`, T031).
 - Micro-Trivia, valoración interactiva y «Pendientes de valorar» (T030 y T031).
 - Ruleta, insignias (`AchievementGrid`, T060), facciones (T045) y ranking (T067).
-- Reglas reales del pasaporte (sellados, pendientes, umbral de recompensa) y `RatingRepository` (TASK-23: T079–T082).
+- Reglas reales del pasaporte (sellados, pendientes, umbral de recompensa) y `RatingRepository` (TASK-23, Spec 10).
 
 ## 3. Modelo de Datos
 
@@ -159,7 +159,7 @@ Todas las rutas son relativas a `app-eventos/`. Cada paso deja la app arrancando
 - **Sí:** view model propio (`PassportViewData`) en `src/domain/gamification/passportView.ts`, junto al mock en `passportMockData.ts`. Sigue el precedente de `src/domain/map/mapMockData.ts` y se testea con Node.
 - **No:** usar directamente `PassportStamp` de `src/domain/gamification/types.ts`. Es la fila de `user_stamps`: no lleva el nombre del estand, el XP ni la valoración, y no representa los estands sin sello.
 - **Sí:** estructura plana del proyecto (`src/domain`, `src/components`, `src/screens`), no `src/modules/gamification/`. Es donde vive ya el código de la Fase 1–2 de la Spec 04.
-- **Sí:** `calcularProgreso` vive en `passportView.ts` y TASK-23 (T080) la reutiliza en `computePassport`. Así no se duplica el cálculo del progreso.
+- **Sí:** `calcularProgreso` vive en `passportView.ts` y TASK-23 (Spec 10) la reutiliza en `computePassport`. Así no se duplica el cálculo del progreso.
 - **Sí:** unión discriminada por `estado`. El tipo impide que una tarjeta bloqueada lleve el nombre del estand.
 - **Sí:** cuadrícula de 2 columnas. Se parece a un pasaporte con sellos y caben los datos.
 - **No:** lista vertical. Cabe más texto, pero se pierde el aspecto de pasaporte.
@@ -179,7 +179,7 @@ Todas las rutas son relativas a `app-eventos/`. Cada paso deja la app arrancando
 | Riesgo | Mitigación |
 | --- | --- |
 | `tasks.md` de la Spec 04 cita rutas `src/modules/gamification/` que no existen | El código real está en la estructura plana. `tasks.md` tiene una nota con la tabla de equivalencias. |
-| TASK-23 cambia la forma de los datos | `toPassportViewData` (T080) produce `PassportViewData`. La UI no cambia. |
+| TASK-23 cambia la forma de los datos | La Spec 10 (TASK-23) produce `PassportViewData`. La UI no cambia. |
 | El mock se ve en producción hasta que llegue T031 | Se acepta. Es el objetivo de TASK-10. El selector solo aparece en `__DEV__`. |
 | T031 devuelve datos con otra forma | `PassportViewData` es el contrato. T031 lo cita y debe devolverlo. |
 | Nombres de estand largos rompen la tarjeta | `numberOfLines={2}` en el nombre. El nombre completo se ve en la ficha. |

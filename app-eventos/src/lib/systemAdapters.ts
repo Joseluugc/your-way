@@ -1,5 +1,5 @@
-import type { ClockPort, IdGeneratorPort, RandomPort } from '../domain/gamification/ports';
-import { generateUuidV4 } from '../domain/map/manageStand';
+import type { ClockPort, IdGeneratorPort, RandomPort } from '../domain/gamification/ports.ts';
+import { generateUuidV4 } from '../domain/map/manageStand.ts';
 
 /** Reloj del sistema. */
 export const systemClock: ClockPort = {

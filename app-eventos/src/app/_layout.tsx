@@ -5,6 +5,7 @@ import { initializeAppDatabase } from '../database/initializeDatabase';
 import { pestanasPorPerfil } from '../domain/auth/roles';
 import { AuthProvider, useAuth } from '../providers/AuthProvider';
 import { GamificationProvider } from '../providers/GamificationProvider';
+import { NfcReaderProvider } from '../providers/NfcReaderProvider';
 import { NotificationProvider } from '../providers/NotificationProvider';
 import { SyncProvider } from '../providers/SyncProvider';
 
@@ -19,8 +20,10 @@ export default function RootLayout() {
         <SyncProvider>
           <GamificationProvider>
             <NotificationProvider>
-              <StatusBar style="auto" />
-              <RootNavigator />
+              <NfcReaderProvider>
+                <StatusBar style="auto" />
+                <RootNavigator />
+              </NfcReaderProvider>
             </NotificationProvider>
           </GamificationProvider>
         </SyncProvider>

@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { NfcScanRecord, NfcTagRepositoryPort } from '../domain/nfc/scanTag.ts';
-import type { NfcTagRow } from '../domain/nfc/nfcTag.ts';
+import type { NfcTagRow, NfcTagType } from '../domain/nfc/nfcTag.ts';
 
 /** Usuario que todavía no tiene pulsera vinculada (para la prueba de concepto). */
 export interface UserWithoutWristband {
@@ -8,9 +8,16 @@ export interface UserWithoutWristband {
   name: string;
 }
 
+/** Etiqueta de `nfc_tags` con el nombre de su usuario, estand o zona (simulador NFC). */
+export interface NfcTagOption {
+  uid: string;
+  type: NfcTagType;
+  label: string;
+}
+
 interface ScanRow {
   id: string;
-  uid: string | null;
+  uid: string;
   uid_source: NfcScanRecord['uidSource'];
   tech_types: string;
   ndef_texts: string;
@@ -20,22 +27,30 @@ interface ScanRow {
 }
 
 /**
- * Registro de lecturas de la prueba de concepto. Es solo local y de diagnóstico:
- * se crea aquí y no en `initializeDatabase.ts` para poder retirarlo sin dejar una
- * migración huérfana. Los cambios definitivos de `nfc_tags` irán como migración.
+ * `uid` sin separadores y en mayúsculas, igual que `normalizeTagUid`: el seed guarda los UID
+ * con `:` (`04:A1:00:00:00:01`) y las pulseras vinculadas desde el móvil, sin ellos.
  */
-const POC_SCHEMA = `
-  CREATE TABLE IF NOT EXISTS nfc_poc_scans (
+const NORMALIZED_UID_SQL = `REPLACE(REPLACE(REPLACE(UPPER(uid), ':', ''), '-', ''), ' ', '')`;
+
+/**
+ * Registro de lecturas de la prueba de concepto. Es solo local y de diagnóstico: se crea
+ * aquí y no en `initializeDatabase.ts` para poder retirarlo sin dejar una migración
+ * huérfana. `nfc_poc_scans` (primera versión) no admitía lecturas simuladas; como solo
+ * tenía datos de diagnóstico, se elimina.
+ */
+const SCAN_LOG_SCHEMA = `
+  DROP TABLE IF EXISTS nfc_poc_scans;
+  CREATE TABLE IF NOT EXISTS nfc_scan_log (
     id TEXT PRIMARY KEY NOT NULL,
-    uid TEXT,
-    uid_source TEXT CHECK (uid_source IS NULL OR uid_source IN ('HARDWARE', 'NDEF')),
+    uid TEXT NOT NULL,
+    uid_source TEXT NOT NULL CHECK (uid_source IN ('HARDWARE', 'NDEF', 'SIMULATED')),
     tech_types TEXT NOT NULL,
     ndef_texts TEXT NOT NULL,
     resolution TEXT NOT NULL,
     duration_ms INTEGER NOT NULL,
     scanned_at TEXT NOT NULL
   );
-  CREATE INDEX IF NOT EXISTS idx_nfc_poc_scans_scanned_at ON nfc_poc_scans(scanned_at);
+  CREATE INDEX IF NOT EXISTS idx_nfc_scan_log_scanned_at ON nfc_scan_log(scanned_at);
 `;
 
 function parseStringArray(json: string): string[] {
@@ -56,21 +71,42 @@ export class NfcTagRepository implements NfcTagRepositoryPort {
   }
 
   ensureSchema(): Promise<void> {
-    this.schemaReady ??= this.database.execAsync(POC_SCHEMA);
+    this.schemaReady ??= this.database.execAsync(SCAN_LOG_SCHEMA);
     return this.schemaReady;
   }
 
-  async findTag(uid: string): Promise<NfcTagRow | null> {
+  /** Busca por uid normalizado (ver `NORMALIZED_UID_SQL`). */
+  async findByUid(uid: string): Promise<NfcTagRow | null> {
     return this.database.getFirstAsync<NfcTagRow>(
-      `SELECT uid, type, user_id, stand_id, zone_id FROM nfc_tags WHERE uid = ?`,
+      `SELECT uid, type, user_id, stand_id, zone_id FROM nfc_tags
+       WHERE ${NORMALIZED_UID_SQL} = ?
+       LIMIT 1`,
       uid,
+    );
+  }
+
+  /** Etiquetas para el simulador: pulseras, estands y puertas, con nombre legible. */
+  async listTagOptions(): Promise<NfcTagOption[]> {
+    return this.database.getAllAsync<NfcTagOption>(
+      `SELECT t.uid, t.type,
+              COALESCE(u.name, s.name, z.name, t.uid) AS label
+       FROM nfc_tags AS t
+       LEFT JOIN users AS u ON t.type = 'USER_WRISTBAND' AND u.id = t.user_id
+       LEFT JOIN stands AS s ON t.type = 'STAND_POINT' AND s.id = t.stand_id
+       LEFT JOIN zones AS z ON t.type = 'ZONE_CHECKPOINT' AND z.id = t.zone_id
+       ORDER BY CASE t.type
+                  WHEN 'USER_WRISTBAND' THEN 0
+                  WHEN 'STAND_POINT' THEN 1
+                  ELSE 2
+                END,
+                label`,
     );
   }
 
   async recordScan(record: NfcScanRecord): Promise<void> {
     await this.ensureSchema();
     await this.database.runAsync(
-      `INSERT INTO nfc_poc_scans (
+      `INSERT INTO nfc_scan_log (
          id, uid, uid_source, tech_types, ndef_texts, resolution, duration_ms, scanned_at
        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       record.id,
@@ -87,7 +123,7 @@ export class NfcTagRepository implements NfcTagRepositoryPort {
   async listRecentScans(limit = 20): Promise<NfcScanRecord[]> {
     await this.ensureSchema();
     const rows = await this.database.getAllAsync<ScanRow>(
-      `SELECT * FROM nfc_poc_scans ORDER BY scanned_at DESC, id DESC LIMIT ?`,
+      `SELECT * FROM nfc_scan_log ORDER BY scanned_at DESC, id DESC LIMIT ?`,
       limit,
     );
     return rows.map((row) => ({

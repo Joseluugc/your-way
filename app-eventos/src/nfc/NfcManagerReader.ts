@@ -3,9 +3,10 @@ import type { NdefRecord, TagEvent } from 'react-native-nfc-manager';
 import {
   NfcReadError,
   type NfcAvailability,
-  type NfcReaderPort,
-} from '../domain/nfc/nfcReaderPort';
-import type { NfcRawTag } from '../domain/nfc/nfcTag';
+  type NfcReader,
+  type NfcTagRead,
+} from '../domain/nfc/nfcReader';
+import { identifyTag, type NfcRawTag } from '../domain/nfc/nfcTag';
 
 type NfcLibrary = typeof import('react-native-nfc-manager');
 
@@ -77,8 +78,8 @@ function toReadError(library: NfcLibrary, error: unknown, timedOut: boolean): Nf
   return new NfcReadError('FAILED', `No se ha podido leer el tag: ${detail}`);
 }
 
-/** Adaptador de `NfcReaderPort` sobre `react-native-nfc-manager`. */
-export function createNfcManagerReader(): NfcReaderPort {
+/** Adaptador real de `NfcReader` sobre `react-native-nfc-manager` (instalado en TASK-06). */
+export function createNfcManagerReader(): NfcReader {
   let started = false;
   let reading = false;
   let cancelledByUser = false;
@@ -91,6 +92,8 @@ export function createNfcManagerReader(): NfcReaderPort {
   }
 
   return {
+    kind: 'REAL',
+
     async getAvailability(): Promise<NfcAvailability> {
       const library = await loadLibrary();
       if (!library) {
@@ -108,7 +111,7 @@ export function createNfcManagerReader(): NfcReaderPort {
       }
     },
 
-    async readTag(): Promise<NfcRawTag> {
+    async readTag(): Promise<NfcTagRead> {
       const library = await loadLibrary();
       if (!library) {
         throw new NfcReadError('UNSUPPORTED', 'Este dispositivo no puede leer NFC.');
@@ -138,7 +141,20 @@ export function createNfcManagerReader(): NfcReaderPort {
         if (Platform.OS === 'ios') {
           await manager.setAlertMessageIOS('Tag leído');
         }
-        return toRawTag(library, tag);
+        const raw = toRawTag(library, tag);
+        const identity = identifyTag(raw);
+        if (!identity) {
+          throw new NfcReadError(
+            'UNREADABLE',
+            'La etiqueta no tiene un UID válido ni un registro de Your Way.',
+          );
+        }
+        return {
+          uid: identity.uid,
+          source: identity.source,
+          techTypes: raw.techTypes,
+          ndefTexts: raw.ndefTexts,
+        };
       } catch (error) {
         if (error instanceof NfcReadError) {
           throw error;

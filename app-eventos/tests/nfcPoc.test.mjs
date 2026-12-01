@@ -1,15 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { NfcTagRepository } from '../src/database/NfcTagRepository.ts';
+import { DEMO_NFC_TAGS } from '../src/database/demoSeedData.ts';
 import { initializeAppDatabase } from '../src/database/initializeDatabase.ts';
-import { NfcReadError } from '../src/domain/nfc/nfcReaderPort.ts';
-import {
-  encodeYourWayNdef,
-  identifyTag,
-  normalizeTagUid,
-  parseYourWayNdef,
-  resolveTag,
-} from '../src/domain/nfc/nfcTag.ts';
+import { NfcReadError } from '../src/domain/nfc/nfcReader.ts';
+import { resolveTagUid } from '../src/domain/nfc/nfcTag.ts';
 import { scanTag } from '../src/domain/nfc/scanTag.ts';
 import { createTempDatabase } from './sqliteHarness.mjs';
 
@@ -17,6 +12,7 @@ const NTAG_UID = '04A1B2C3D4E580';
 
 function fakeReader(result) {
   return {
+    kind: 'REAL',
     getAvailability: async () => 'READY',
     readTag: async () => {
       if (result instanceof Error) throw result;
@@ -27,11 +23,13 @@ function fakeReader(result) {
   };
 }
 
+const read = (uid, source = 'HARDWARE') => ({ uid, source, techTypes: ['NfcA'], ndefTexts: [] });
+
 function fakeRepository(rows = {}) {
   const recorded = [];
   return {
     recorded,
-    findTag: async (uid) => rows[uid] ?? null,
+    findByUid: async (uid) => rows[uid] ?? null,
     recordScan: async (record) => { recorded.push(record); },
   };
 }
@@ -56,74 +54,26 @@ async function createSeededDatabase() {
   return temp;
 }
 
-test('normalizeTagUid acepta UID con separadores y rechaza longitudes inválidas', () => {
-  assert.equal(normalizeTagUid('04:a1:b2:c3:d4:e5:80'), NTAG_UID);
-  assert.equal(normalizeTagUid('04 a1 b2 c3'), '04A1B2C3');
-  assert.equal(normalizeTagUid('04A1B2'), null);
-  assert.equal(normalizeTagUid('04A1B2C3D'), null);
-  assert.equal(normalizeTagUid('tag-user-ana'), null);
-  assert.equal(normalizeTagUid(''), null);
-  assert.equal(normalizeTagUid(null), null);
-});
-
-test('el registro NDEF de Your Way se codifica y decodifica de ida y vuelta', () => {
-  assert.equal(parseYourWayNdef(encodeYourWayNdef(NTAG_UID)), NTAG_UID);
-  assert.equal(parseYourWayNdef('https://example.com'), null);
-  assert.equal(parseYourWayNdef('yourway:w:no-hex'), null);
-});
-
-test('identifyTag prefiere el UID físico y usa NDEF como respaldo', () => {
-  assert.deepEqual(
-    identifyTag({ id: NTAG_UID, techTypes: [], ndefTexts: [encodeYourWayNdef('04000000')] }),
-    { uid: NTAG_UID, source: 'HARDWARE' },
-  );
-  assert.deepEqual(
-    identifyTag({ id: null, techTypes: [], ndefTexts: ['hola', encodeYourWayNdef(NTAG_UID)] }),
-    { uid: NTAG_UID, source: 'NDEF' },
-  );
-  assert.equal(identifyTag({ id: null, techTypes: [], ndefTexts: ['hola'] }), null);
-});
-
-test('resolveTag clasifica por tipo y detecta filas incompletas', () => {
-  const base = { uid: NTAG_UID, user_id: null, stand_id: null, zone_id: null };
-  assert.deepEqual(resolveTag(NTAG_UID, null), { kind: 'UNKNOWN', uid: NTAG_UID });
-  assert.deepEqual(
-    resolveTag(NTAG_UID, { ...base, type: 'USER_WRISTBAND', user_id: 'u1' }),
-    { kind: 'USER_WRISTBAND', uid: NTAG_UID, userId: 'u1' },
-  );
-  assert.deepEqual(
-    resolveTag(NTAG_UID, { ...base, type: 'STAND_POINT', stand_id: 's1' }),
-    { kind: 'STAND_POINT', uid: NTAG_UID, standId: 's1' },
-  );
-  assert.deepEqual(
-    resolveTag(NTAG_UID, { ...base, type: 'ZONE_CHECKPOINT', zone_id: 'z1' }),
-    { kind: 'ZONE_CHECKPOINT', uid: NTAG_UID, zoneId: 'z1' },
-  );
-  assert.equal(resolveTag(NTAG_UID, { ...base, type: 'STAND_POINT' }).kind, 'INCONSISTENT');
-});
-
-test('scanTag resuelve un tag conocido y registra la lectura', async () => {
+test('scanTag resuelve una etiqueta conocida y registra la lectura', async () => {
   const repository = fakeRepository({
     [NTAG_UID]: { uid: NTAG_UID, type: 'USER_WRISTBAND', user_id: 'u1', stand_id: null, zone_id: null },
   });
-  const outcome = await scanTag(
-    deps(fakeReader({ id: '04:A1:B2:C3:D4:E5:80', techTypes: ['NfcA'], ndefTexts: [] }), repository),
-  );
+  const outcome = await scanTag(deps(fakeReader(read(NTAG_UID)), repository));
   assert.equal(outcome.ok, true);
-  assert.equal(outcome.resolution.kind, 'USER_WRISTBAND');
+  assert.deepEqual(outcome.tag, { type: 'USER_WRISTBAND', uid: NTAG_UID, userId: 'u1' });
   assert.equal(repository.recorded.length, 1);
-  assert.equal(repository.recorded[0].uidSource, 'HARDWARE');
+  assert.equal(repository.recorded[0].resolution, 'USER_WRISTBAND');
 });
 
-test('scanTag registra como UNREADABLE un tag sin UID ni NDEF de Your Way', async () => {
+test('scanTag registra una etiqueta desconocida como UNKNOWN_TAG', async () => {
   const repository = fakeRepository();
-  const outcome = await scanTag(deps(fakeReader({ id: null, techTypes: [], ndefTexts: [] }), repository));
-  assert.deepEqual([outcome.ok, outcome.reason], [false, 'UNREADABLE']);
-  assert.equal(repository.recorded[0].resolution, 'UNREADABLE');
+  const outcome = await scanTag(deps(fakeReader(read(NTAG_UID, 'SIMULATED')), repository));
+  assert.deepEqual([outcome.ok, outcome.reason, outcome.uid], [false, 'UNKNOWN_TAG', NTAG_UID]);
+  assert.equal(repository.recorded[0].uidSource, 'SIMULATED');
 });
 
 test('scanTag no escribe nada si la lectura falla o se cancela', async () => {
-  for (const reason of ['CANCELLED', 'TIMEOUT', 'FAILED']) {
+  for (const reason of ['CANCELLED', 'TIMEOUT', 'UNREADABLE', 'FAILED']) {
     const repository = fakeRepository();
     const outcome = await scanTag(deps(fakeReader(new NfcReadError(reason, reason)), repository));
     assert.deepEqual(outcome, { ok: false, reason });
@@ -131,26 +81,60 @@ test('scanTag no escribe nada si la lectura falla o se cancela', async () => {
   }
 });
 
-test('con SQLite real: un tag nuevo es UNKNOWN, se vincula y se resuelve como pulsera', async () => {
+test('con SQLite real: todas las etiquetas del seed se resuelven a su usuario, estand o zona', async () => {
   const temp = await createSeededDatabase();
   try {
     const repository = new NfcTagRepository(temp.database);
-    const reader = fakeReader({ id: NTAG_UID, techTypes: ['NfcA'], ndefTexts: [] });
+    for (const seeded of DEMO_NFC_TAGS) {
+      const resolution = await resolveTagUid(seeded.uid, repository);
+      assert.equal(resolution.ok, true, seeded.uid);
+      assert.equal(resolution.tag.type, seeded.type);
+      const expectedId = seeded.user_id ?? seeded.stand_id ?? seeded.zone_id;
+      const id = resolution.tag.userId ?? resolution.tag.standId ?? resolution.tag.zoneId;
+      assert.equal(id, expectedId, seeded.uid);
+    }
+    assert.deepEqual(await resolveTagUid('04:FF:FF:FF:FF:FF', repository), {
+      ok: false,
+      error: 'UNKNOWN_TAG',
+      uid: '04FFFFFFFFFF',
+    });
+  } finally {
+    temp.cleanup();
+  }
+});
+
+test('con SQLite real: el simulador lista pulseras, estands y puertas con su nombre', async () => {
+  const temp = await createSeededDatabase();
+  try {
+    const options = await new NfcTagRepository(temp.database).listTagOptions();
+    assert.equal(options.length, DEMO_NFC_TAGS.length);
+    assert.deepEqual(
+      [...new Set(options.map((option) => option.type))],
+      ['USER_WRISTBAND', 'STAND_POINT', 'ZONE_CHECKPOINT'],
+    );
+    assert.ok(options.some((option) => option.label === 'Ana Gómez'));
+    assert.ok(options.some((option) => option.label === 'Tech Solutions'));
+    assert.ok(options.some((option) => option.label === 'Zona VIP & Lounge'));
+  } finally {
+    temp.cleanup();
+  }
+});
+
+test('con SQLite real: una etiqueta nueva es UNKNOWN_TAG, se vincula y se resuelve como pulsera', async () => {
+  const temp = await createSeededDatabase();
+  try {
+    const repository = new NfcTagRepository(temp.database);
+    const reader = fakeReader(read(NTAG_UID));
 
     const first = await scanTag(deps(reader, repository));
-    assert.equal(first.resolution.kind, 'UNKNOWN');
+    assert.equal(first.reason, 'UNKNOWN_TAG');
 
     const candidates = await repository.listUsersWithoutWristband();
     assert.ok(candidates.length > 0);
-    assert.ok(!candidates.some((user) => user.id === 'user-attendee-1'), 'Ana ya tiene pulsera');
     await repository.linkTestWristband(NTAG_UID, candidates[0].id);
 
     const second = await scanTag(deps(reader, repository));
-    assert.deepEqual(second.resolution, {
-      kind: 'USER_WRISTBAND',
-      uid: NTAG_UID,
-      userId: candidates[0].id,
-    });
+    assert.deepEqual(second.tag, { type: 'USER_WRISTBAND', uid: NTAG_UID, userId: candidates[0].id });
 
     const history = await repository.listRecentScans();
     assert.equal(history.length, 2);

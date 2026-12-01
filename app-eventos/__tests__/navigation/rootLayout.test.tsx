@@ -29,6 +29,9 @@ jest.mock('../../src/providers/GamificationProvider', () => ({
 jest.mock('../../src/providers/NotificationProvider', () => ({
   NotificationProvider: ({ children }: PropsWithChildren) => children,
 }));
+jest.mock('../../src/providers/NfcReaderProvider', () => ({
+  NfcReaderProvider: ({ children }: PropsWithChildren) => children,
+}));
 
 // `useAuth` reactivo, como el contexto real: cambiar el perfil vuelve a pintar los layouts.
 type MockAuth = { estado: EstadoAuth; perfil: PerfilActivo | null };

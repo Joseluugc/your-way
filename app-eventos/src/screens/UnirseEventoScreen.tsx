@@ -15,7 +15,7 @@ import { useMembresia } from '../hooks/useMembresia';
 import { useAuth } from '../providers/AuthProvider';
 
 /**
- * Única pantalla de un USER sin evento (Spec 09, US-09.2): escribir el código del evento o
+ * Única pantalla de un USER sin evento (Spec 09b, US-09b.2): escribir el código del evento o
  * escanear su QR. El rol en el evento lo decide el código (asistentes o staff).
  */
 export default function UnirseEventoScreen() {

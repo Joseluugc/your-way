@@ -5,7 +5,7 @@ import { useAuth } from '../providers/AuthProvider';
 import { confirmAction, showMessage } from '../utils/dialogs';
 
 /**
- * "Abandonar evento" en la cabecera de las pestañas (Spec 09, US-09.4). Solo para miembros de
+ * "Abandonar evento" en la cabecera de las pestañas (Spec 09b, US-09b.4). Solo para miembros de
  * un evento; el ADMIN no es miembro y finaliza su evento desde el Resumen. Requiere red.
  */
 export default function BotonAbandonarEvento() {

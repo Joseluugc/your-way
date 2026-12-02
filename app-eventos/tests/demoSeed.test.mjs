@@ -65,7 +65,7 @@ function parseTuple(line) {
   return values;
 }
 
-/** Miembros del evento demo en seed.sql: `[evento_id, user_id, rol]` (Spec 09). */
+/** Miembros del evento demo en seed.sql: `[evento_id, user_id, rol]` (Spec 09b). */
 function seedMiembros() {
   const bloque =
     /INSERT INTO evento_miembros \(evento_id, user_id, rol\) VALUES\n([\s\S]*?)\nON CONFLICT \(evento_id, user_id\) DO NOTHING;/.exec(
@@ -190,7 +190,7 @@ test('[US-06.1] el seed local carga exactamente los mismos datos que supabase/se
     await runInitialize(temp.database, true);
     const local = (sql) => byId(temp.sqlite.prepare(sql).all());
 
-    // Spec 09: en local solo están los miembros del evento demo, y `users.role` local guarda
+    // Spec 09b: en local solo están los miembros del evento demo, y `users.role` local guarda
     // su rol en el evento (`evento_miembros.rol` de seed.sql), no el rol global.
     const rolEnEvento = new Map(seedMiembros().map(([, userId, rol]) => [userId, rol]));
     assert.deepEqual(
@@ -296,7 +296,7 @@ test('[US-06.1] [US-08.1] seed.sql es idempotente: cada INSERT usa ON CONFLICT (
   assert.equal(guarded.length, inserts.length);
 });
 
-test('[US-09.1] el evento demo es de Elena (ADMIN) y tiene los códigos YWDEMO y YWSTAF', () => {
+test('[US-09b.1] el evento demo es de Elena (ADMIN) y tiene los códigos YWDEMO y YWSTAF', () => {
   assert.match(
     SEED_SQL,
     new RegExp(
@@ -310,7 +310,7 @@ test('[US-09.1] el evento demo es de Elena (ADMIN) y tiene los códigos YWDEMO y
   assert.equal(DEMO_USERS.some((user) => user.id === elena.id), false);
 });
 
-test('[US-09.1] los demás usuarios del seed son USER, salvo Irene (ADMIN sin evento)', () => {
+test('[US-09b.1] los demás usuarios del seed son USER, salvo Irene (ADMIN sin evento)', () => {
   const roles = Object.fromEntries(seedRows('users').map((user) => [user.name, user.role]));
   assert.equal(roles['Irene Vargas'], 'ADMIN');
   const users = Object.entries(roles).filter(([nombre]) => !['Elena Navarro', 'Irene Vargas'].includes(nombre));
@@ -318,7 +318,7 @@ test('[US-09.1] los demás usuarios del seed son USER, salvo Irene (ADMIN sin ev
   assert.ok(users.every(([, rol]) => rol === 'USER'));
 });
 
-test('[US-09.2] los miembros del evento demo son los usuarios locales con su rol en el evento', () => {
+test('[US-09b.2] los miembros del evento demo son los usuarios locales con su rol en el evento', () => {
   const miembros = seedMiembros();
   assert.ok(miembros.every(([eventoId]) => eventoId === DEMO_EVENTO.id));
   assert.deepEqual(

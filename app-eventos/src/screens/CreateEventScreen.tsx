@@ -114,12 +114,12 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
 
   const handleGuardarEvento = async () => {
     cerrarTodosLosPickers();
-    // Solo un ADMIN crea eventos; la RLS de Supabase lo impone igualmente (Spec 09).
+    // Solo un ADMIN crea eventos; la RLS de Supabase lo impone igualmente (Spec 09b).
     if (perfil?.rol !== 'ADMIN') {
       showMessage('Sin permiso', 'Solo un administrador puede crear eventos.');
       return;
     }
-    // Un evento activo por ADMIN (Spec 09): comprobación local, también sin conexión.
+    // Un evento activo por ADMIN (Spec 09b): comprobación local, también sin conexión.
     if (!puedeCrearEvento(await getEventosDelOrganizador(db, perfil.id))) {
       showMessage('Evento activo', AVISO_EVENTO_ACTIVO);
       return;
@@ -142,7 +142,7 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
       return;
     }
 
-    // Spec 09: los dos códigos se generan en el móvil, también sin conexión.
+    // Spec 09b: los dos códigos se generan en el móvil, también sin conexión.
     const codigos = generarCodigosEvento(bytesAleatorios);
     const nuevoEvento: NuevoEvento = {
       id: generateEventId(),

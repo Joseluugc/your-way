@@ -19,7 +19,7 @@ import { showMessage } from '../utils/dialogs';
 import { useConexion } from './useConexion';
 
 /**
- * Unirse a un evento con su código (Spec 09, US-09.2). Requiere red y sesión: sin ellas avisa
+ * Unirse a un evento con su código (Spec 09b, US-09b.2). Requiere red y sesión: sin ellas avisa
  * y no llama a Supabase; nada se encola. Mientras hay una unión en curso, las demás llamadas
  * se ignoran (un mismo QR detectado varias veces produce una sola llamada).
  *
@@ -79,7 +79,7 @@ export function useMembresia() {
   );
 
   /**
-   * Abandona el evento actual (Spec 09, US-09.4). Requiere red: sin ella avisa y no cambia
+   * Abandona el evento actual (Spec 09b, US-09b.4). Requiere red: sin ella avisa y no cambia
    * nada. Al quedar el perfil sin evento, `Stack.Protected` lleva a "Unirse a un evento".
    * Devuelve `null` si ha salido o el mensaje para el usuario.
    */

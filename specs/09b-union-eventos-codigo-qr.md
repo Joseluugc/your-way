@@ -1,4 +1,4 @@
-# Spec 09: Unión a Eventos por Código y QR, Roles por Evento
+# Spec 09b: Unión a Eventos por Código y QR, Roles por Evento
 
 **Owner:** @joseluu.gc
 **Rama:** `Joselu`
@@ -11,7 +11,7 @@
 
 ## 1. Descripción Funcional
 
-Un evento es el recinto físico completo: sus stands y, desde la Spec 11, sus salas. La gente se une en persona, con el QR o el código que muestra el administrador.
+Un evento es el recinto físico completo: sus stands y, desde la Spec 12, sus salas. La gente se une en persona, con el QR o el código que muestra el administrador.
 
 **Roles.** El rol deja de ser global (Spec 08) y pasa a depender del evento:
 
@@ -269,7 +269,7 @@ interface MembresiaRemotePort {
 
 ## 5. Historias de Usuario
 
-### [US-09.1] Crear mi evento con sus dos QR (TASK-30)
+### [US-09b.1] Crear mi evento con sus dos QR (TASK-30)
 - **Como** administrador (`ADMIN`)
 - **Quiero** crear un evento con un QR para staff y otro para asistentes
 - **Para** que cada persona entre con el rol que le corresponde
@@ -284,7 +284,7 @@ interface MembresiaRemotePort {
 - [ ] Irene no ve `YWDEMO`; Elena solo ve `YWDEMO`.
 - [ ] `tests/codigoEvento.test.mjs` cubre la generación, el alfabeto, la normalización y la lectura del QR.
 
-### [US-09.2] Unirme a un evento con código o QR (TASK-31, TASK-32)
+### [US-09b.2] Unirme a un evento con código o QR (TASK-31, TASK-32)
 - **Como** usuario (`USER`)
 - **Quiero** escribir el código o escanear el QR del evento
 - **Para** entrar con el rol del QR y ver su contenido
@@ -309,7 +309,7 @@ interface MembresiaRemotePort {
 - [ ] Tras unirse una vez, la app arranca sin red con el mismo evento y las mismas pestañas.
 - [ ] En el Mapa, Hugo (`STAFF` del evento) e Irene (`ADMIN` organizadora) ven la edición de stands. Nora (`ATTENDEE`) no la ve.
 
-### [US-09.3] Asignar VIP y EXHIBITOR (TASK-30)
+### [US-09b.3] Asignar VIP y EXHIBITOR (TASK-30)
 - **Como** administrador
 - **Quiero** cambiar el rol de los miembros de mi evento
 - **Para** dar el rol de VIP o expositor y corregir roles equivocados
@@ -320,7 +320,7 @@ interface MembresiaRemotePort {
 - [ ] Un `USER` que cambia su propio `evento_miembros.rol` por REST recibe un error.
 - [ ] Sin red, la lista muestra "Necesitas conexión para gestionar miembros".
 
-### [US-09.4] Abandonar el evento y finalizarlo
+### [US-09b.4] Abandonar el evento y finalizarlo
 - **Como** miembro, o como administrador
 - **Quiero** abandonar el evento, o finalizarlo si soy el administrador
 - **Para** corregir un QR equivocado o cerrar el evento y crear otro
@@ -338,7 +338,7 @@ interface MembresiaRemotePort {
 
 - **Sí:** rol global `ADMIN`/`USER` y rol por evento en `evento_miembros.rol`. La misma persona puede ser staff en un evento y asistente en otro.
 - **No:** mantener `STAFF` como rol global de organizador (Spec 08). No distingue a quien organiza de quien trabaja en el evento.
-- **Sí:** mantener `VIP` y `EXHIBITOR`. Los usan el control de accesos (Spec 05) y la Spec 12 (#64, #66).
+- **Sí:** mantener `VIP` y `EXHIBITOR`. Los usan el control de accesos (Spec 05) y la Spec 13 (#64, #66).
 - **Sí:** `VIP` y `EXHIBITOR` los asigna el `ADMIN` desde la lista de miembros. Nadie consigue un rol especial solo con una foto del QR.
 - **No:** un QR por cada rol. Cualquiera con el QR de VIP o de expositor entraría con ese rol.
 - **Sí:** dos códigos distintos (`codigo`, `codigo_staff`). Un parámetro `&rol=STAFF` en la URL se podría editar.

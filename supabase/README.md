@@ -12,19 +12,19 @@ Ejecutar en el **SQL Editor** de Supabase, en este orden:
 | 2 | `migrations/0002_gamification.sql` | Tablas de gamificación (Spec 04) |
 | 3 | `migrations/0003_core_audit.sql` | UUID, auditoría (`created_at`, `updated_at`, `deleted_at`), trigger de `updated_at`, índices y RLS de las 8 tablas principales (Spec 06) |
 | 4 | `migrations/0004_auth_roles.sql` | Login con email y contraseña: `eventos.codigo`, `evento_miembros`, alta automática en `users` como `ATTENDEE`, protección de `role` y RLS por rol de `users` y `evento_miembros` (Spec 08) |
-| 5 | `migrations/0005_eventos_roles_union.sql` | Roles por evento: `users.role` pasa a `ADMIN`/`USER` y `evento_miembros.rol` guarda `STAFF`/`ATTENDEE`/`VIP`/`EXHIBITOR`; `codigo_staff`, `organizador_id` y `finalizado_at` en `eventos`; un evento activo por `ADMIN` y un evento a la vez por usuario; RPC `unirse_a_evento`, `abandonar_evento` y `finalizar_evento`; RLS de `eventos`, `stands` y `evento_miembros` por organizador y pertenencia (Spec 09) |
+| 5 | `migrations/0005_eventos_roles_union.sql` | Roles por evento: `users.role` pasa a `ADMIN`/`USER` y `evento_miembros.rol` guarda `STAFF`/`ATTENDEE`/`VIP`/`EXHIBITOR`; `codigo_staff`, `organizador_id` y `finalizado_at` en `eventos`; un evento activo por `ADMIN` y un evento a la vez por usuario; RPC `unirse_a_evento`, `abandonar_evento` y `finalizar_evento`; RLS de `eventos`, `stands` y `evento_miembros` por organizador y pertenencia (Spec 09b) |
 | 6 | `migrations/0006_spec03_realtime_notifications_zones.sql` | Vinculación de salas al evento, políticas RLS por pertenencia/organización, aforo Realtime sin exponer `user_id`, notificaciones y tokens push (Spec 03) |
-| 7 | `seed.sql` | Datos de la demo en vivo (Spec 06), organizadora y miembros del evento demo `YWDEMO` con su rol (Spec 08 y 09) |
-| 8 | `seed_auth.sql` | **Solo en el proyecto de desarrollo.** Cuentas de login de Elena (ADMIN), Ana (ATTENDEE), María (VIP), Carlos (EXHIBITOR), Irene (ADMIN), Hugo y Nora (USER) (Spec 08 y 09) |
+| 7 | `seed.sql` | Datos de la demo en vivo (Spec 06), organizadora y miembros del evento demo `YWDEMO` con su rol (Spec 08 y 09b) |
+| 8 | `seed_auth.sql` | **Solo en el proyecto de desarrollo.** Cuentas de login de Elena (ADMIN), Ana (ATTENDEE), María (VIP), Carlos (EXHIBITOR), Irene (ADMIN), Hugo y Nora (USER) (Spec 08 y 09b) |
 
-Comprobaciones en `verificacion/`: `01_estructura_y_seed.sql` (Spec 06), `02_rls.sql` (sin DELETE) y `03_union_eventos.sql` (Spec 09, simula usuarios y lo deshace todo al terminar).
+Comprobaciones en `verificacion/`: `01_estructura_y_seed.sql` (Spec 06), `02_rls.sql` (sin DELETE) y `03_union_eventos.sql` (Spec 09b, simula usuarios y lo deshace todo al terminar).
 
 Tras aplicar `0004`, en el panel (*Authentication → Sign In / Providers*):
 
 - Desactivar **Allow anonymous sign-ins**: la app ya no usa sesiones anónimas.
 - Desactivar **Confirm email**: quien se registra entra directamente, siempre como `USER` (desde `0005`).
 
-Roles (Spec 09):
+Roles (Spec 09b):
 
 - **Global** (`users.role`): `ADMIN` crea y organiza un evento; `USER` se une a eventos. Para convertir a alguien en `ADMIN` se usa el panel (*Table Editor → users*); desde la API solo puede hacerlo otro `ADMIN`.
 - **Por evento** (`evento_miembros.rol`): `STAFF` o `ATTENDEE` según el código con el que se une (`codigo_staff` o `codigo`); el organizador cambia el rol de cada miembro (así se asignan `VIP` y `EXHIBITOR`).

@@ -84,7 +84,7 @@ const rutas = {
   '(tabs)/nfc': pantalla('nfc'),
 };
 
-describe('[US-08.1] [US-09.2] navegación raíz según la sesión y el evento', () => {
+describe('[US-08.1] [US-09b.2] navegación raíz según la sesión y el evento', () => {
   beforeEach(() => {
     mockAuth = { estado: 'sin-sesion', perfil: null };
   });
@@ -140,7 +140,7 @@ describe('[US-08.1] [US-09.2] navegación raíz según la sesión y el evento', 
     expect(screen.queryByText('pantalla unirse')).toBeNull();
   });
 
-  it('[US-09.4] al abandonar el evento vuelve a "Unirse a un evento"', async () => {
+  it('[US-09b.4] al abandonar el evento vuelve a "Unirse a un evento"', async () => {
     mockAuth = miembro('ATTENDEE');
     await renderRouter(rutas, { initialUrl: '/mapa' });
     expect(screen.getByText('pantalla mapa')).toBeOnTheScreen();

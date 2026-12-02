@@ -99,7 +99,7 @@ describe('[US-07.1] [US-07.3] disparadores de la sincronización (SyncProvider)'
     await expect(render(<Consumer />)).rejects.toThrow('useSync debe usarse dentro de SyncProvider.');
   });
 
-  it('[US-09.1] expone el conflicto de evento activo de la última sincronización', async () => {
+  it('[US-09b.1] expone el conflicto de evento activo de la última sincronización', async () => {
     mockedSync.mockResolvedValue({ conflictoEventoActivo: true });
     await render(tree());
     expect(await screen.findByText('evento activo en el servidor')).toBeOnTheScreen();

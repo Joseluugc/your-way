@@ -39,7 +39,7 @@ jest.mock('../../src/utils/dialogs', () => ({
 const mockedAbandonar = jest.mocked(membresiaRemota.abandonar);
 const pulsar = () => fireEvent.press(screen.getByRole('button', { name: 'Abandonar evento' }));
 
-describe('[US-09.4] abandonar el evento', () => {
+describe('[US-09b.4] abandonar el evento', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockPerfil = HUGO;

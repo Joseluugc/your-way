@@ -12,7 +12,7 @@ interface PassportStampDetailModalProps {
 }
 
 /**
- * Ficha de solo lectura de un sello (Spec 09, US-09.2). Desbloqueado: detalle del sello.
+ * Ficha de solo lectura de un sello (Spec 09a, US-09a.2). Desbloqueado: detalle del sello.
  * Bloqueado: pista para conseguirlo. Se cierra con «Cerrar» o con el botón atrás de Android.
  */
 export default function PassportStampDetailModal({ card, onClose }: PassportStampDetailModalProps) {

@@ -42,7 +42,7 @@ export default function OrganizerDashboardScreen() {
   const conectado = useConexion();
   const [finalizando, setFinalizando] = useState(false);
 
-  // Spec 09: el ADMIN gestiona su evento; el STAFF del evento ve el Resumen en solo lectura.
+  // Spec 09b: el ADMIN gestiona su evento; el STAFF del evento ve el Resumen en solo lectura.
   const esAdmin = perfil?.rol === 'ADMIN';
   const eventoActivo = esAdmin && perfil ? eventoActivoDe(eventosState.eventos, perfil.id) : null;
 
@@ -118,7 +118,7 @@ export default function OrganizerDashboardScreen() {
           </View>
         </View>
 
-        {/* Spec 09: el evento creado sin conexión choca con otro activo en Supabase. */}
+        {/* Spec 09b: el evento creado sin conexión choca con otro activo en Supabase. */}
         {conflictoEventoActivo ? (
           <Text style={styles.avisoConflicto} accessibilityRole="alert">
             {AVISO_EVENTO_ACTIVO_SERVIDOR}

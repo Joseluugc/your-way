@@ -123,7 +123,7 @@ export default function MapScreen() {
     setStandFormError(null);
     try {
       await createOrUpdateStand(
-        // Spec 09: el ADMIN organizador puede modificar lo mismo que el STAFF del evento.
+        // Spec 09b: el ADMIN organizador puede modificar lo mismo que el STAFF del evento.
         staff ? 'STAFF' : (perfil?.evento?.rol ?? 'ATTENDEE'),
         {
           id: standDraft.id,

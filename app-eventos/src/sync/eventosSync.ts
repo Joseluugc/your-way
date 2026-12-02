@@ -18,13 +18,13 @@ const PAGE_SIZE = 1000;
 const REMOTE_COLUMNS =
   'id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, codigo, codigo_staff, organizador_id, finalizado_at, updated_at, deleted_at';
 
-/** Índice de Supabase que limita a un evento activo por ADMIN (Spec 09). */
+/** Índice de Supabase que limita a un evento activo por ADMIN (Spec 09b). */
 const INDICE_UN_ACTIVO_POR_ADMIN = 'eventos_un_activo_por_admin';
 
 export interface ResultadoSyncEventos {
   /**
    * Algún evento pendiente sigue sin subir porque el ADMIN ya tiene otro activo en Supabase
-   * (Spec 09). El dashboard lo avisa.
+   * (Spec 09b). El dashboard lo avisa.
    */
   conflictoEventoActivo: boolean;
 }
@@ -64,7 +64,7 @@ export function syncEventos(db: SQLiteDatabase): Promise<ResultadoSyncEventos> {
 
 /**
  * Sube cada evento pendiente por separado, para que un conflicto de uno no bloquee al resto.
- * Ante un 23505 (Spec 09):
+ * Ante un 23505 (Spec 09b):
  * - por `eventos_un_activo_por_admin`: la fila sigue `pending` y se avisa en el dashboard;
  * - por un código repetido: se asignan códigos nuevos y la fila sigue `pending` hasta la
  *   siguiente sincronización.

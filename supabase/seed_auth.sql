@@ -2,7 +2,7 @@
 --
 -- Crea en Supabase Auth las cuentas de Elena Navarro (ADMIN, organizadora de YWDEMO),
 -- Ana Gómez (ATTENDEE), María López (VIP) y Carlos Ruiz (EXHIBITOR), miembros de YWDEMO, y
--- (Spec 09) de Irene Vargas (ADMIN), Hugo Prieto y Nora Sánchez (USER), sin evento.
+-- (Spec 09b) de Irene Vargas (ADMIN), Hugo Prieto y Nora Sánchez (USER), sin evento.
 -- Usan los mismos UUID que sus filas de `users` en seed.sql, el email confirmado y la
 -- contraseña de demo `yourway-demo` (la usan los botones de acceso rápido del login, solo en __DEV__).
 --

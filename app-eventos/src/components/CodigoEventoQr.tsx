@@ -9,7 +9,7 @@ interface Props {
 }
 
 /**
- * QR para unirse a un evento (Spec 09, US-09.1): `your-way://unirse?codigo=<código>`, con el
+ * QR para unirse a un evento (Spec 09b, US-09b.1): `your-way://unirse?codigo=<código>`, con el
  * código en texto debajo para escribirlo a mano en "Unirse a un evento" si el QR no se lee.
  */
 export default function CodigoEventoQr({ titulo, codigo }: Props) {

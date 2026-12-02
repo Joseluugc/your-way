@@ -1,5 +1,5 @@
 -- Verificación de la Spec 06 (US-06.1) en Supabase: una fila por comprobación.
--- Tras la Spec 09, los usuarios del seed tienen rol global ADMIN o USER; la Spec 09 se
+-- Tras la Spec 09b, los usuarios del seed tienen rol global ADMIN o USER; la Spec 09b se
 -- comprueba aparte en 03_union_eventos.sql.
 with tablas(orden, t) as (
   values (1,'users'),(2,'nfc_tags'),(3,'stands'),(4,'zones'),
@@ -60,7 +60,7 @@ comprobaciones(orden, comprobacion, detalle, ok) as (
          (select count(*) from eventos where id = '00000000-0000-4000-8000-000000000001')::text || ' de 1',
          (select count(*) from eventos where id = '00000000-0000-4000-8000-000000000001') = 1
   union all
-  select 13, 'seed: usuarios por rol global (Spec 09)',
+  select 13, 'seed: usuarios por rol global (Spec 09b)',
          coalesce((select string_agg(role::text || '=' || n, ' · ' order by role::text)
                    from (select role, count(*) as n from users where id::text like 'd1%' group by role) r), 'ninguno'),
          (select count(*) from users where id::text like 'd1%' and role::text = 'ADMIN') = 2

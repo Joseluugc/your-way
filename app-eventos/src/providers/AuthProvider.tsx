@@ -40,7 +40,7 @@ interface AuthContextValue {
   register: (nombre: string, email: string, password: string) => Promise<string | null>;
   /** Cierra sesión en este dispositivo. No borra las filas `pending` de SQLite. */
   logout: () => Promise<void>;
-  /** Guarda el evento del perfil tras unirse (`evento`) o abandonarlo (`null`) (Spec 09). */
+  /** Guarda el evento del perfil tras unirse (`evento`) o abandonarlo (`null`) (Spec 09b). */
   actualizarEvento: (evento: EventoDelPerfil | null) => void;
 }
 
@@ -128,7 +128,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   // Con red (al abrir la app o al recuperar la conexión) se valida la sesión y se relee la
   // propia fila de `users` y la de `evento_miembros`: así llegan un cambio de rol hecho en
-  // Supabase y un evento abandonado o finalizado desde otro dispositivo (Spec 09). Si falla
+  // Supabase y un evento abandonado o finalizado desde otro dispositivo (Spec 09b). Si falla
   // por red, se mantiene la sesión; si Supabase la rechaza, se vuelve al login con aviso.
   useEffect(() => {
     const previo = wasOnline.current;

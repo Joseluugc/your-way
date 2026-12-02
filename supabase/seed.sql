@@ -15,7 +15,7 @@ INSERT INTO eventos (id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion
     ('00000000-0000-4000-8000-000000000001', 'Presentación Your Way', '2026-11-15T10:00:00.000Z', '2026-11-15T11:30:00.000Z', 'Auditorio Principal', 'Evento de ejemplo para validar el mapa y la gestión de estands.')
 ON CONFLICT (id) DO NOTHING;
 
--- 13 usuarios (Spec 09): 2 ADMIN (Elena e Irene) y 11 USER. El rol de cada uno en el
+-- 13 usuarios (Spec 09b): 2 ADMIN (Elena e Irene) y 11 USER. El rol de cada uno en el
 -- evento demo está en evento_miembros, al final.
 INSERT INTO users (id, name, email, role, company) VALUES
     ('d1000000-0000-4000-8000-000000000001', 'Ana Gómez', 'ana.gomez@yourway.demo', 'USER', NULL),
@@ -71,7 +71,7 @@ INSERT INTO nfc_tags (id, uid, type, user_id, stand_id, zone_id) VALUES
     ('d4000000-0000-4000-8000-000000000203', '04:C1:00:00:00:03', 'ZONE_CHECKPOINT', NULL, NULL, 'd2000000-0000-4000-8000-000000000003')
 ON CONFLICT (id) DO NOTHING;
 
--- En una base sembrada antes de la Spec 09, la pulsera de Elena queda con borrado lógico.
+-- En una base sembrada antes de la Spec 09b, la pulsera de Elena queda con borrado lógico.
 UPDATE nfc_tags SET deleted_at = now()
 WHERE id = 'd4000000-0000-4000-8000-000000000008' AND deleted_at IS NULL;
 
@@ -199,7 +199,7 @@ INSERT INTO access_logs (id, user_id, zone_id, action, timestamp) VALUES
     ('d6000000-0000-4000-8000-000000003019', NULL, 'd2000000-0000-4000-8000-000000000003', 'ENTRY', '2026-11-15T10:18:00.000Z')
 ON CONFLICT (id) DO NOTHING;
 
--- Spec 08 y 09: códigos del evento demo, su organizadora (Elena, ADMIN) y sus miembros con
+-- Spec 08 y 09b: códigos del evento demo, su organizadora (Elena, ADMIN) y sus miembros con
 -- el rol de cada uno en el evento. Elena no es miembro: lo ve por organizador_id.
 -- Irene (ADMIN), Hugo y Nora (USER) no tienen evento.
 -- UPDATE y no INSERT: el evento puede existir ya de una ejecución anterior.

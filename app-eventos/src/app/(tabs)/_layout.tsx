@@ -6,7 +6,7 @@ import { pestanasPorPerfil } from '../../domain/auth/roles';
 import { useAuth } from '../../providers/AuthProvider';
 
 /**
- * Pestañas según el perfil (Spec 08, US-08.4; Spec 09). `Tabs.Protected` impide además abrir por
+ * Pestañas según el perfil (Spec 08, US-08.4; Spec 09b). `Tabs.Protected` impide además abrir por
  * URL una ruta de otro perfil: se redirige a la pestaña inicial (Resumen o Pasaporte). Es solo
  * UX; la autorización real es RLS.
  * ADMIN y STAFF del evento: Resumen, Mapa y Puertas. ATTENDEE, VIP y EXHIBITOR: Pasaporte,

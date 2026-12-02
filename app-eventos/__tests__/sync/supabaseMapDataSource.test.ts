@@ -58,7 +58,7 @@ const remoteStand = (index: number) => {
   return { id, name, owner_id, map_x, map_y, evento_id, zone_id };
 };
 const remoteZone = (index: number) => ({ ...DEMO_ZONES[index], current_capacity: 0 });
-// Spec 09: en Supabase `users.role` es el rol global; el rol en el evento va en evento_miembros.
+// Spec 09b: en Supabase `users.role` es el rol global; el rol en el evento va en evento_miembros.
 const remoteUser = (index: number) => {
   const { id, name, email, company } = DEMO_USERS[index];
   return { id, name, email, company, role: 'USER', linkedin_url: null, created_at: '2026-11-15T09:00:00.000Z' };
@@ -104,7 +104,7 @@ describe('[US-03.4] adaptador remoto del plano (SupabaseMapDataSource)', () => {
     );
   });
 
-  it('[US-09.2] el rol local de cada usuario es su rol en el evento, no el rol global', async () => {
+  it('[US-09b.2] el rol local de cada usuario es su rol en el evento, no el rol global', async () => {
     const carlos = DEMO_USERS.findIndex((user) => user.id === DEMO_STANDS[0].owner_id);
     const snapshot = await source.fetchSnapshot();
 
@@ -115,7 +115,7 @@ describe('[US-03.4] adaptador remoto del plano (SupabaseMapDataSource)', () => {
     });
   });
 
-  it('[US-09.2] un usuario que no es miembro de un evento visible se guarda como ATTENDEE', async () => {
+  it('[US-09b.2] un usuario que no es miembro de un evento visible se guarda como ATTENDEE', async () => {
     const carlos = DEMO_USERS.findIndex((user) => user.id === DEMO_STANDS[0].owner_id);
     mockTables.evento_miembros = [];
 
@@ -124,7 +124,7 @@ describe('[US-03.4] adaptador remoto del plano (SupabaseMapDataSource)', () => {
     expect(snapshot.users.find((user) => user.id === DEMO_USERS[carlos].id)?.role).toBe('ATTENDEE');
   });
 
-  it('[US-09.2] rechaza un miembro de evento con un rol desconocido', async () => {
+  it('[US-09b.2] rechaza un miembro de evento con un rol desconocido', async () => {
     mockTables.evento_miembros = [{ user_id: DEMO_USERS[0].id, rol: 'ADMIN' }];
 
     await expect(source.fetchSnapshot()).rejects.toThrow('miembro de evento con datos inválidos');

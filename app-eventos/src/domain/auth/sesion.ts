@@ -33,7 +33,7 @@ export function mensajeErrorAuth(tipo: TipoErrorAuth): string {
 
 /**
  * Lee el perfil guardado en el dispositivo; `null` si no hay o no tiene la forma esperada
- * (por ejemplo, un perfil anterior a la Spec 09, con rol global STAFF y sin `evento`).
+ * (por ejemplo, un perfil anterior a la Spec 09b, con rol global STAFF y sin `evento`).
  */
 export function parsearPerfil(json: string | null): PerfilActivo | null {
   if (!json) return null;

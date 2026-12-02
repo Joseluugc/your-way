@@ -17,20 +17,20 @@ import {
 const TITULO = 'Presentación Your Way';
 const unido = (rol) => ({ resultado: 'unido', eventoId: 'e1', titulo: TITULO, rol });
 
-test('[US-09.2] unirse como asistente, VIP o expositor muestra el título del evento', () => {
+test('[US-09b.2] unirse como asistente, VIP o expositor muestra el título del evento', () => {
   for (const rol of ['ATTENDEE', 'VIP', 'EXHIBITOR']) {
     assert.equal(mensajeResultadoUnion(unido(rol)), 'Te has unido a «Presentación Your Way»');
   }
 });
 
-test('[US-09.2] unirse como staff lo indica en el mensaje', () => {
+test('[US-09b.2] unirse como staff lo indica en el mensaje', () => {
   assert.equal(
     mensajeResultadoUnion(unido('STAFF')),
     'Te has unido a «Presentación Your Way» como staff',
   );
 });
 
-test('[US-09.2] cada resultado de la unión tiene su mensaje', () => {
+test('[US-09b.2] cada resultado de la unión tiene su mensaje', () => {
   assert.equal(
     mensajeResultadoUnion({ resultado: 'ya_miembro', eventoId: 'e1', titulo: TITULO, rol: 'ATTENDEE' }),
     'Ya eres miembro de «Presentación Your Way»',
@@ -50,13 +50,13 @@ test('[US-09.2] cada resultado de la unión tiene su mensaje', () => {
   );
 });
 
-test('[US-09.2] mensajes previos a llamar a Supabase', () => {
+test('[US-09b.2] mensajes previos a llamar a Supabase', () => {
   assert.equal(MENSAJE_CODIGO_INVALIDO, 'El código tiene 6 letras o números');
   assert.equal(MENSAJE_QR_AJENO, 'Este QR no es de un evento de Your Way');
   assert.equal(MENSAJE_SIN_RED_UNIRSE, 'Necesitas conexión para unirte a un evento');
 });
 
-test('[US-09.1] un ADMIN sin eventos, o con todos finalizados o borrados, puede crear uno', () => {
+test('[US-09b.1] un ADMIN sin eventos, o con todos finalizados o borrados, puede crear uno', () => {
   assert.equal(puedeCrearEvento([]), true);
   assert.equal(
     puedeCrearEvento([
@@ -67,7 +67,7 @@ test('[US-09.1] un ADMIN sin eventos, o con todos finalizados o borrados, puede 
   );
 });
 
-test('[US-09.1] [US-09.4] con un evento activo no puede crear otro', () => {
+test('[US-09b.1] [US-09b.4] con un evento activo no puede crear otro', () => {
   assert.equal(
     puedeCrearEvento([{ finalizado_at: '2026-11-30T10:00:00.000Z' }, { finalizado_at: null }]),
     false,
@@ -76,7 +76,7 @@ test('[US-09.1] [US-09.4] con un evento activo no puede crear otro', () => {
   assert.equal(AVISO_EVENTO_ACTIVO, 'Finaliza tu evento actual antes de crear otro');
 });
 
-test('[US-09.1] el evento activo de un ADMIN es el suyo sin finalizar ni borrar', () => {
+test('[US-09b.1] el evento activo de un ADMIN es el suyo sin finalizar ni borrar', () => {
   const irene = 'd1000000-0000-4000-8000-000000000011';
   const eventos = [
     { id: 'finalizado', organizador_id: irene, finalizado_at: '2026-11-30T10:00:00.000Z', deleted_at: null },
@@ -88,7 +88,7 @@ test('[US-09.1] el evento activo de un ADMIN es el suyo sin finalizar ni borrar'
   assert.equal(eventoActivoDe(eventos.slice(0, 3), irene), null);
 });
 
-test('[US-09.2] lee la respuesta de unirse_a_evento', () => {
+test('[US-09b.2] lee la respuesta de unirse_a_evento', () => {
   assert.deepEqual(
     parsearResultadoUnion({ resultado: 'unido', evento_id: 'e1', titulo: TITULO, rol: 'STAFF' }),
     { resultado: 'unido', eventoId: 'e1', titulo: TITULO, rol: 'STAFF' },
@@ -102,7 +102,7 @@ test('[US-09.2] lee la respuesta de unirse_a_evento', () => {
   }
 });
 
-test('[US-09.2] una respuesta de unirse_a_evento mal formada es un error', () => {
+test('[US-09b.2] una respuesta de unirse_a_evento mal formada es un error', () => {
   for (const valor of [
     null,
     'unido',
@@ -114,7 +114,7 @@ test('[US-09.2] una respuesta de unirse_a_evento mal formada es un error', () =>
   }
 });
 
-test('[US-09.2] el mapa solo ofrece el evento del perfil, o el activo del ADMIN', () => {
+test('[US-09b.2] el mapa solo ofrece el evento del perfil, o el activo del ADMIN', () => {
   const irene = 'd1000000-0000-4000-8000-000000000011';
   const eventos = [
     { id: 'demo', organizador_id: 'elena', finalizado_at: null, deleted_at: null },

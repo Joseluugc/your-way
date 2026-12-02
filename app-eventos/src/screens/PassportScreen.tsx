@@ -19,7 +19,7 @@ interface PassportViewProps {
 }
 
 /**
- * Vista presentacional del pasaporte (Spec 09). Recibe sus datos por props: `usePassport`
+ * Vista presentacional del pasaporte (Spec 09a). Recibe sus datos por props: `usePassport`
  * (T031) sustituirá al mock sin cambiar este componente.
  */
 export function PassportView({ data }: PassportViewProps) {

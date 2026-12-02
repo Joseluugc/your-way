@@ -9,7 +9,7 @@ const PESTANAS_ASISTENTE: readonly Pestana[] = ['pasaporte', 'escaner', 'mapa'];
 /**
  * ¿Puede editar el evento del perfil (estands, y en las Specs 11 y 12 salas, logros y premios)?
  * Sí el STAFF del evento y el ADMIN organizador, que en el mapa solo ve su evento activo
- * (Spec 09). Es solo UX: la RLS de INSERT y UPDATE de `stands` no cambia en esta spec.
+ * (Spec 09b). Es solo UX: la RLS de INSERT y UPDATE de `stands` no cambia en esta spec.
  */
 export function puedeEditarEvento(perfil: PerfilActivo | null): boolean {
   if (!perfil) return false;
@@ -21,7 +21,7 @@ function esRolStaff(rol: RolEvento | undefined): boolean {
 }
 
 /**
- * Pestañas visibles según el perfil (Spec 09). Es solo UX: la autorización real la impone RLS.
+ * Pestañas visibles según el perfil (Spec 09b). Es solo UX: la autorización real la impone RLS.
  * - `ADMIN` y `STAFF` del evento: Resumen, Mapa y Puertas.
  * - `ATTENDEE`, `VIP` y `EXHIBITOR` del evento: Pasaporte, Escáner y Mapa.
  * - `USER` sin evento: ninguna (solo la pantalla "Unirse a un evento").

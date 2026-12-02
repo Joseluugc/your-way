@@ -14,7 +14,7 @@ import { plain } from '../helpers/sqliteHarness';
 let mockDatabase: unknown = null;
 let mockNetwork = { isConnected: false, isInternetReachable: false };
 const mockPublishAlert = jest.fn(async () => undefined);
-// Spec 09: el mapa depende del perfil (evento y rol en el evento).
+// Spec 09b: el mapa depende del perfil (evento y rol en el evento).
 const miembro = (rol: RolEvento, eventoId: string = MAP_SEED_EVENT_IDS[0]): PerfilActivo => ({
   id: 'u1',
   nombre: 'Prueba',
@@ -93,7 +93,7 @@ describe('[US-03.1] [US-03.2] [US-03.4] pantalla del mapa', () => {
     expect(screen.getAllByLabelText('Aforo: Disponible').length).toBeGreaterThan(0);
   });
 
-  it('[US-03.1] [US-09.2] el selector solo ofrece el evento del perfil y sus estands', async () => {
+  it('[US-03.1] [US-09b.2] el selector solo ofrece el evento del perfil y sus estands', async () => {
     mockPerfil = miembro('ATTENDEE', MAP_SEED_EVENT_IDS[1]);
     await render(<MapScreen />);
 
@@ -107,7 +107,7 @@ describe('[US-03.1] [US-03.2] [US-03.4] pantalla del mapa', () => {
     expect(screen.queryByLabelText('Estand: Innovación Digital. Pulsa para ver su ficha.')).toBeNull();
   });
 
-  it('[US-09.2] el ADMIN organizador ve su evento activo y la edición de estands', async () => {
+  it('[US-09b.2] el ADMIN organizador ve su evento activo y la edición de estands', async () => {
     temp.sqlite.exec(`UPDATE eventos SET organizador_id = 'admin-1' WHERE id = '${MAP_SEED_EVENT_IDS[0]}'`);
     mockPerfil = ADMIN;
     await renderLoaded();
@@ -117,7 +117,7 @@ describe('[US-03.1] [US-03.2] [US-03.4] pantalla del mapa', () => {
     expect(screen.getByText('＋ Añadir estand')).toBeOnTheScreen();
   });
 
-  it('[US-09.2] el ADMIN organizador guarda un estand como lo haría el STAFF', async () => {
+  it('[US-09b.2] el ADMIN organizador guarda un estand como lo haría el STAFF', async () => {
     temp.sqlite.exec(`UPDATE eventos SET organizador_id = 'admin-1' WHERE id = '${MAP_SEED_EVENT_IDS[0]}'`);
     mockPerfil = ADMIN;
     await renderLoaded();

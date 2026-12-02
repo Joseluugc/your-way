@@ -43,7 +43,7 @@ async function escribirYUnirse(codigo: string) {
   await fireEvent.press(screen.getByRole('button', { name: 'Unirse' }));
 }
 
-describe('[US-09.2] unirse a un evento con código', () => {
+describe('[US-09b.2] unirse a un evento con código', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockNetwork = { isConnected: true, isInternetReachable: true };

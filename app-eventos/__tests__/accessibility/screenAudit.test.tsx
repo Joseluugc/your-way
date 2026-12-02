@@ -16,7 +16,7 @@ import {
  * y del formulario de creación de eventos, en varios estados (modales y formularios abiertos).
  */
 let mockDatabase: unknown = null;
-// Spec 09: el perfil decide el evento visible y la edición (ATTENDEE, STAFF o ADMIN).
+// Spec 09b: el perfil decide el evento visible y la edición (ATTENDEE, STAFF o ADMIN).
 type MockPerfil = {
   id: string;
   nombre: string;
@@ -84,7 +84,7 @@ describe('[US-06.3] auditoría de accesibilidad de las pantallas', () => {
   });
 
   it('[US-06.3] ruta index (dashboard): etiquetas y contraste', async () => {
-    // El dashboard se audita como ADMIN con su evento activo y sus dos códigos (Spec 09).
+    // El dashboard se audita como ADMIN con su evento activo y sus dos códigos (Spec 09b).
     // Sin red: miembros con aviso.
     mockPerfil = { id: 'admin-1', nombre: 'Irene', email: 'i@t.com', rol: 'ADMIN', evento: null };
     temp.sqlite.exec(`

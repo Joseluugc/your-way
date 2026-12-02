@@ -83,7 +83,7 @@ export function useMapData() {
     const repository = new MapRepository(database);
 
     void repository.getEvents()
-      // Spec 09: el selector muestra solo el evento del perfil (o el activo del ADMIN).
+      // Spec 09b: el selector muestra solo el evento del perfil (o el activo del ADMIN).
       .then((todos) => eventosDelPerfil(todos, perfil))
       .then((events) => {
         if (active) {

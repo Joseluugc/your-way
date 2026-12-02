@@ -4,7 +4,7 @@
 **Rama:** `Samu`
 **Issue:** TASK-23 (#32) · Prioridad Alta · 3 puntos
 **Estado:** 📝 Implementado
-**Depende de:** TASK-15 (#24, migración nº 8 de SQLite, ya en `main`), TASK-09, Spec 04 (gamificación y pasaporte) y Spec 09 (UI del pasaporte)
+**Depende de:** TASK-15 (#24, migración nº 8 de SQLite, ya en `main`), TASK-09, Spec 04 (gamificación y pasaporte) y Spec 09a (UI del pasaporte)
 **Desbloquea:** T025 (`submitRating`) y T031 (`usePassport`) de `specs/004-gamification-passport/tasks.md`
 **Fecha:** 2026-12-01
 **Objetivo:** Calcular en TS puro el progreso real del pasaporte de un asistente y guardar sus valoraciones de estands sellados en SQLite.
@@ -92,7 +92,7 @@ export interface PassportSummary {
   sellados: GamificationStand[];          // con sello, en el orden de `stands`
   pendientes: GamificationStand[];        // sin sello
   sinValorar: GamificationStand[];        // sellados sin valoración
-  progreso: ProgresoPasaporte;            // de passportView.ts (Spec 09)
+  progreso: ProgresoPasaporte;            // de passportView.ts (Spec 09a)
   recompensasGanadas: number;             // Math.floor(conseguidos / spinEveryN)
   recompensaDesbloqueada: boolean;        // recompensasGanadas > 0
 }
@@ -107,7 +107,7 @@ Reglas:
 - `spinEveryN` debe ser un entero ≥ 1. Si no lo es, `computePassport` lanza un `RangeError`.
 - `progreso.total` es el número de estands del evento. Con 0 estands, el porcentaje es 0.
 
-Para reutilizar el cálculo de la Spec 09 sin duplicarlo, `passportView.ts` extrae `progresoDesdeConteo(conseguidos, total): ProgresoPasaporte`. `calcularProgreso` pasa a llamarla y su comportamiento no cambia.
+Para reutilizar el cálculo de la Spec 09a sin duplicarlo, `passportView.ts` extrae `progresoDesdeConteo(conseguidos, total): ProgresoPasaporte`. `calcularProgreso` pasa a llamarla y su comportamiento no cambia.
 
 ### `app-eventos/src/database/RatingRepository.ts`
 
@@ -189,11 +189,11 @@ Todas las rutas son relativas a `app-eventos/`. Cada paso deja `npm run test:dom
 - **Sí:** `computePassport` devuelve también `sinValorar`. Es lo que necesita la pantalla para «permita valorar estands» y sale de los mismos datos.
 - **No:** adaptador a `PassportViewData` en esta spec. Necesita el XP por sello de `xp_transactions` y es trabajo de T031.
 - **Sí:** `spinEveryN` como parámetro con valor por defecto 3. El dominio no lee `gamification_config`. Lo hará quien llame (T031 o la ruleta).
-- **Sí:** extraer `progresoDesdeConteo` en `passportView.ts`. Reutiliza el cálculo de la Spec 09 sin construir tarjetas falsas.
+- **Sí:** extraer `progresoDesdeConteo` en `passportView.ts`. Reutiliza el cálculo de la Spec 09a sin construir tarjetas falsas.
 - **Sí:** `GamificationRepository` delega en `RatingRepository`. Un solo sitio con el SQL de valoraciones y el puerto no cambia.
 - **No:** dos repositorios con SQL duplicado.
 - **Sí:** el XP de valorar (+25) y el evento `StandRatingSubmitted` quedan para T025. La issue solo pide guardar la valoración.
-- **Sí:** la estructura plana (`src/domain/gamification/`, `src/database/`), no `src/modules/gamification/`. Es donde vive el código actual (Spec 09).
+- **Sí:** la estructura plana (`src/domain/gamification/`, `src/database/`), no `src/modules/gamification/`. Es donde vive el código actual (Spec 09a).
 
 ## 7. Riesgos Identificados
 
@@ -202,7 +202,7 @@ Todas las rutas son relativas a `app-eventos/`. Cada paso deja `npm run test:dom
 | `Samu` no tiene la migración nº 8 de TASK-15 | El paso 0 trae `main` antes de empezar. Esta spec no añade migraciones, así que no compite por el número. |
 | El revisor espera `sync_status` y `score` literales | La tabla de equivalencias de la sección 3 justifica `synced = 0` y `stars`. |
 | Dos `rateStand` simultáneas sobre el mismo estand | `UNIQUE (user_id, stand_id)` impide la segunda fila. El repositorio traduce el error a `ALREADY_RATED`. |
-| Extraer `progresoDesdeConteo` cambia el progreso de la Spec 09 | `tests/passportView.test.mjs` debe seguir en verde sin cambios. |
+| Extraer `progresoDesdeConteo` cambia el progreso de la Spec 09a | `tests/passportView.test.mjs` debe seguir en verde sin cambios. |
 
 ## Lo que **no** incluye este spec
 

@@ -14,7 +14,7 @@ interface PassportStampCardProps {
 }
 
 /**
- * Tarjeta de un sello del pasaporte (Spec 09). El estado se distingue sin color: icono,
+ * Tarjeta de un sello del pasaporte (Spec 09a). El estado se distingue sin color: icono,
  * texto y borde (discontinuo si está bloqueada). Los iconos se ocultan al lector de pantalla,
  * que lee la etiqueta completa de `etiquetaAccesibleSello`.
  */

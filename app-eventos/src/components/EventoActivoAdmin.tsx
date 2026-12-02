@@ -29,7 +29,7 @@ const ETIQUETAS_ROL: Record<RolEvento, string> = {
 const ROLES: readonly RolEvento[] = ['ATTENDEE', 'VIP', 'EXHIBITOR', 'STAFF'];
 
 /**
- * Evento activo del ADMIN en el dashboard (Spec 09, US-09.1, US-09.3, US-09.4): los dos QR,
+ * Evento activo del ADMIN en el dashboard (Spec 09b, US-09b.1, US-09b.3, US-09b.4): los dos QR,
  * el botón de finalizar y los miembros con su rol. Los QR salen de SQLite y se ven sin red;
  * la lista de miembros solo con red.
  */

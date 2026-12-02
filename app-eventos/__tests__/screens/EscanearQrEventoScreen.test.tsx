@@ -128,6 +128,21 @@ describe('[US-09b.2] unirse escaneando el QR del evento', () => {
     expect(mockActualizarEvento).not.toHaveBeenCalled();
   });
 
+  it('muestra el rechazo de aforo completo devuelto por la RPC', async () => {
+    mockedUnirse.mockResolvedValue({
+      resultado: 'aforo_completo',
+      codigo: 'EVENTO_AFORO_COMPLETO',
+    });
+    await render(<EscanearQrEventoScreen />);
+
+    await leer('your-way://unirse?codigo=ABC234');
+
+    expect(
+      await screen.findByText('Este evento ha alcanzado su aforo máximo y no admite nuevas incorporaciones'),
+    ).toBeOnTheScreen();
+    expect(mockActualizarEvento).not.toHaveBeenCalled();
+  });
+
   it('sin permiso concedido lo pide una vez', async () => {
     mockPermiso = { granted: false, canAskAgain: true };
     await render(<EscanearQrEventoScreen />);

@@ -78,7 +78,7 @@ function seedMiembros() {
 /** Filas de `INSERT INTO <table> (...) VALUES ... ON CONFLICT` en seed.sql, como objetos. */
 function seedRows(table) {
   const block = new RegExp(
-    `INSERT INTO ${table} \\(([^)]*)\\) VALUES\\n([\\s\\S]*?)\\nON CONFLICT \\(id\\) DO NOTHING;`,
+    `INSERT INTO ${table} \\(([^)]*)\\) VALUES\\n([\\s\\S]*?)\\nON CONFLICT \\(id\\) (?:DO NOTHING|DO UPDATE SET aforo_global = EXCLUDED\\.aforo_global);`,
   ).exec(SEED_SQL);
   assert.ok(block, `seed.sql no tiene el INSERT de ${table}`);
   const columns = block[1].split(',').map((column) => column.trim());
@@ -227,7 +227,14 @@ test('[US-06.1] el seed local carga exactamente los mismos datos que supabase/se
 
     const [seedEvento] = seedRows('eventos');
     assert.equal(seedEvento.id, DEMO_EVENTO.id);
-    assert.ok(temp.sqlite.prepare('SELECT 1 FROM eventos WHERE id = ?').get(seedEvento.id));
+    assert.equal(seedEvento.aforo_global, DEMO_EVENTO.aforo_global);
+    const eventoLocal = temp.sqlite
+      .prepare('SELECT id, aforo_global FROM eventos WHERE id = ?')
+      .get(seedEvento.id);
+    assert.deepEqual(
+      { ...eventoLocal },
+      { id: seedEvento.id, aforo_global: seedEvento.aforo_global },
+    );
   } finally {
     temp.cleanup();
   }
@@ -289,9 +296,11 @@ test('[US-06.1] cargar el seed local dos veces no duplica filas', async () => {
   }
 });
 
-test('[US-06.1] [US-08.1] seed.sql es idempotente: cada INSERT usa ON CONFLICT (...) DO NOTHING', () => {
+test('[US-06.1] [US-08.1] seed.sql es idempotente: cada INSERT usa ON CONFLICT', () => {
   const inserts = SEED_SQL.match(/^INSERT INTO /gm) ?? [];
-  const guarded = SEED_SQL.match(/^ON CONFLICT \([^)]+\) DO NOTHING;$/gm) ?? [];
+  const guarded = SEED_SQL.match(
+    /^ON CONFLICT \([^)]+\) (?:DO NOTHING|DO UPDATE SET aforo_global = EXCLUDED\.aforo_global);$/gm,
+  ) ?? [];
   assert.equal(inserts.length, 7);
   assert.equal(guarded.length, inserts.length);
 });

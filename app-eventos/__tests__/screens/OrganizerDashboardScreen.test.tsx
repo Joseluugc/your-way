@@ -244,6 +244,7 @@ describe('[US-01.3] dashboard del organizador', () => {
       await renderLoaded();
 
       expect(await screen.findByText('QR para asistentes')).toBeOnTheScreen();
+      expect(screen.getByLabelText('Editar aforo y plano del evento')).toBeOnTheScreen();
       expect(screen.getByText('QR para staff')).toBeOnTheScreen();
       expect(screen.getByText('ABC234')).toBeOnTheScreen();
       expect(screen.getByText('XYZ789')).toBeOnTheScreen();
@@ -255,6 +256,21 @@ describe('[US-01.3] dashboard del organizador', () => {
 
       expect(screen.queryByText('QR para asistentes')).toBeNull();
       expect(screen.queryByText('Finalizar evento')).toBeNull();
+      expect(screen.queryByLabelText('Editar aforo y plano del evento')).toBeNull();
+    });
+
+    it('permite al ADMIN organizador guardar el aforo offline desde Resumen', async () => {
+      crearEventoDeIrene();
+      await renderLoaded();
+      await fireEvent.press(await screen.findByLabelText('Editar aforo y plano del evento'));
+      await fireEvent.changeText(screen.getByLabelText('Aforo global'), '275');
+      await fireEvent.press(screen.getByLabelText('Guardar cambios del evento'));
+
+      await waitFor(() => expect(mockRequestSync).toHaveBeenCalled());
+      expect(
+        temp.sqlite.prepare("SELECT aforo_global, sync_status FROM eventos WHERE id = 'evento-irene'").get(),
+      ).toEqual({ aforo_global: 275, sync_status: 'pending' });
+      await waitFor(() => expect(screen.queryByLabelText('Guardar cambios del evento')).toBeNull());
     });
 
     it('lista los miembros con su rol y cambia el rol de uno', async () => {
@@ -332,6 +348,7 @@ describe('[US-01.3] dashboard del organizador', () => {
       expect(screen.queryByText('QR para asistentes')).toBeNull();
       expect(screen.queryByText('Miembros')).toBeNull();
       expect(screen.queryByText('Finalizar evento')).toBeNull();
+      expect(screen.queryByLabelText('Editar aforo y plano del evento')).toBeNull();
       expect(screen.queryByText('+ Crear Nuevo Evento')).toBeNull();
     });
   });

@@ -1,4 +1,4 @@
--- Verificación de la Spec 09b en Supabase (ejecutar en el SQL Editor tras 0005, seed.sql y
+-- Verificación de la Spec 09b en Supabase (ejecutar en el SQL Editor tras 0007, seed.sql y
 -- seed_auth.sql). Todo ocurre dentro de una transacción que se deshace al final: no deja datos.
 --
 -- Simula peticiones de la app como usuarios concretos (rol authenticated + claims del JWT).
@@ -36,8 +36,8 @@ begin
     raise notice 'OK: evento_miembros sin INSERT para USER';
   end;
   begin
-    insert into eventos (titulo, fecha_inicio, fecha_fin, ubicacion, organizador_id)
-    values ('X', now(), now() + interval '1 hour', 'X', 'd1000000-0000-4000-8000-000000000013');
+    insert into eventos (titulo, fecha_inicio, fecha_fin, ubicacion, organizador_id, aforo_global)
+    values ('X', now(), now() + interval '1 hour', 'X', 'd1000000-0000-4000-8000-000000000013', 100);
     raise notice 'MAL: un USER creó un evento';
   exception when insufficient_privilege then
     raise notice 'OK: un USER no crea eventos';
@@ -70,13 +70,13 @@ select set_config('request.jwt.claims',
   '{"sub":"d1000000-0000-4000-8000-000000000011","role":"authenticated"}', true);
 select (select count(*) from eventos) as eventos_irene,                            -- 0
        unirse_a_evento('YWDEMO') as irene_unirse;                                  -- es_admin
-insert into eventos (id, titulo, fecha_inicio, fecha_fin, ubicacion, codigo, codigo_staff, organizador_id)
+insert into eventos (id, titulo, fecha_inicio, fecha_fin, ubicacion, codigo, codigo_staff, organizador_id, aforo_global)
 values ('aaaaaaaa-0000-4000-8000-000000000001', 'Prueba Irene', now(), now() + interval '1 hour',
-        'Sala', 'PRB234', 'PRB567', 'd1000000-0000-4000-8000-000000000011');
+        'Sala', 'PRB234', 'PRB567', 'd1000000-0000-4000-8000-000000000011', 100);
 do $$
 begin
-  insert into eventos (titulo, fecha_inicio, fecha_fin, ubicacion, organizador_id)
-  values ('Segundo', now(), now() + interval '1 hour', 'Sala', 'd1000000-0000-4000-8000-000000000011');
+  insert into eventos (titulo, fecha_inicio, fecha_fin, ubicacion, organizador_id, aforo_global)
+  values ('Segundo', now(), now() + interval '1 hour', 'Sala', 'd1000000-0000-4000-8000-000000000011', 100);
   raise notice 'MAL: Irene tiene dos eventos activos';
 exception when unique_violation then
   raise notice 'OK: un evento activo por ADMIN';

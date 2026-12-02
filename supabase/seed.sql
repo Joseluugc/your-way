@@ -1,7 +1,8 @@
 -- Spec 06 (US-06.1): datos semilla de la demo en vivo.
 --
--- Idempotente: UUID v4 fijos e INSERT ... ON CONFLICT (id) DO NOTHING, así que ejecutarlo
--- dos veces seguidas no duplica filas. Requiere las migraciones 0001 a 0006.
+-- Idempotente: UUID v4 fijos e INSERT ... ON CONFLICT (id), así que ejecutarlo dos veces no
+-- duplica filas. Solo el aforo global del evento demo se actualiza al valor definido aquí.
+-- Requiere las migraciones 0001 a 0007.
 -- Ejecutar en el SQL Editor de Supabase (como postgres, que no está sujeto a RLS).
 --
 -- Fuente de los datos: app-eventos/src/database/demoSeedData.ts. La base local carga los
@@ -11,9 +12,9 @@
 BEGIN;
 
 -- Evento al que pertenecen los estands
-INSERT INTO eventos (id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion) VALUES
-    ('00000000-0000-4000-8000-000000000001', 'Presentación Your Way', '2026-11-15T10:00:00.000Z', '2026-11-15T11:30:00.000Z', 'Auditorio Principal', 'Evento de ejemplo para validar el mapa y la gestión de estands.')
-ON CONFLICT (id) DO NOTHING;
+INSERT INTO eventos (id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, aforo_global, mapa_path) VALUES
+    ('00000000-0000-4000-8000-000000000001', 'Presentación Your Way', '2026-11-15T10:00:00.000Z', '2026-11-15T11:30:00.000Z', 'Auditorio Principal', 'Evento de ejemplo para validar el mapa y la gestión de estands.', 500, NULL)
+ON CONFLICT (id) DO UPDATE SET aforo_global = EXCLUDED.aforo_global;
 
 -- 13 usuarios (Spec 09b): 2 ADMIN (Elena e Irene) y 11 USER. El rol de cada uno en el
 -- evento demo está en evento_miembros, al final.

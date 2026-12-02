@@ -26,6 +26,36 @@ description: "Lista de tareas de implementación: Motor de Gamificación, Pasapo
 - Los tests viven en `tests/*.test.mjs` (el glob de `test:domain` no entra en subcarpetas) y reutilizan el arnés `openDatabase` de `tests/mapOfflineSync.test.mjs` (adaptador `node:sqlite` `DatabaseSync` → API de `expo-sqlite`).
 - Código, comentarios y UI en español; TS `strict` sin `any`. Commits: `implementar X [US-04.N]`.
 
+> **Nota de rutas (2026-11-27):** la Fase 1–2 se implementó con la estructura plana del proyecto, no con `src/modules/gamification/`. Equivalencias: `domain/**` → `src/domain/gamification/`, `application/**` → `src/domain/gamification/` (puertos en `ports.ts`), `infrastructure/sqlite/SqliteGamificationRepository.ts` → `src/database/GamificationRepository.ts`, `infrastructure/systemAdapters.ts` → `src/lib/systemAdapters.ts`, `src/shared/events/eventBus.ts` → `src/domain/events/eventBus.ts`, `presentation/screens` → `src/screens/`, `presentation/components` → `src/components/`, `presentation/hooks` → `src/hooks/`. Las tareas antiguas conservan las rutas originales: aplicar esta tabla al implementarlas.
+
+---
+
+## Mis issues (Samu)
+
+Solo estas tareas salen de las issues de GitHub asignadas. El resto del fichero queda en «Fuera de mis issues».
+
+### TASK-09 (#9): Spec 04 - Requisitos de Gamificación y Feedback
+
+- [X] Redactar la Spec 04: `specs/04-gamificacion-pasaporte.md` y `specs/004-gamification-passport/` (spec, plan, research, data-model, contracts, quickstart y este `tasks.md`). Falta cerrar la issue en GitHub.
+
+### TASK-10 (#10): UI del Pasaporte Digital de Sellos
+
+La define `specs/09-pasaporte-digital-sellos-ui.md` (plan de implementación de 7 pasos y criterios de aceptación). Se implementa con `/spec-impl 09-pasaporte-digital-sellos-ui`. Sustituye a la antigua T032.
+
+- [X] S09 Implementar la Spec 09: view model y mock en `src/domain/gamification/`, componentes en `src/components/`, `src/screens/PassportScreen.tsx` y la ruta `src/app/(tabs)/pasaporte.tsx`
+
+### TASK-23 (#32): Dominio del Pasaporte y Repositorio de Valoraciones
+
+La define `specs/10-dominio-pasaporte-valoraciones.md` a partir de los criterios de cierre de la issue #32, que prevalecen. Se implementa con `/spec-impl 10-dominio-pasaporte-valoraciones`. Sustituye a las antiguas T020 y T079–T083.
+
+- [ ] S10 Implementar la Spec 10
+
+---
+
+# Fuera de mis issues
+
+Lo que sigue no lo piden mis issues de GitHub. Se conserva sin cambios como referencia del diseño completo de la Spec 04 (otro integrante o un sprint futuro).
+
 ---
 
 ## Phase 1: Setup (infraestructura compartida)
@@ -81,19 +111,18 @@ description: "Lista de tareas de implementación: Motor de Gamificación, Pasapo
 ### Implementation for User Story 1
 
 - [ ] T019 [P] [US1] Implementar `src/modules/gamification/domain/trivia/trivia.ts`: `TRIVIA_TIME_LIMIT_MS = 15_000`, `validateTrivia(trivia)` y `evaluateTriviaAnswer(trivia, selectedIndex | null, elapsedMs): 'CORRECT' | 'WRONG' | 'TIMEOUT'`
-- [ ] T020 [P] [US1] Implementar `src/modules/gamification/domain/rating/rating.ts`: `validateStars(n): n is 1|2|3|4|5` y `assertCanRate(stamp | null, existingRating | null)` (sin sello → error `STAND_NOT_STAMPED`; con valoración previa → `ALREADY_RATED`)
+- T020 sustituida por la Spec 10 (TASK-23).
 - [ ] T021 [P] [US1] Implementar `src/modules/gamification/domain/stamp/stamp.ts`: `decideScan(stand | null, existingStamp | null): 'UNKNOWN_STAND' | 'ALREADY_VISITED' | 'NEW_STAMP'` y `createStamp({ id, userId, stand, scannedAt, zoneLevel, multiplier, hasTrivia })`, que deja `trivia_result = 'PENDING'` o `'SKIPPED'`
 - [ ] T022 [P] [US1] Implementar `src/modules/gamification/domain/xp/multiplier.ts` con `computeMultiplier({ zoneLevel: OccupancyLevel | null, personalBoost: boolean })` devolviendo de momento siempre 1.0 (US2 y US3 lo amplían; dejar la firma definitiva según research.md R11)
 - [ ] T023 [US1] Implementar el caso de uso `src/modules/gamification/application/useCases/handleStandScanned.ts`: en una sola `withTransaction`, aplicar `decideScan`, crear el sello y la transacción `STAMP` (`reference_id = stamp.id`, multiplicador de `computeMultiplier`) y devolver el resultado discriminado de contracts/domain-events.md (`NEW_STAMP` con `trivia` / `ALREADY_VISITED` con `rating` / `UNKNOWN_STAND`); después del commit, publicar `HapticFeedbackRequested{STAMP_SUCCESS}` (depende de T014, T021, T022)
 - [ ] T024 [US1] Implementar `src/modules/gamification/application/useCases/answerTrivia.ts`: `answerTrivia({ stampId, selectedIndex | null, elapsedMs })`, que solo transiciona desde `PENDING`, guarda `trivia_result` y `trivia_answered_at` y, si es `CORRECT`, inserta `TRIVIA` con `base_xp = stand_trivia.bonus_xp` y el `applied_multiplier` del sello (`reference_id = stamp.id`); añadir `expireStaleTrivia(now)`, que pasa a `TIMEOUT` los sellos `PENDING` con más de 15 s (para cuando se reabre la app) (depende de T019, T023)
-- [ ] T025 [US1] Implementar `src/modules/gamification/application/useCases/submitRating.ts`: valida con `assertCanRate` y `validateStars`, inserta `stand_ratings` y `RATING` de 25 XP (`reference_id = rating.id`, `multiplier = 1`) en una transacción y luego publica `StandRatingSubmitted` (depende de T020, T014)
+- [ ] T025 [US1] Implementar `src/modules/gamification/application/useCases/submitRating.ts`: valida con `assertCanRate` y `validateStars`, inserta `stand_ratings` y `RATING` de 25 XP (`reference_id = rating.id`, `multiplier = 1`) en una transacción y luego publica `StandRatingSubmitted` (depende de la Spec 10 y T014)
 - [ ] T026 [US1] Suscribir `StandNfcScanned → handleStandScanned` en `registerGamificationModule.ts` y publicar el resultado como evento interno `StampFlowRequested` para la UI; llamar a `expireStaleTrivia` al registrar el módulo (depende de T023, T024)
 - [ ] T027 [P] [US1] Crear el simulador de dev en `src/modules/gamification/infrastructure/events/devSimulators.ts`: `simulateStandScan(bus, { userId, standId })` y `simulateWristbandWritten(bus, { userId, eventoId })` con `tagUid`/`wristbandUid` ficticios; solo se usa con `__DEV__`
 - [ ] T028 [US1] Implementar el hook `src/modules/gamification/presentation/hooks/useStampFlow.ts`: se suscribe a `StampFlowRequested` y expone `{ step: 'idle' | 'trivia' | 'rating' | 'alreadyVisited' | 'unknown' | 'done', stamp, trivia, xpGained, answer(index | null, elapsedMs), rate(stars), skipRating(), close() }`
 - [ ] T029 [P] [US1] Crear `src/modules/gamification/presentation/components/TriviaCountdown.tsx`: cuenta atrás de 15 s con barra y texto accesible (`accessibilityLiveRegion`); llama a `onTimeout` al llegar a 0
-- [ ] T030 [US1] Crear `src/modules/gamification/presentation/components/StampFlowModal.tsx`: modal con confirmación de sello (+XP), pregunta con 3 botones y `TriviaCountdown`, feedback de acierto o fallo, selector de 1–5 estrellas con etiquetas accesibles, opción «Valorar más tarde» y la vista «Ya visitado» con la valoración previa (depende de T028, T029)
-- [ ] T031 [US1] Implementar `src/modules/gamification/presentation/hooks/usePassport.ts`: sellos del asistente con nombre del estand, total de XP (`sumXp`), estands pendientes de valorar y `rateLater(standId, stars)`; se refresca con los eventos del módulo
-- [ ] T032 [US1] Crear `src/modules/gamification/presentation/screens/PassportScreen.tsx` (cabecera con XP total, cuadrícula de sellos, lista «Pendientes de valorar», `StampFlowModal` montado y, con `__DEV__`, un panel de simulación con un selector de estand que usa `devSimulators`) y la ruta `src/app/pasaporte.tsx` que solo lo reexporta; añadir `<Tabs.Screen name="pasaporte" options={{ title: 'Pasaporte', tabBarLabel: 'Pasaporte' }} />` en `src/app/_layout.tsx` (depende de T030, T031)
+- [ ] T030 [US1] Crear `src/modules/gamification/presentation/components/StampFlowModal.tsx`: modal con confirmación de sello (+XP), pregunta con 3 botones y `TriviaCountdown`, feedback de acierto o fallo, selector de 1–5 estrellas con etiquetas accesibles, opción «Valorar más tarde» y la vista «Ya visitado» con la valoración previa; montarlo en `PassportScreen.tsx` (Spec 09) junto a un panel `__DEV__` de simulación con un selector de estand que usa `devSimulators` (depende de T027, T028, T029 y Spec 09)
+- [ ] T031 [US1] Implementar `src/modules/gamification/presentation/hooks/usePassport.ts`: sellos del asistente con nombre del estand, total de XP (`sumXp`), estands pendientes de valorar y `rateLater(standId, stars)`; se refresca con los eventos del módulo. Devuelve `PassportViewData` (`src/domain/gamification/passportView.ts`, Spec 09) a partir del dominio del pasaporte de la Spec 10, sustituye al mock en `PassportScreen.tsx` y añade la sección «Pendientes de valorar» (depende de Spec 09)
 - [ ] T033 [US1] Migrar `src/database/OrganizerDashboardRepository.ts` para leer `user_stamps` y `stand_ratings` (`AVG(stars)`, `COUNT(stars)`) en lugar de `stamps`/`ratings`, y `seedDevData` en `src/database/initializeDatabase.ts` para insertar en las tablas nuevas; añadir al seed una `stand_trivia` por estand mock (depende de T011)
 
 **Checkpoint**: US1 funciona sola en modo avión (quickstart.md escenarios 2–4).
@@ -122,7 +151,7 @@ description: "Lista de tareas de implementación: Motor de Gamificación, Pasapo
 - [ ] T042 [US2] Suscribir `AttendeeWristbandWritten → assignFaction` y `ZoneOccupancyChanged → handleZoneOccupancyChanged` en `registerGamificationModule.ts` (depende de T040)
 - [ ] T043 [P] [US2] Productor provisional de `ZoneOccupancyChanged` en `src/modules/gamification/infrastructure/events/zoneOccupancyBridge.ts`: `publishZoneLevelChanges(bus, previous: ZoneOccupancy[], next: ZoneOccupancy[])`, que compara `level` por zona y publica solo los cambios. Llamarlo desde `src/hooks/useMapData.ts` cada vez que llega un snapshot nuevo, guardando el anterior en un `useRef` (coordinar con Rafa: es el punto de integración de contracts/domain-events.md)
 - [ ] T044 [P] [US2] Consumidor provisional de `FlashMissionAlertRequested` en `src/providers/NotificationProvider.tsx`: suscribirse vía `useGamification().bus` y mostrar una notificación local «⚡ Misión Relámpago: la zona {zoneName} está tranquila, ¡sellos ×2!», guardándola como `CAPACITY_ALERT` con `related_zone_id` (deduplicar por `alertId`; coordinar con Rafa)
-- [ ] T045 [US2] Mostrar la facción (nombre y color) y una insignia «×2 activo» por zona en `PassportScreen.tsx`, y en `StampFlowModal.tsx` mostrar el multiplicador aplicado; añadir «Grabar pulsera» al panel de dev (depende de T032, T041)
+- [ ] T045 [US2] Mostrar la facción (nombre y color) y una insignia «×2 activo» por zona en `PassportScreen.tsx`, y en `StampFlowModal.tsx` mostrar el multiplicador aplicado; añadir «Grabar pulsera» al panel de dev (depende de Spec 09 (TASK-10), T030, T041)
 
 **Checkpoint**: US1 y US2 funcionan juntas y por separado.
 
@@ -260,7 +289,6 @@ T018 tests/gamificationStampFlow.test.mjs
 
 # Dominio puro (en paralelo):
 T019 domain/trivia/trivia.ts
-T020 domain/rating/rating.ts
 T021 domain/stamp/stamp.ts
 T022 domain/xp/multiplier.ts
 

@@ -27,6 +27,7 @@ import {
   type XpSource,
   type XpTransaction,
 } from '../domain/gamification/types.ts';
+import { RatingRepository } from './RatingRepository.ts';
 
 /** Máximo de ids por `UPDATE … IN (…)`, por debajo del límite de variables de SQLite. */
 const MARK_SYNCED_CHUNK = 500;
@@ -122,9 +123,12 @@ const ATTENDEE_FACTION_COLUMNS = 'id, user_id, evento_id, faction_id, assigned_a
 /** Implementación SQLite (`your-way-v2.db`) del puerto de persistencia del módulo. */
 export class GamificationRepository implements GamificationRepositoryPort {
   private readonly database: SQLiteDatabase;
+  /** Único sitio con el SQL de valoraciones (Spec 10); comparte la misma `database`. */
+  private readonly ratings: RatingRepository;
 
   constructor(database: SQLiteDatabase) {
     this.database = database;
+    this.ratings = new RatingRepository(database);
   }
 
   async withTransaction<T>(operation: () => Promise<T>): Promise<T> {
@@ -215,35 +219,15 @@ export class GamificationRepository implements GamificationRepositoryPort {
   }
 
   getRating(userId: UUID, standId: UUID): Promise<StandRating | null> {
-    return this.database.getFirstAsync<RatingRow>(
-      `SELECT ${RATING_COLUMNS} FROM stand_ratings WHERE user_id = ? AND stand_id = ?`,
-      userId,
-      standId,
-    );
+    return this.ratings.getRating(userId, standId);
   }
 
-  async insertRating(rating: StandRating): Promise<void> {
-    await this.database.runAsync(
-      `INSERT INTO stand_ratings (id, user_id, stand_id, stars, created_at, synced)
-       VALUES (?, ?, ?, ?, ?, 0)`,
-      rating.id,
-      rating.user_id,
-      rating.stand_id,
-      rating.stars,
-      rating.created_at,
-    );
+  insertRating(rating: StandRating): Promise<void> {
+    return this.ratings.insertRating(rating);
   }
 
   listRatings(userId: UUID, eventoId: UUID): Promise<StandRating[]> {
-    return this.database.getAllAsync<RatingRow>(
-      `SELECT rating.id, rating.user_id, rating.stand_id, rating.stars, rating.created_at
-       FROM stand_ratings AS rating
-       JOIN stands AS stand ON stand.id = rating.stand_id
-       WHERE rating.user_id = ? AND stand.evento_id = ?
-       ORDER BY rating.created_at, rating.id`,
-      userId,
-      eventoId,
-    );
+    return this.ratings.listRatings(userId, eventoId);
   }
 
   async insertXpTransaction(transaction: XpTransaction): Promise<boolean> {

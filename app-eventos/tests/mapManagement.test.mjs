@@ -170,6 +170,7 @@ test('persists a zone pending and isolates it by event', async () => {
       },
       true,
       '2026-11-20T12:00:00.000Z',
+      MAP_SEED_EVENT_IDS[1],
     );
     assert.equal(uploaded.length, 1);
     assert.equal(uploaded[0].id, zoneId);
@@ -206,10 +207,17 @@ test('persists pending stands offline, isolates them by event, and uploads each 
       repository,
       () => STAND_ID,
     );
+    const standFromOtherEvent = {
+      ...validInput,
+      id: '650e8400-e29b-41d4-a716-446655440991',
+      name: 'Estand de otro evento',
+      evento_id: MAP_SEED_EVENT_IDS[1],
+    };
+    await repository.saveStand(standFromOtherEvent);
     assert.equal(created.sync_status, 'PENDING');
     assert.equal((await repository.getStands(MAP_SEED_EVENT_IDS[0])).some((item) => item.id === STAND_ID), true);
     assert.equal((await repository.getStands(MAP_SEED_EVENT_IDS[1])).some((item) => item.id === STAND_ID), false);
-    assert.equal((await repository.getPendingStands()).length, 1);
+    assert.equal((await repository.getPendingStands()).length, 2);
 
     firstOpen.sqlite.close();
     reopened = openDatabase(firstOpen.path);
@@ -226,13 +234,31 @@ test('persists pending stands offline, isolates them by event, and uploads each 
     };
     const syncedAt = '2026-11-20T10:05:00.000Z';
 
-    await syncMapAndOccupancy(reopenedRepository, remoteDataSource, true, syncedAt);
-    await syncMapAndOccupancy(reopenedRepository, remoteDataSource, true, syncedAt);
+    await syncMapAndOccupancy(
+      reopenedRepository,
+      remoteDataSource,
+      true,
+      syncedAt,
+      MAP_SEED_EVENT_IDS[0],
+    );
+    await syncMapAndOccupancy(
+      reopenedRepository,
+      remoteDataSource,
+      true,
+      syncedAt,
+      MAP_SEED_EVENT_IDS[0],
+    );
 
     assert.equal(uploaded.length, 1);
     assert.equal(uploaded[0].id, STAND_ID);
     assert.equal(uploaded[0].evento_id, MAP_SEED_EVENT_IDS[0]);
-    assert.equal((await reopenedRepository.getPendingStands()).length, 0);
+    assert.equal((await reopenedRepository.getPendingStands()).length, 1);
+    assert.equal(
+      (await reopenedRepository.getPendingStands(MAP_SEED_EVENT_IDS[1])).some(
+        (item) => item.id === standFromOtherEvent.id,
+      ),
+      true,
+    );
     assert.equal(
       (await reopenedRepository.getStands(MAP_SEED_EVENT_IDS[0])).some((item) => item.id === STAND_ID),
       true,

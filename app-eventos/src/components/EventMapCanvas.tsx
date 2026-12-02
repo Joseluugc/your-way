@@ -505,14 +505,13 @@ export default function EventMapCanvas({
         transparent
         visible={selectedItem !== null}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Cerrar ficha"
-          onPress={() => setSelectedItem(null)}
-          style={styles.modalScrim}
-        >
-          {/* Captura los toques para que tocar dentro de la ficha no la cierre. Es un View (no un
-              Pressable) para que el lector de pantalla recorra sus botones por separado. */}
+        <View style={styles.modalScrim}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar ficha"
+            onPress={() => setSelectedItem(null)}
+            style={StyleSheet.absoluteFill}
+          />
           <View
             accessibilityViewIsModal
             onStartShouldSetResponder={() => true}
@@ -580,7 +579,7 @@ export default function EventMapCanvas({
               <Text style={styles.sheetCloseText}>Cerrar</Text>
             </Pressable>
           </View>
-        </Pressable>
+        </View>
       </Modal>
     </View>
   );

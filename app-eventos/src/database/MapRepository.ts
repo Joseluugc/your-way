@@ -46,7 +46,17 @@ export class MapRepository implements MapSyncRepositoryPort {
     `);
   }
 
-  getPendingStands(): Promise<Stand[]> {
+  getPendingStands(eventId?: string | null): Promise<Stand[]> {
+    if (eventId) {
+      return this.database.getAllAsync<Stand>(
+        `SELECT id, name, owner_id, map_x, map_y, evento_id, zone_id, sync_status
+         FROM stands
+         WHERE sync_status = 'PENDING' AND evento_id = ?
+         ORDER BY name COLLATE NOCASE`,
+        eventId,
+      );
+    }
+
     return this.database.getAllAsync<Stand>(`
       SELECT id, name, owner_id, map_x, map_y, evento_id, zone_id, sync_status
       FROM stands
@@ -148,7 +158,17 @@ export class MapRepository implements MapSyncRepositoryPort {
     );
   }
 
-  async getPendingZones(): Promise<Zone[]> {
+  async getPendingZones(eventId?: string | null): Promise<Zone[]> {
+    if (eventId) {
+      return this.database.getAllAsync<Zone>(`
+        SELECT id, name, max_capacity, current_capacity, required_role,
+               evento_id, map_x, map_y, sync_status
+        FROM zones
+        WHERE sync_status = 'PENDING' AND evento_id = ?
+        ORDER BY name COLLATE NOCASE
+      `, eventId);
+    }
+
     return this.database.getAllAsync<Zone>(`
       SELECT id, name, max_capacity, current_capacity, required_role,
              evento_id, map_x, map_y, sync_status

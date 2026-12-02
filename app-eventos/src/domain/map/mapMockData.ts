@@ -12,6 +12,7 @@ export interface MapSeedEvent {
   fecha_fin: string;
   ubicacion: string;
   descripcion: string;
+  aforo_global: number;
 }
 
 export const MAP_SEED_EVENTS: MapSeedEvent[] = [
@@ -22,6 +23,7 @@ export const MAP_SEED_EVENTS: MapSeedEvent[] = [
     fecha_fin: '2026-11-15T11:30:00.000Z',
     ubicacion: 'Auditorio Principal',
     descripcion: 'Evento de ejemplo para validar el mapa y la gestión de estands.',
+    aforo_global: 500,
   },
   {
     id: MAP_SEED_EVENT_IDS[1],
@@ -30,6 +32,7 @@ export const MAP_SEED_EVENTS: MapSeedEvent[] = [
     fecha_fin: '2026-11-15T14:00:00.000Z',
     ubicacion: 'Zona VIP & Lounge',
     descripcion: 'Segundo evento de ejemplo con sus propios estands.',
+    aforo_global: 500,
   },
 ];
 

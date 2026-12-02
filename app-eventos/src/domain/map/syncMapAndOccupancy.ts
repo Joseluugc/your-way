@@ -25,9 +25,9 @@ export interface MapRemoteDataSource {
 }
 
 export interface MapSyncRepositoryPort extends MapRepositoryPort {
-  getPendingStands(): Promise<Stand[]>;
+  getPendingStands(eventId?: string | null): Promise<Stand[]>;
   markStandSynced(stand: Stand): Promise<void>;
-  getPendingZones(): Promise<Zone[]>;
+  getPendingZones(eventId?: string | null): Promise<Zone[]>;
   markZoneSynced(zone: Zone): Promise<void>;
   applyRemoteSnapshot(snapshot: RemoteMapSnapshot, syncedAt: string): Promise<void>;
 }
@@ -53,7 +53,8 @@ export async function syncMapAndOccupancy(
     };
   }
 
-  const pendingStands = await repository.getPendingStands();
+  // Solo se pueden subir filas del evento seleccionado: RLS valida su membresía/organizador.
+  const pendingStands = eventId ? await repository.getPendingStands(eventId) : [];
   if (pendingStands.length > 0) {
     await remoteDataSource.upsertStands(pendingStands);
     for (const stand of pendingStands) {
@@ -61,7 +62,7 @@ export async function syncMapAndOccupancy(
     }
   }
 
-  const pendingZones = await repository.getPendingZones();
+  const pendingZones = eventId ? await repository.getPendingZones(eventId) : [];
   if (pendingZones.length > 0) {
     if (!remoteDataSource.upsertZones) {
       throw new Error('El adaptador remoto no admite la sincronización de salas.');

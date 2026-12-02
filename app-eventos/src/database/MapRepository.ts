@@ -4,7 +4,8 @@ import type {
   MapSyncRepositoryPort,
   RemoteMapSnapshot,
 } from '../domain/map/syncMapAndOccupancy';
-import type { Evento } from './eventQueries';
+import type { Evento } from './eventQueries.ts';
+import { getEventos } from './eventQueries.ts';
 
 interface SyncStateRow {
   last_synced_at: string;
@@ -36,17 +37,20 @@ export class MapRepository implements MapSyncRepositoryPort {
   }
 
   getEvents(): Promise<Evento[]> {
-    return this.database.getAllAsync<Evento>(`
-      SELECT id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
-             codigo, codigo_staff, organizador_id, finalizado_at,
-             updated_at, deleted_at, sync_status
-      FROM eventos
-      WHERE deleted_at IS NULL
-      ORDER BY fecha_inicio, titulo COLLATE NOCASE
-    `);
+    return getEventos(this.database);
   }
 
-  getPendingStands(): Promise<Stand[]> {
+  getPendingStands(eventId?: string | null): Promise<Stand[]> {
+    if (eventId) {
+      return this.database.getAllAsync<Stand>(
+        `SELECT id, name, owner_id, map_x, map_y, evento_id, zone_id, sync_status
+         FROM stands
+         WHERE sync_status = 'PENDING' AND evento_id = ?
+         ORDER BY name COLLATE NOCASE`,
+        eventId,
+      );
+    }
+
     return this.database.getAllAsync<Stand>(`
       SELECT id, name, owner_id, map_x, map_y, evento_id, zone_id, sync_status
       FROM stands
@@ -148,7 +152,17 @@ export class MapRepository implements MapSyncRepositoryPort {
     );
   }
 
-  async getPendingZones(): Promise<Zone[]> {
+  async getPendingZones(eventId?: string | null): Promise<Zone[]> {
+    if (eventId) {
+      return this.database.getAllAsync<Zone>(`
+        SELECT id, name, max_capacity, current_capacity, required_role,
+               evento_id, map_x, map_y, sync_status
+        FROM zones
+        WHERE sync_status = 'PENDING' AND evento_id = ?
+        ORDER BY name COLLATE NOCASE
+      `, eventId);
+    }
+
     return this.database.getAllAsync<Zone>(`
       SELECT id, name, max_capacity, current_capacity, required_role,
              evento_id, map_x, map_y, sync_status

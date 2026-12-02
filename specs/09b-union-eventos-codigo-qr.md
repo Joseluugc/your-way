@@ -32,6 +32,7 @@ Esto sustituye la decisión de la Spec 08 "STAFF es el rol de organizador": ahor
 - Un `USER` pertenece como máximo a un evento a la vez.
 - Escribe un código o escanea un QR. El código determina el rol: `codigo` → `ATTENDEE`, `codigo_staff` → `STAFF`.
 - La unión la hace la función RPC `unirse_a_evento`. Requiere sesión y red; sin conexión, la app lo dice y no encola nada.
+- La RPC serializa las altas por evento y rechaza altas nuevas cuando `aforo_global` está completo (Spec 11). Un miembro activo conserva su rol y puede consultar su estado aunque el evento se haya llenado.
 - Un usuario sin evento solo ve la pantalla "Unirse a un evento".
 
 **Abandonar.** Cualquier miembro puede abandonar su evento (por ejemplo, si entró con el QR equivocado). Se pide confirmación con "Sí, estoy seguro". Requiere red.
@@ -56,6 +57,7 @@ Esto sustituye la decisión de la Spec 08 "STAFF es el rol de organizador": ahor
 - Generación offline de los dos códigos y sincronización de las columnas nuevas.
 - Un evento activo por `ADMIN`: comprobación local y en Supabase.
 - Funciones RPC `unirse_a_evento`, `abandonar_evento` y `finalizar_evento`.
+- Límite de `aforo_global` en `unirse_a_evento`, incluyendo el conteo de todos los miembros activos (Spec 11).
 - RLS de `eventos`, `stands` y `evento_miembros` por organizador y pertenencia.
 - Dashboard del `ADMIN`: dos QR, finalizar evento y lista de miembros con cambio de rol.
 - Pantalla de unión con código y escáner de QR (`expo-camera`).
@@ -66,7 +68,7 @@ Esto sustituye la decisión de la Spec 08 "STAFF es el rol de organizador": ahor
 
 **Fuera de alcance (specs futuros):**
 
-- Foto del mapa, aforo global y bloqueo de la unión al alcanzarlo (Spec 10). La Spec 10 amplía `unirse_a_evento` con el aforo.
+- Foto del mapa y aforo global del evento (definidos en Spec 11); su enforcement en la RPC se implementa en la migración `0008_event_maps_capacity.sql`.
 - RLS por pertenencia del resto de tablas (`zones`, `nfc_tags`, `stamps`, `ratings`, `leads`, `access_logs` y gamificación).
 - Pertenecer a varios eventos a la vez y selector de evento activo.
 - Regenerar o caducar códigos, reabrir un evento finalizado.
@@ -120,14 +122,19 @@ Funciones (todas `SECURITY DEFINER`, `search_path = public`; `EXECUTE` solo para
 - `es_organizador(p_evento_id)` y `es_miembro(p_evento_id)`: helpers para la RLS.
 - `unirse_a_evento(p_codigo text) RETURNS jsonb`:
   - Normaliza el código y busca un evento con `deleted_at IS NULL` cuyo `codigo` o `codigo_staff` coincida.
+  - Bloquea la fila del evento con `SELECT ... FOR UPDATE` antes de comprobar el aforo, de modo que las altas simultáneas no superen la capacidad.
+  - Calcula `COUNT(*)` de `evento_miembros` con `deleted_at IS NULL`, incluyendo `STAFF`, `ATTENDEE`, `VIP` y `EXHIBITOR`; no cuenta al `ADMIN` organizador, que no tiene fila de miembro.
   - Resultados, en este orden:
     - `es_admin`: el usuario es `ADMIN`.
     - `no_existe`: no hay evento con ese código.
     - `finalizado`: el evento tiene `finalizado_at`.
     - `ya_miembro`: ya es miembro de ese evento; su rol no cambia.
+    - `aforo_completo`: no es miembro activo y el conteo actual es igual o mayor que `aforo_global`; añade `codigo = 'EVENTO_AFORO_COMPLETO'`.
     - `en_otro_evento`: ya es miembro activo de otro evento.
     - `unido`: inserta la fila, o la reactiva poniendo `deleted_at = NULL`, con el rol del código.
-  - Con `ya_miembro` y `unido` devuelve `evento_id`, `titulo` y `rol`. Con `no_existe` no devuelve nada más.
+  - Con `ya_miembro` y `unido` devuelve `evento_id`, `titulo` y `rol`. `aforo_completo` devuelve el código de negocio anterior.
+  - El cliente muestra para ese código: "Este evento ha alcanzado su aforo máximo y no admite nuevas incorporaciones".
+  - Al reducir `aforo_global` por debajo de miembros ya unidos, no expulsa a nadie; mantiene el bloqueo hasta que el conteo vuelva a quedar bajo el límite.
 - `abandonar_evento() RETURNS void`: pone `deleted_at = now()` en la fila activa del usuario.
 - `finalizar_evento(p_evento_id uuid) RETURNS void`:
   - Solo la puede ejecutar el organizador.
@@ -139,7 +146,7 @@ Policies (sustituyen a las de `eventos` de `0001`, a la SELECT de `stands` de `0
 - `eventos`:
   - SELECT si `organizador_id = auth.uid() OR es_miembro(id)`.
   - INSERT si `is_admin() AND organizador_id = auth.uid()`.
-  - UPDATE si `organizador_id = auth.uid()`.
+  - UPDATE si `is_admin() AND organizador_id = auth.uid()`.
 - `stands`: SELECT si `evento_id IS NOT NULL AND (es_organizador(evento_id) OR es_miembro(evento_id))`. INSERT y UPDATE no cambian.
 - `evento_miembros`:
   - SELECT de las filas propias, o si `es_organizador(evento_id)` o `es_miembro(evento_id)`.
@@ -191,6 +198,7 @@ type PerfilActivo = {
 ```ts
 type ResultadoUnion =
   | { resultado: 'unido' | 'ya_miembro'; eventoId: string; titulo: string; rol: RolEvento }
+  | { resultado: 'aforo_completo'; codigo: 'EVENTO_AFORO_COMPLETO' }
   | { resultado: 'no_existe' | 'finalizado' | 'en_otro_evento' | 'es_admin' };
 
 interface MembresiaRemotePort {

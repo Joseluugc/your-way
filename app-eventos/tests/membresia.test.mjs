@@ -8,6 +8,7 @@ import {
 } from '../src/domain/eventos/eventoActivo.ts';
 import {
   MENSAJE_CODIGO_INVALIDO,
+  MENSAJE_EVENTO_AFORO_COMPLETO,
   MENSAJE_QR_AJENO,
   MENSAJE_SIN_RED_UNIRSE,
   mensajeResultadoUnion,
@@ -47,6 +48,17 @@ test('[US-09b.2] cada resultado de la unión tiene su mensaje', () => {
   assert.equal(
     mensajeResultadoUnion({ resultado: 'no_existe' }),
     'No existe ningún evento con ese código',
+  );
+  assert.equal(
+    mensajeResultadoUnion({
+      resultado: 'aforo_completo',
+      codigo: 'EVENTO_AFORO_COMPLETO',
+    }),
+    'Este evento ha alcanzado su aforo máximo y no admite nuevas incorporaciones',
+  );
+  assert.equal(
+    MENSAJE_EVENTO_AFORO_COMPLETO,
+    'Este evento ha alcanzado su aforo máximo y no admite nuevas incorporaciones',
   );
 });
 
@@ -100,6 +112,10 @@ test('[US-09b.2] lee la respuesta de unirse_a_evento', () => {
   for (const resultado of ['no_existe', 'finalizado', 'en_otro_evento', 'es_admin']) {
     assert.deepEqual(parsearResultadoUnion({ resultado }), { resultado });
   }
+  assert.deepEqual(parsearResultadoUnion({
+    resultado: 'aforo_completo',
+    codigo: 'EVENTO_AFORO_COMPLETO',
+  }), { resultado: 'aforo_completo', codigo: 'EVENTO_AFORO_COMPLETO' });
 });
 
 test('[US-09b.2] una respuesta de unirse_a_evento mal formada es un error', () => {
@@ -109,6 +125,8 @@ test('[US-09b.2] una respuesta de unirse_a_evento mal formada es un error', () =
     { resultado: 'otro' },
     { resultado: 'unido', evento_id: 'e1', titulo: TITULO },
     { resultado: 'unido', evento_id: 'e1', titulo: TITULO, rol: 'ADMIN' },
+    { resultado: 'aforo_completo' },
+    { resultado: 'aforo_completo', codigo: 'OTHER_ERROR' },
   ]) {
     assert.throws(() => parsearResultadoUnion(valor), /forma esperada/);
   }

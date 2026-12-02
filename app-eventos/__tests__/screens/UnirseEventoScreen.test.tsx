@@ -123,6 +123,22 @@ describe('[US-09b.2] unirse a un evento con código', () => {
     expect(mockRequestSync).not.toHaveBeenCalled();
   });
 
+  it('muestra el rechazo de aforo completo devuelto por la RPC', async () => {
+    mockedUnirse.mockResolvedValue({
+      resultado: 'aforo_completo',
+      codigo: 'EVENTO_AFORO_COMPLETO',
+    });
+    await render(<UnirseEventoScreen />);
+
+    await escribirYUnirse('ABC234');
+
+    expect(
+      await screen.findByText('Este evento ha alcanzado su aforo máximo y no admite nuevas incorporaciones'),
+    ).toBeOnTheScreen();
+    expect(mockActualizarEvento).not.toHaveBeenCalled();
+    expect(mockRequestSync).not.toHaveBeenCalled();
+  });
+
   it('un código con formato inválido avisa y no llama a Supabase', async () => {
     await render(<UnirseEventoScreen />);
 

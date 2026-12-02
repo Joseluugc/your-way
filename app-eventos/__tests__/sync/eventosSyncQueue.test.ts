@@ -29,6 +29,7 @@ const EVENTO: NuevoEvento = {
   codigo: 'ABC234',
   codigo_staff: 'XYZ789',
   organizador_id: 'd1000000-0000-4000-8000-000000000011',
+  aforo_global: 500,
 };
 
 describe('[US-07.1] [US-07.2] [US-07.3] cola de sincronización offline → online', () => {
@@ -95,6 +96,7 @@ describe('[US-07.1] [US-07.2] [US-07.3] cola de sincronización offline → onli
     await syncEventos(temp.database);
 
     const [uploaded] = mockEventosRemote.upserts[0];
+    expect(uploaded).toMatchObject({ aforo_global: EVENTO.aforo_global, mapa_path: null });
     expect(uploaded).not.toHaveProperty('updated_at');
     expect(uploaded).not.toHaveProperty('sync_status');
   });
@@ -127,6 +129,7 @@ describe('[US-07.1] [US-07.2] [US-07.3] cola de sincronización offline → onli
     await applyRemoteEventos(temp.database, [
       {
         ...EVENTO,
+        mapa_path: null,
         titulo: 'Versión de otro dispositivo',
         updated_at: '2026-11-20T12:00:00.000Z',
         deleted_at: null,
@@ -138,7 +141,7 @@ describe('[US-07.1] [US-07.2] [US-07.3] cola de sincronización offline → onli
   });
 
   it('[US-07.2] al sincronizar gana la versión local pendiente y llega al servidor', async () => {
-    mockEventosRemote.writeFromOtherDevice({ ...EVENTO, titulo: 'Versión de otro dispositivo', deleted_at: null });
+    mockEventosRemote.writeFromOtherDevice({ ...EVENTO, mapa_path: null, titulo: 'Versión de otro dispositivo', deleted_at: null });
     await insertEvent(temp.database, EVENTO);
 
     await syncEventos(temp.database);
@@ -171,13 +174,13 @@ describe('[US-07.1] [US-07.2] [US-07.3] cola de sincronización offline → onli
 
   it('[US-07.2] baja los eventos nuevos y los borrados de otros dispositivos', async () => {
     const otro = { ...EVENTO, id: 'e0000000-0000-4000-8000-000000000002', titulo: 'Remoto' };
-    mockEventosRemote.writeFromOtherDevice({ ...otro, deleted_at: null });
+    mockEventosRemote.writeFromOtherDevice({ ...otro, mapa_path: null, deleted_at: null });
 
     await syncEventos(temp.database);
     expect((await getEventos(temp.database)).map((row) => row.titulo)).toEqual(['Remoto']);
     expect(localRow(otro.id)?.sync_status).toBe('synced');
 
-    mockEventosRemote.writeFromOtherDevice({ ...otro, deleted_at: '2026-11-20T13:00:00.000Z' });
+    mockEventosRemote.writeFromOtherDevice({ ...otro, mapa_path: null, deleted_at: '2026-11-20T13:00:00.000Z' });
     await syncEventos(temp.database);
     expect(await getEventos(temp.database)).toEqual([]);
   });
@@ -205,6 +208,7 @@ describe('[US-09b.1] subida de eventos con códigos (Spec 09b)', () => {
     fecha_fin: '2026-11-21T11:00:00.000Z',
     codigo: 'DEF567',
     codigo_staff: 'GHJ234',
+    aforo_global: EVENTO.aforo_global,
   };
 
   beforeEach(async () => {
@@ -242,6 +246,7 @@ describe('[US-09b.1] subida de eventos con códigos (Spec 09b)', () => {
   it('baja finalizado_at y los códigos de un evento remoto', async () => {
     mockEventosRemote.writeFromOtherDevice({
       ...EVENTO,
+      mapa_path: null,
       deleted_at: null,
       finalizado_at: '2026-11-20T15:00:00.000Z',
     });

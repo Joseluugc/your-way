@@ -1,4 +1,5 @@
 // app-eventos/src/domain/b2b/doorAccess.ts
+import type { HapticPattern, NfcReadResult } from '../nfc/nfcFeedback.ts';
 import { NfcReadError, type NfcReader, type NfcReadFailureReason } from '../nfc/nfcReader.ts';
 import { resolveTagUid, type NfcTagLookupPort } from '../nfc/nfcTag.ts';
 import type { AccessAction, UserRole, UUID } from '../map/mapTypes';
@@ -107,5 +108,62 @@ export async function processDoorScan(
                 : { kind: 'NOT_INSIDE', user };
         }
         throw error;
+    }
+}
+
+
+/** Color de la pantalla de resultado: verde, rojo o naranja. */
+export type DoorResultTone = 'granted' | 'denied' | 'warning';
+
+/** Cómo se presenta un resultado: pantalla completa, texto, vibración y lector de pantalla. */
+export interface DoorResultView {
+    tone: DoorResultTone;
+    /** Icono visible distinto por resultado: no depende solo del color. */
+    icon: string;
+    title: string;
+    message: string;
+    /**
+     * Resultado de `useNfcFeedback` cuando sus textos encajan (correcto, acceso denegado o
+     * error de lectura). `null` en los demás casos: la pantalla usa su propio texto.
+     */
+    nfcFeedback: NfcReadResult | null;
+    /** Vibración cuando no se usa `useNfcFeedback`. */
+    haptic: HapticPattern;
+    /** Texto completo que se anuncia al lector de pantalla. */
+    announcement: string;
+}
+
+function view(
+    tone: DoorResultTone,
+    title: string,
+    message: string,
+    nfcFeedback: NfcReadResult | null,
+): DoorResultView {
+    const icon = tone === 'granted' ? '✓' : tone === 'denied' ? '✕' : '!';
+    const haptic: HapticPattern = tone === 'granted' ? 'success' : tone === 'denied' ? 'error' : 'warning';
+    return { tone, icon, title, message, nfcFeedback, haptic, announcement: `${title}. ${message}` };
+}
+
+/** Traduce el resultado de una lectura a lo que ve y oye el staff. `null` si se canceló. */
+export function describeDoorResult(result: DoorAccessResult, zoneName: string): DoorResultView | null {
+    switch (result.kind) {
+        case 'ENTRY_GRANTED':
+            return view('granted', 'Acceso permitido', `${result.user.name} puede entrar en ${zoneName}. Entrada registrada.`, 'SUCCESS');
+        case 'EXIT_REGISTERED':
+            return view('granted', 'Salida registrada', `${result.user.name} ha salido de ${zoneName}.`, 'SUCCESS');
+        case 'ENTRY_DENIED':
+            return view('denied', 'Acceso denegado', `${result.user.name} no tiene permiso para entrar en ${zoneName}.`, 'ACCESS_DENIED');
+        case 'ALREADY_INSIDE':
+            return view('warning', 'Ya está dentro', `${result.user.name} ya consta dentro de ${zoneName}. No se registra otra entrada.`, null);
+        case 'NOT_INSIDE':
+            return view('warning', 'No consta su entrada', `No consta que ${result.user.name} haya entrado en ${zoneName}. No se registra la salida.`, null);
+        case 'NOT_A_WRISTBAND':
+            return view('warning', 'No es una pulsera', 'Has escaneado un estand o un punto de control. Escanea la pulsera de la persona.', null);
+        case 'UNKNOWN_WRISTBAND':
+            return view('warning', 'Pulsera desconocida', 'Esta pulsera no está asociada a ninguna persona del evento.', null);
+        case 'READ_FAILED':
+            return view('warning', 'Error de lectura', 'No se pudo leer la pulsera. Acércala de nuevo al móvil.', 'READ_ERROR');
+        case 'CANCELLED':
+            return null;
     }
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { AccessLogRepository } from '../src/database/AccessLogRepository.ts';
-import { processDoorScan } from '../src/domain/b2b/doorAccess.ts';
+import { describeDoorResult, processDoorScan } from '../src/domain/b2b/doorAccess.ts';
 import { NfcReadError } from '../src/domain/nfc/nfcReader.ts';
 
 const ZONE_VIP = { id: 'a0000000-0000-4000-8000-000000000001', name: 'Sala VIP', required_role: 'VIP' };
@@ -156,4 +156,37 @@ test('lectura cancelada o fallida no registra nada', async () => {
         assert.equal(logs().length, 0);
         sqlite.close();
     }
+});
+
+
+test('describeDoorResult: verde, rojo o naranja con texto e icono propios', () => {
+    const granted = describeDoorResult({ kind: 'ENTRY_GRANTED', user: MARIA }, 'Sala VIP');
+    assert.equal(granted.tone, 'granted');
+    assert.equal(granted.icon, '✓');
+    assert.equal(granted.nfcFeedback, 'SUCCESS');
+    assert.match(granted.message, /María López puede entrar en Sala VIP/);
+    assert.equal(granted.announcement, `${granted.title}. ${granted.message}`);
+
+    const denied = describeDoorResult({ kind: 'ENTRY_DENIED', user: ANA }, 'Sala VIP');
+    assert.deepEqual([denied.tone, denied.icon, denied.nfcFeedback, denied.haptic], ['denied', '✕', 'ACCESS_DENIED', 'error']);
+
+    const exit = describeDoorResult({ kind: 'EXIT_REGISTERED', user: ANA }, 'Hall');
+    assert.deepEqual([exit.tone, exit.nfcFeedback], ['granted', 'SUCCESS']);
+
+    assert.equal(describeDoorResult({ kind: 'READ_FAILED', reason: 'TIMEOUT' }, 'Hall').nfcFeedback, 'READ_ERROR');
+    assert.equal(describeDoorResult({ kind: 'CANCELLED' }, 'Hall'), null);
+});
+
+test('describeDoorResult: los avisos naranjas no usan textos de useNfcFeedback', () => {
+    const warnings = [
+        { kind: 'ALREADY_INSIDE', user: MARIA },
+        { kind: 'NOT_INSIDE', user: MARIA },
+        { kind: 'NOT_A_WRISTBAND' },
+        { kind: 'UNKNOWN_WRISTBAND' },
+    ].map((result) => describeDoorResult(result, 'Sala VIP'));
+
+    for (const warning of warnings) {
+        assert.deepEqual([warning.tone, warning.icon, warning.nfcFeedback, warning.haptic], ['warning', '!', null, 'warning']);
+    }
+    assert.match(warnings[0].message, /ya consta dentro de Sala VIP/);
 });

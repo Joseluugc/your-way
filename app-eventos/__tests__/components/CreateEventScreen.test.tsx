@@ -6,6 +6,12 @@ import type { PerfilActivo } from '../../src/domain/auth/authTypes';
 import { showMessage } from '../../src/utils/dialogs';
 
 const mockRequestSync = jest.fn();
+const mockLaunchImageLibraryAsync = jest.fn<
+  (...args: unknown[]) => Promise<{
+    canceled: boolean;
+    assets: Array<{ uri: string; mimeType: string; fileSize: number }>;
+  }>
+>();
 const IRENE: PerfilActivo = {
   id: 'd1000000-0000-4000-8000-000000000011',
   nombre: 'Irene Vargas',
@@ -16,6 +22,12 @@ const IRENE: PerfilActivo = {
 let mockPerfil: PerfilActivo | null = IRENE;
 
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => ({}) }));
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: (...args: unknown[]) => mockLaunchImageLibraryAsync(...args),
+}));
+jest.mock('../../src/database/eventMapFileStorage', () => ({
+  eventMapFileStorage: { copyToDocuments: jest.fn(), delete: jest.fn() },
+}));
 jest.mock('../../src/providers/SyncProvider', () => ({
   useSync: () => ({ requestSync: mockRequestSync }),
 }));
@@ -53,6 +65,7 @@ const CODIGO = expect.stringMatching(/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{6}$/);
 async function fillRequiredFields() {
   await fireEvent.changeText(screen.getByPlaceholderText('Ej. Conferencia Tech'), '  Charla QA  ');
   await fireEvent.changeText(screen.getByPlaceholderText('Ej. Auditorio Principal'), ' Sala 2 ');
+  await fireEvent.changeText(screen.getByLabelText('Aforo global, obligatorio'), '500');
 }
 
 const save = () => fireEvent.press(screen.getByText('Guardar Evento'));
@@ -151,6 +164,7 @@ describe('[US-07.1] CreateEventScreen: validación del formulario', () => {
         codigo: CODIGO,
         codigo_staff: CODIGO,
         organizador_id: IRENE.id,
+        aforo_global: 500,
       },
     );
     const [, guardado] = mockedInsertEvent.mock.calls[0];
@@ -179,6 +193,53 @@ describe('[US-07.1] CreateEventScreen: validación del formulario', () => {
     await waitFor(() => expect(mockedShowMessage).toHaveBeenCalledWith('Error', expect.any(String)));
     expect(onClose).not.toHaveBeenCalled();
     expect(mockRequestSync).not.toHaveBeenCalled();
+  });
+
+  it('valida el aforo global inline y no intenta guardar un valor decimal', async () => {
+    await render(<CreateEventScreen />);
+    await fillRequiredFields();
+    await fireEvent.changeText(screen.getByLabelText('Aforo global, obligatorio'), '12.5');
+    await save();
+
+    expect(await screen.findByText('El aforo global debe ser un número entero.')).toBeTruthy();
+    expect(mockedInsertEvent).not.toHaveBeenCalled();
+  });
+
+  it('permite seleccionar una imagen, previsualizarla y quitarla antes de guardar', async () => {
+    mockLaunchImageLibraryAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [{ uri: 'file:///cache/mapa.png', mimeType: 'image/png', fileSize: 1024 }],
+    });
+    await render(<CreateEventScreen />);
+    await fireEvent.press(screen.getByLabelText('Seleccionar plano del recinto'));
+
+    expect(await screen.findByLabelText('Vista previa del plano del recinto')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Quitar plano seleccionado'));
+    expect(screen.queryByLabelText('Vista previa del plano del recinto')).toBeNull();
+    expect(screen.getByLabelText('Seleccionar plano del recinto')).toBeTruthy();
+  });
+
+  it('incluye la imagen elegida y el aforo en la creación local', async () => {
+    mockLaunchImageLibraryAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [{ uri: 'file:///cache/mapa.png', mimeType: 'image/png', fileSize: 1024 }],
+    });
+    await render(<CreateEventScreen />);
+    await fillRequiredFields();
+    await fireEvent.press(screen.getByLabelText('Seleccionar plano del recinto'));
+    await screen.findByLabelText('Vista previa del plano del recinto');
+    await setField('Fecha de fin *', new Date(2026, 10, 16));
+    await setField('Hora de fin *', new Date(2026, 10, 16, 9, 30));
+    await save();
+
+    await waitFor(() => expect(mockedInsertEvent).toHaveBeenCalled());
+    expect(mockedInsertEvent.mock.calls[0][1].aforo_global).toBe(500);
+    expect(mockedInsertEvent.mock.calls[0][2]).toMatchObject({
+      uri: 'file:///cache/mapa.png',
+      mimeType: 'image/png',
+      sizeBytes: 1024,
+    });
+    expect(mockedInsertEvent.mock.calls[0][3]).toBeDefined();
   });
 
   it('[US-09b.1] con un evento activo avisa "Finaliza tu evento actual antes de crear otro" y no crea nada', async () => {

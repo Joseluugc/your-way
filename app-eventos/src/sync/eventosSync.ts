@@ -16,7 +16,7 @@ import { ensureSession, supabase } from '../lib/supabase';
 const PAGE_SIZE = 1000;
 // Un solo literal: supabase-js infiere el tipo de las filas a partir de él.
 const REMOTE_COLUMNS =
-  'id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, codigo, codigo_staff, organizador_id, finalizado_at, updated_at, deleted_at';
+  'id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, codigo, codigo_staff, organizador_id, aforo_global, mapa_path, finalizado_at, updated_at, deleted_at';
 
 /** Índice de Supabase que limita a un evento activo por ADMIN (Spec 09b). */
 const INDICE_UN_ACTIVO_POR_ADMIN = 'eventos_un_activo_por_admin';
@@ -97,11 +97,11 @@ async function uploadPending(db: SQLiteDatabase): Promise<ResultadoSyncEventos> 
 function aFilaRemota(evento: Evento) {
   const {
     id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
-    codigo, codigo_staff, organizador_id, deleted_at,
+    codigo, codigo_staff, organizador_id, aforo_global, mapa_path, deleted_at,
   } = evento;
   return {
     id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
-    codigo, codigo_staff, organizador_id, deleted_at,
+    codigo, codigo_staff, organizador_id, aforo_global, mapa_path, deleted_at,
   };
 }
 

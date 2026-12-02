@@ -707,6 +707,19 @@ const MIGRATIONS: string[] = [
     ALTER TABLE eventos ADD COLUMN finalizado_at TEXT;
     DELETE FROM local_sync_state WHERE scope = 'eventos';
   `,
+  // 12 (Spec 11): aforo global obligatorio y metadatos locales/remotos del plano.
+  // `aforo_configurado = 0` identifica placeholders heredados para no sincronizar el default.
+  `
+    ALTER TABLE eventos ADD COLUMN aforo_global INTEGER NOT NULL DEFAULT 1
+      CHECK (aforo_global BETWEEN 1 AND 2147483647);
+    ALTER TABLE eventos ADD COLUMN mapa_path TEXT;
+    ALTER TABLE eventos ADD COLUMN mapa_local_uri TEXT;
+    ALTER TABLE eventos ADD COLUMN mapa_sync_status TEXT NOT NULL DEFAULT 'none'
+      CHECK (mapa_sync_status IN ('none', 'pending', 'synced'));
+    ALTER TABLE eventos ADD COLUMN aforo_configurado INTEGER NOT NULL DEFAULT 0
+      CHECK (aforo_configurado IN (0, 1));
+    DELETE FROM local_sync_state WHERE scope = 'eventos';
+  `,
 ];
 
 /**
@@ -764,16 +777,22 @@ export async function seedBaseMapData(database: SQLiteDatabase): Promise<void> {
     for (const event of MAP_SEED_EVENTS) {
       await database.runAsync(
         `INSERT OR IGNORE INTO eventos (
-           id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
-           updated_at, sync_status
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')`,
+           id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, aforo_global,
+           aforo_configurado, updated_at, sync_status
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 'pending')`,
         event.id,
         event.titulo,
         event.fecha_inicio,
         event.fecha_fin,
         event.ubicacion,
         event.descripcion,
+        event.aforo_global,
         new Date().toISOString(),
+      );
+      await database.runAsync(
+        'UPDATE eventos SET aforo_global = ?, aforo_configurado = 1 WHERE id = ? AND aforo_configurado = 0',
+        event.aforo_global,
+        event.id,
       );
     }
 
@@ -833,15 +852,22 @@ export async function seedDevData(database: SQLiteDatabase): Promise<void> {
   await database.withTransactionAsync(async () => {
     await database.runAsync(
       `INSERT OR IGNORE INTO eventos (
-         id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, updated_at, sync_status
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')`,
+         id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, aforo_global,
+         aforo_configurado, mapa_path, mapa_local_uri, mapa_sync_status, updated_at, sync_status
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, NULL, 'none', ?, 'pending')`,
       DEMO_EVENTO.id,
       DEMO_EVENTO.titulo,
       DEMO_EVENTO.fecha_inicio,
       DEMO_EVENTO.fecha_fin,
       DEMO_EVENTO.ubicacion,
       DEMO_EVENTO.descripcion,
+      DEMO_EVENTO.aforo_global,
       new Date().toISOString(),
+    );
+    await database.runAsync(
+      'UPDATE eventos SET aforo_global = ?, aforo_configurado = 1 WHERE id = ? AND aforo_configurado = 0',
+      DEMO_EVENTO.aforo_global,
+      DEMO_EVENTO.id,
     );
 
     for (const user of [...DEMO_USERS, ...DEV_USERS_WITHOUT_WRISTBAND]) {

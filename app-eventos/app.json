@@ -32,6 +32,12 @@
       "expo-notifications",
       "expo-dev-client",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Your Way usa tus fotos para seleccionar el plano del recinto."
+        }
+      ],
+      [
         "expo-camera",
         {
           "cameraPermission": "Your Way usa la cámara para escanear el QR del evento.",

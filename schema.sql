@@ -139,6 +139,8 @@ CREATE TABLE eventos (
     codigo VARCHAR(12) UNIQUE,  -- Spec 08: código de asistentes para unirse (NULL = sin código)
     codigo_staff VARCHAR(12) UNIQUE,  -- Spec 09b: código de staff para unirse
     organizador_id UUID REFERENCES users(id),  -- Spec 09b: ADMIN que lo creó
+    aforo_global INTEGER NOT NULL CHECK (aforo_global BETWEEN 1 AND 2147483647),  -- Spec 11: capacidad total del evento
+    mapa_path TEXT,  -- Spec 11: ruta del plano privado en Supabase Storage
     finalizado_at TIMESTAMPTZ,  -- Spec 09b: NULL = activo
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at TIMESTAMPTZ,

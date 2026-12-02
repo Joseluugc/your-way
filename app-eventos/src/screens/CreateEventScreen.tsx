@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  Image,
+  Pressable,
   Text,
   TextInput,
   StyleSheet,
@@ -7,6 +9,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
+import * as ImagePicker from 'expo-image-picker';
 import DateTimeField from '../components/DateTimeField';
 import { showMessage } from '../utils/dialogs';
 import {
@@ -16,6 +19,12 @@ import {
   generateEventId,
   type NuevoEvento,
 } from '../database/eventQueries';
+import { eventMapFileStorage } from '../database/eventMapFileStorage';
+import {
+  validarAforoGlobal,
+  validarImagenMapa,
+  type ImagenMapaSeleccionada,
+} from '../domain/eventos/validarEventoMapa';
 import { generarCodigosEvento } from '../domain/eventos/codigoEvento';
 import { AVISO_EVENTO_ACTIVO, puedeCrearEvento } from '../domain/eventos/eventoActivo';
 import { bytesAleatorios } from '../lib/bytesAleatorios';
@@ -30,6 +39,10 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
   const [titulo, setTitulo] = useState('');
   const [ubicacion, setUbicacion] = useState('');
   const [descripcion, setDescripcion] = useState('');
+  const [aforoGlobal, setAforoGlobal] = useState('');
+  const [aforoError, setAforoError] = useState<string | null>(null);
+  const [planoSeleccionado, setPlanoSeleccionado] = useState<ImagenMapaSeleccionada | null>(null);
+  const [planoError, setPlanoError] = useState<string | null>(null);
 
   const [textFechaInicio, setTextFechaInicio] = useState('15/11/2026');
   const [textFechaFin, setTextFechaFin] = useState('15/11/2026');
@@ -112,6 +125,40 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
     return new Date(y, m - 1, d, h, min, 0);
   };
 
+  const seleccionarPlano = async () => {
+    try {
+      const resultado = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 1,
+      });
+      if (resultado.canceled) return;
+
+      const asset = resultado.assets[0];
+      if (!asset) {
+        setPlanoError('No se pudo obtener la imagen seleccionada.');
+        return;
+      }
+      const seleccion: ImagenMapaSeleccionada = {
+        uri: asset.uri,
+        mimeType: asset.mimeType ?? null,
+        sizeBytes: asset.fileSize ?? null,
+      };
+      const error = validarImagenMapa(seleccion);
+      if (error) {
+        setPlanoSeleccionado(null);
+        setPlanoError(error);
+        return;
+      }
+      setPlanoSeleccionado(seleccion);
+      setPlanoError(null);
+    } catch (error) {
+      setPlanoError(
+        `No se pudo abrir la galería (${error instanceof Error ? error.message : String(error)}).`,
+      );
+    }
+  };
+
   const handleGuardarEvento = async () => {
     cerrarTodosLosPickers();
     // Solo un ADMIN crea eventos; la RLS de Supabase lo impone igualmente (Spec 09b).
@@ -127,6 +174,16 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
     if (!titulo.trim() || !ubicacion.trim()) {
       showMessage('Campos incompletos', 'Por favor, rellena el título y la ubicación.');
       return;
+    }
+
+    const errorAforo = validarAforoGlobal(aforoGlobal);
+    setAforoError(errorAforo);
+    if (errorAforo) return;
+
+    if (planoSeleccionado) {
+      const errorPlano = validarImagenMapa(planoSeleccionado);
+      setPlanoError(errorPlano);
+      if (errorPlano) return;
     }
 
     const startDateTime = parseDateTimeToISO(textFechaInicio, textHoraInicio);
@@ -155,10 +212,15 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
       codigo: codigos.codigo,
       codigo_staff: codigos.codigoStaff,
       organizador_id: perfil.id,
+      aforo_global: Number(aforoGlobal.trim()),
     };
 
     try {
-      await insertEvent(db, nuevoEvento);
+      if (planoSeleccionado) {
+        await insertEvent(db, nuevoEvento, planoSeleccionado, eventMapFileStorage);
+      } else {
+        await insertEvent(db, nuevoEvento);
+      }
       requestSync();
 
       const eventosEnBaseDeDatos = await getEventos(db);
@@ -195,7 +257,10 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
       if (onClose) onClose();
     } catch (error) {
       console.error('Error al guardar:', error);
-      showMessage('Error', 'Hubo un problema al guardar el evento.');
+      showMessage(
+        'Error',
+        error instanceof Error ? error.message : 'Hubo un problema al guardar el evento.',
+      );
     }
   };
 
@@ -260,6 +325,65 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
 
         <Text style={styles.sectionHeader}>Ubicación y Detalles</Text>
 
+        <Text style={styles.label}>Aforo global *</Text>
+        <TextInput
+          style={[styles.input, aforoError ? styles.inputError : null]}
+          accessibilityLabel="Aforo global, obligatorio"
+          accessibilityHint="Introduce un entero entre 1 y 2.147.483.647"
+          keyboardType="number-pad"
+          value={aforoGlobal}
+          onChangeText={(value) => {
+            setAforoGlobal(value);
+            setAforoError(value ? validarAforoGlobal(value) : null);
+          }}
+          onFocus={cerrarTodosLosPickers}
+          placeholder="Ej. 500"
+          placeholderTextColor="#5A6A64"
+          maxLength={10}
+        />
+        {aforoError ? (
+          <Text style={styles.validationError} accessibilityRole="alert">
+            {aforoError}
+          </Text>
+        ) : null}
+
+        <Text style={styles.label}>Plano del recinto (opcional)</Text>
+        {planoSeleccionado ? (
+          <>
+            <Image
+              source={{ uri: planoSeleccionado.uri }}
+              style={styles.mapPreview}
+              accessibilityLabel="Vista previa del plano del recinto"
+              resizeMode="contain"
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Quitar plano seleccionado"
+              style={styles.secondaryButton}
+              onPress={() => {
+                setPlanoSeleccionado(null);
+                setPlanoError(null);
+              }}
+            >
+              <Text style={styles.secondaryButtonText}>Quitar plano</Text>
+            </Pressable>
+          </>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Seleccionar plano del recinto"
+            style={styles.secondaryButton}
+            onPress={seleccionarPlano}
+          >
+            <Text style={styles.secondaryButtonText}>Seleccionar imagen</Text>
+          </Pressable>
+        )}
+        {planoError ? (
+          <Text style={styles.validationError} accessibilityRole="alert">
+            {planoError}
+          </Text>
+        ) : null}
+
         <Text style={styles.label}>Ubicación *</Text>
         <TextInput
           style={styles.input}
@@ -302,6 +426,11 @@ const styles = StyleSheet.create({
   sectionHeader: { fontSize: 15, fontWeight: '700', color: '#173A35', marginTop: 6, marginBottom: 14, borderBottomWidth: 1, borderBottomColor: '#E5EBE8', paddingBottom: 6 },
   label: { fontSize: 13, marginBottom: 6, fontWeight: '600', color: '#304A44' },
   input: { borderWidth: 1, borderColor: '#7E8E88', borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 15, backgroundColor: '#F8FAF9', color: '#173A35' },
+  inputError: { borderColor: '#B42318' },
+  validationError: { color: '#B42318', fontSize: 12, marginTop: -12, marginBottom: 14 },
+  mapPreview: { width: '100%', height: 180, backgroundColor: '#F1F4F2', borderRadius: 8, marginBottom: 10 },
+  secondaryButton: { borderWidth: 1, borderColor: '#13695F', paddingVertical: 11, paddingHorizontal: 14, borderRadius: 8, alignItems: 'center', marginBottom: 16 },
+  secondaryButtonText: { color: '#13695F', fontSize: 14, fontWeight: '700' },
   textArea: { height: 90, textAlignVertical: 'top' },
   submitButton: { backgroundColor: '#13695F', paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 12, marginBottom: 20 },
   submitButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },

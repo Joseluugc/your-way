@@ -1,5 +1,11 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { shouldApplyRemote } from '../domain/sync/mergeRemoteEvento';
+import { shouldApplyRemote } from '../domain/sync/mergeRemoteEvento.ts';
+import {
+  validarAforoGlobal,
+  validarImagenMapa,
+  type ImagenMapaSeleccionada,
+} from '../domain/eventos/validarEventoMapa.ts';
+import type { EventMapStoragePort } from './eventMapFileStorage';
 
 export type SyncStatus = 'pending' | 'synced';
 
@@ -16,6 +22,7 @@ export type NuevoEvento = {
   codigo_staff: string | null;
   /** Spec 09b: ADMIN que creó el evento. */
   organizador_id: string | null;
+  aforo_global: number;
 };
 
 /**
@@ -23,6 +30,7 @@ export type NuevoEvento = {
  * solo se baja: lo cambia la RPC `finalizar_evento`.
  */
 export type RemoteEvento = NuevoEvento & {
+  mapa_path: string | null;
   updated_at: string;
   deleted_at: string | null;
   finalizado_at: string | null;
@@ -30,13 +38,17 @@ export type RemoteEvento = NuevoEvento & {
 
 export type Evento = RemoteEvento & {
   sync_status: SyncStatus;
+  mapa_local_uri: string | null;
+  mapa_sync_status: 'none' | 'pending' | 'synced';
+  aforo_configurado: 0 | 1;
 };
 
 const EVENTOS_SCOPE = 'eventos';
 
 const EVENTO_COLUMNS =
   'id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, codigo, codigo_staff, ' +
-  'organizador_id, finalizado_at, updated_at, deleted_at, sync_status';
+  'organizador_id, aforo_global, mapa_path, mapa_local_uri, mapa_sync_status, aforo_configurado, ' +
+  'finalizado_at, updated_at, deleted_at, sync_status';
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -58,33 +70,71 @@ export function generateEventId(): string {
   });
 }
 
-export async function insertEvent(db: SQLiteDatabase, evento: NuevoEvento): Promise<void> {
+export async function insertEvent(
+  db: SQLiteDatabase,
+  evento: NuevoEvento,
+  image?: ImagenMapaSeleccionada | null,
+  mapStorage?: EventMapStoragePort,
+): Promise<void> {
   if (new Date(evento.fecha_fin) <= new Date(evento.fecha_inicio)) {
     throw new Error('La fecha de fin debe ser posterior a la de inicio.');
   }
+  const capacityError = validarAforoGlobal(evento.aforo_global);
+  if (capacityError) throw new Error(capacityError);
+  let localImageUri: string | null = null;
+  if (image) {
+    const imageError = validarImagenMapa(image);
+    if (imageError) throw new Error(imageError);
+    if (!mapStorage) throw new Error('No está disponible el almacenamiento local del plano.');
+    localImageUri = await mapStorage.copyToDocuments(image, evento.id);
+    if (!localImageUri.trim() || localImageUri === image.uri) {
+      if (localImageUri) await mapStorage.delete(localImageUri);
+      throw new Error('No se pudo guardar una copia persistente del plano.');
+    }
+  }
 
-  await db.runAsync(
-    `INSERT INTO eventos (
-       id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
-       codigo, codigo_staff, organizador_id, updated_at, sync_status
-     )
-     VALUES (
-       $id, $titulo, $fechaInicio, $fechaFin, $ubicacion, $descripcion,
-       $codigo, $codigoStaff, $organizadorId, $updatedAt, 'pending'
-     )`,
-    {
-      $id: evento.id,
-      $titulo: evento.titulo,
-      $fechaInicio: evento.fecha_inicio,
-      $fechaFin: evento.fecha_fin,
-      $ubicacion: evento.ubicacion,
-      $descripcion: evento.descripcion,
-      $codigo: evento.codigo,
-      $codigoStaff: evento.codigo_staff,
-      $organizadorId: evento.organizador_id,
-      $updatedAt: nowIso(),
-    },
-  );
+  try {
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(
+        `INSERT INTO eventos (
+           id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
+           codigo, codigo_staff, organizador_id, aforo_global, aforo_configurado,
+           mapa_path, mapa_local_uri, mapa_sync_status, updated_at, sync_status
+         )
+         VALUES (
+           $id, $titulo, $fechaInicio, $fechaFin, $ubicacion, $descripcion,
+           $codigo, $codigoStaff, $organizadorId, $aforoGlobal, 1,
+           NULL, $mapaLocalUri, $mapaSyncStatus, $updatedAt, 'pending'
+         )`,
+        {
+          $id: evento.id,
+          $titulo: evento.titulo,
+          $fechaInicio: evento.fecha_inicio,
+          $fechaFin: evento.fecha_fin,
+          $ubicacion: evento.ubicacion,
+          $descripcion: evento.descripcion,
+          $codigo: evento.codigo,
+          $codigoStaff: evento.codigo_staff,
+          $organizadorId: evento.organizador_id,
+          $aforoGlobal: evento.aforo_global,
+          $mapaLocalUri: localImageUri,
+          $mapaSyncStatus: localImageUri ? 'pending' : 'none',
+          $updatedAt: nowIso(),
+        },
+      );
+    });
+  } catch (error) {
+    if (localImageUri && mapStorage) {
+      try {
+        await mapStorage.delete(localImageUri);
+      } catch (cleanupError) {
+        throw new Error(
+          `No se pudo guardar el evento (${messageFor(error)}) ni eliminar la copia local del plano (${messageFor(cleanupError)}).`,
+        );
+      }
+    }
+    throw error;
+  }
 }
 
 /** Eventos de un ADMIN, incluidos los finalizados y borrados (para `puedeCrearEvento`). */
@@ -160,7 +210,8 @@ export async function getPendingEventos(db: SQLiteDatabase): Promise<Evento[]> {
 
 /**
  * Marca un evento como sincronizado solo si no ha cambiado desde que se leyó
- * (mismo `updated_at`). Si cambió durante la subida, sigue pendiente.
+ * (mismo `updated_at`) y no hay un plano pendiente. Si cambió durante la subida,
+ * o el archivo sigue pendiente, conserva el estado pendiente.
  */
 export async function markEventoSynced(
   db: SQLiteDatabase,
@@ -168,7 +219,9 @@ export async function markEventoSynced(
   updatedAtLeido: string,
 ): Promise<void> {
   await db.runAsync(
-    `UPDATE eventos SET sync_status = 'synced' WHERE id = ? AND updated_at = ?`,
+    `UPDATE eventos
+     SET sync_status = 'synced'
+     WHERE id = ? AND updated_at = ? AND mapa_sync_status != 'pending'`,
     id,
     updatedAtLeido,
   );
@@ -189,11 +242,15 @@ export async function applyRemoteEventos(db: SQLiteDatabase, rows: RemoteEvento[
       await db.runAsync(
         `INSERT INTO eventos (
            id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
-           codigo, codigo_staff, organizador_id, finalizado_at, updated_at, deleted_at, sync_status
+           codigo, codigo_staff, organizador_id, aforo_global, aforo_configurado,
+           mapa_path, mapa_local_uri, mapa_sync_status,
+           finalizado_at, updated_at, deleted_at, sync_status
          )
          VALUES (
            $id, $titulo, $fechaInicio, $fechaFin, $ubicacion, $descripcion,
-           $codigo, $codigoStaff, $organizadorId, $finalizadoAt, $updatedAt, $deletedAt, 'synced'
+           $codigo, $codigoStaff, $organizadorId, $aforoGlobal, 1,
+           $mapaPath, NULL, CASE WHEN $mapaPath IS NULL THEN 'none' ELSE 'pending' END,
+           $finalizadoAt, $updatedAt, $deletedAt, 'synced'
          )
          ON CONFLICT(id) DO UPDATE SET
            titulo = excluded.titulo,
@@ -204,6 +261,21 @@ export async function applyRemoteEventos(db: SQLiteDatabase, rows: RemoteEvento[
            codigo = excluded.codigo,
            codigo_staff = excluded.codigo_staff,
            organizador_id = excluded.organizador_id,
+           aforo_global = excluded.aforo_global,
+           aforo_configurado = 1,
+           mapa_local_uri = CASE
+             WHEN eventos.mapa_path IS excluded.mapa_path THEN eventos.mapa_local_uri
+             ELSE NULL
+           END,
+           mapa_sync_status = CASE
+             WHEN excluded.mapa_path IS NULL
+               AND eventos.mapa_local_uri IS NOT NULL
+               AND eventos.mapa_sync_status = 'pending' THEN 'pending'
+             WHEN excluded.mapa_path IS NULL THEN 'none'
+             WHEN eventos.mapa_path IS excluded.mapa_path THEN eventos.mapa_sync_status
+             ELSE 'pending'
+           END,
+           mapa_path = excluded.mapa_path,
            finalizado_at = excluded.finalizado_at,
            updated_at = excluded.updated_at,
            deleted_at = excluded.deleted_at,
@@ -218,13 +290,20 @@ export async function applyRemoteEventos(db: SQLiteDatabase, rows: RemoteEvento[
           $codigo: row.codigo,
           $codigoStaff: row.codigo_staff,
           $organizadorId: row.organizador_id,
+          $aforoGlobal: row.aforo_global,
+          $mapaPath: row.mapa_path,
           $finalizadoAt: row.finalizado_at,
           $updatedAt: row.updated_at,
           $deletedAt: row.deleted_at,
         },
       );
     }
+
   });
+}
+
+function messageFor(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /** Cursor de bajada: el `updated_at` más alto del servidor ya recibido. */

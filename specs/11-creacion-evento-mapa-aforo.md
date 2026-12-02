@@ -3,7 +3,7 @@
 **Tarea:** TASK-33 — Spec 11 - Requisitos de Creación de Evento con Mapa y Aforo
 **Owner:** @Rafa
 **Rama:** `Rafa`
-**Estado:** 📝 Especificación
+**Estado:** 🟡 En curso — Bloque 1 (US-11.1 a US-11.3) implementado parcialmente
 **Depende de:** Spec 07 (sincronización de eventos), Spec 08 (autenticación), Spec 09b (eventos, organizador y unión por código/QR) y Spec 03 (mapa y aforo por zona)
 **Fecha:** 2026-12-02
 **Objetivo:** Ampliar la creación y edición del evento del `ADMIN` con un plano opcional del recinto y un aforo global obligatorio, manteniendo el funcionamiento offline y bloqueando nuevas uniones cuando se alcance la capacidad.
@@ -63,7 +63,7 @@ La foto del mapa puede omitirse; el mapa mantiene el comportamiento de respaldo 
 | --- | --- | --- |
 | RNF-11.1 | El flujo de creación no depende de red y no bloquea la UI esperando la carga remota. | Crear sin conexión y observar estado local pendiente. |
 | RNF-11.2 | El plano es privado y se descarga mediante una sesión autenticada; no se almacena una URL firmada como ruta canónica. | El bucket no permite lectura pública y una URL caducada se puede renovar. |
-| RNF-11.3 | Se admiten únicamente JPEG, PNG y WebP de hasta 5 MB. | Validación en cliente y límites equivalentes en bucket. |
+| RNF-11.3 | Se admiten únicamente JPEG, PNG y WebP de hasta 5 MiB (5.242.880 bytes). | Validación en cliente y límites equivalentes en bucket. |
 | RNF-11.4 | Las operaciones de unión concurrentes no superan el aforo por una carrera entre conteo e inserción. | La RPC serializa las altas por evento y vuelve a comprobar el límite antes de insertar/reactivar. |
 | RNF-11.5 | Coordenadas y transformaciones son independientes del tamaño del dispositivo. | Los puntos en 0 y 100 coinciden con los bordes de la imagen renderizada en modo `contain`. |
 | RNF-11.6 | La migración preserva eventos existentes, campos de sincronización y datos offline. | Migración SQLite y SQL remoto aplicados sobre una base anterior con eventos. |
@@ -75,12 +75,13 @@ La foto del mapa puede omitirse; el mapa mantiene el comportamiento de respaldo 
 La migración local se añade al final de `MIGRATIONS` en `initializeDatabase.ts`; no se edita ninguna migración publicada. Se amplía la tabla `eventos` existente, que ya contiene `id`, `titulo`, `fecha_inicio`, `fecha_fin`, `ubicacion`, `descripcion`, `codigo`, `codigo_staff`, `organizador_id`, `finalizado_at`, `updated_at`, `deleted_at` y `sync_status`.
 
 ```sql
-aforo_global INTEGER NOT NULL CHECK (aforo_global > 0),
+aforo_global INTEGER NOT NULL DEFAULT 1
+  CHECK (aforo_global BETWEEN 1 AND 2147483647),
 mapa_path TEXT,                       -- clave del objeto en Supabase Storage; NULL si aún no existe
 mapa_local_uri TEXT,                  -- URI privada bajo FileSystem.documentDirectory; solo local
 mapa_sync_status TEXT NOT NULL DEFAULT 'none'
   CHECK (mapa_sync_status IN ('none', 'pending', 'synced')),
-aforo_configurado INTEGER NOT NULL DEFAULT 1
+aforo_configurado INTEGER NOT NULL DEFAULT 0
   CHECK (aforo_configurado IN (0, 1)); -- solo local: 0 mientras se resuelve un evento legado
 ```
 
@@ -121,7 +122,8 @@ WHERE aforo_global IS NULL;
 
 ALTER TABLE eventos
   ALTER COLUMN aforo_global SET NOT NULL,
-  ADD CONSTRAINT eventos_aforo_global_positivo CHECK (aforo_global > 0);
+  ADD CONSTRAINT eventos_aforo_global_positivo
+    CHECK (aforo_global BETWEEN 1 AND 2147483647);
 ```
 
 - Las columnas actuales y `organizador_id` se conservan; `organizador_id` sigue identificando al `ADMIN` creador, no a una fila de `evento_miembros`.
@@ -139,7 +141,7 @@ ALTER TABLE eventos
 - **Visibilidad:** privado. El cliente guarda únicamente `mapa_path`; para mostrar el archivo obtiene una descarga autenticada o una signed URL de corta duración y la renueva cuando caduque.
 - **Ruta:** `{evento_id}/{archivo}`. `evento_id` debe ser UUID del evento. `archivo` usa un UUID aleatorio y extensión coherente con el MIME (`.jpg`, `.png` o `.webp`); no se usa el nombre original del archivo.
 - **Formatos permitidos:** `image/jpeg`, `image/png`, `image/webp`.
-- **Tamaño máximo:** 5 MB (5.000.000 bytes) por objeto, impuesto tanto por la validación del cliente como por `file_size_limit` y `allowed_mime_types` del bucket.
+- **Tamaño máximo:** 5 MiB (5 × 1024 × 1024 = 5.242.880 bytes) por objeto, impuesto tanto por la validación del cliente como por `file_size_limit` y `allowed_mime_types` del bucket.
 - **RLS en `storage.objects`:**
   - `SELECT`: usuario autenticado que sea miembro activo del evento (`evento_miembros.evento_id` coincide y `deleted_at IS NULL`) o `ADMIN` organizador del evento.
   - `INSERT`: únicamente si `is_admin()` y el UUID del primer segmento de `name` identifica un evento no finalizado ni borrado cuyo `organizador_id = auth.uid()`.
@@ -255,11 +257,11 @@ y' = ty + z * y
 - **Para** definir cuántas personas admite el recinto y orientar a los miembros
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] En Resumen, el formulario "Crear nuevo evento" requiere un aforo entero de `1..2_147_483_647` y permite adjuntar una imagen opcional.
-- [ ] Los valores vacío, cero, negativo, decimal, no numérico o superior al máximo muestran un mensaje junto al campo y no crean ni modifican el evento.
-- [ ] Si no se adjunta imagen, el evento se crea y el mapa utiliza el respaldo sin foto de la Spec 03.
-- [ ] Un evento nuevo conserva sus columnas existentes, `organizador_id`, códigos y regla de un evento activo por `ADMIN`.
-- [ ] El seed del evento demo define un aforo global explícito y coincide entre datos locales y `supabase/seed.sql`.
+- [x] En Resumen, el formulario "Crear nuevo evento" requiere un aforo entero de `1..2_147_483_647` y permite adjuntar una imagen opcional.
+- [x] Los valores vacío, cero, negativo, decimal, no numérico o superior al máximo muestran un mensaje junto al campo y no crean ni modifican el evento.
+- [x] Si no se adjunta imagen, el evento se crea y conserva el flujo de respaldo sin foto de la Spec 03.
+- [x] Un evento nuevo conserva sus columnas existentes, `organizador_id`, códigos y regla de un evento activo por `ADMIN`.
+- [x] El seed del evento demo define un aforo global explícito y coincide entre datos locales y `supabase/seed.sql`.
 
 ### [US-11.2] Seleccionar y validar el plano del recinto
 - **Como** `ADMIN`
@@ -267,11 +269,11 @@ y' = ty + z * y
 - **Para** asegurar que los miembros reciban una imagen válida del recinto
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] Solo se aceptan `image/jpeg`, `image/png` e `image/webp`; los demás tipos se rechazan con un mensaje claro.
-- [ ] La imagen debe tener como máximo 5 MB; una imagen más grande no se copia ni se adjunta al evento.
-- [ ] La selección se copia a `FileSystem.documentDirectory`; el evento no depende de un URI temporal de la galería/cámara.
-- [ ] Antes de guardar se puede previsualizar y cancelar o quitar la imagen sin dejar archivos/eventos incompletos.
-- [ ] Las validaciones se vuelven a aplicar en la capa de dominio/persistencia; no dependen solo de la UI.
+- [x] Solo se aceptan `image/jpeg`, `image/png` e `image/webp`; los demás tipos se rechazan con un mensaje claro.
+- [x] La imagen debe tener como máximo 5 MiB (5.242.880 bytes); una imagen más grande no se copia ni se adjunta al evento.
+- [x] La selección se copia a `FileSystem.documentDirectory`; el evento no depende de un URI temporal de la galería/cámara.
+- [x] Antes de guardar se puede previsualizar y cancelar o quitar la imagen sin dejar archivos/eventos incompletos.
+- [x] Las validaciones se vuelven a aplicar en la capa de dominio/persistencia; no dependen solo de la UI.
 
 ### [US-11.3] Crear y consultar el evento sin conexión
 - **Como** `ADMIN` en un recinto con conectividad limitada
@@ -279,11 +281,13 @@ y' = ty + z * y
 - **Para** continuar preparando el recinto aunque no haya red
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] Sin red, el evento se inserta en SQLite con `sync_status = 'pending'`; el aforo y la URI local se guardan en la misma operación lógica.
+- [x] Sin red, el evento se inserta en SQLite con `sync_status = 'pending'`; el aforo y la URI local se guardan en la misma transacción.
 - [ ] Si hay plano, `mapa_sync_status = 'pending'` y la imagen se muestra localmente tras guardar y tras reiniciar la app.
-- [ ] Si falla la copia persistente de la imagen, se informa el error y no se confirma un evento con URI temporal o inválida.
-- [ ] La falta de red no impide abrir Resumen ni usar el evento local.
+- [x] Si falla la copia persistente de la imagen, se informa el error y no se confirma un evento con URI temporal o inválida.
+- [x] La falta de red no impide guardar el evento en SQLite ni consultar los datos que esta capa persiste.
 - [ ] Una vez recuperada la red, el evento y su plano se sincronizan automáticamente sin intervención manual.
+
+**Estado del Bloque 1:** validación, selector, vista previa, copia persistente y creación offline están implementados. Siguen abiertos la presentación del plano guardado en la pantalla de mapa y la sincronización del binario con Supabase Storage; se abordan en el bloque de integración posterior.
 
 ### [US-11.4] Subir el plano privado y recuperarlo en dispositivos miembros
 - **Como** miembro autenticado del evento
@@ -291,7 +295,7 @@ y' = ty + z * y
 - **Para** consultar el mapa en mis dispositivos y conservar una copia offline
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] El bucket `event-maps` es privado y limita a 5 MB y a los tres MIME permitidos.
+- [ ] El bucket `event-maps` es privado y limita a 5 MiB (5.242.880 bytes) y a los tres MIME permitidos.
 - [ ] La subida del binario y la actualización de `eventos.mapa_path` respetan el flujo de sincronización documentado; el estado no se marca sincronizado antes de ambas operaciones.
 - [ ] Si el evento remoto se crea pero la subida falla, el evento sigue válido, el mapa local no se pierde y los cambios permanecen pendientes para reintento.
 - [ ] Los miembros autenticados activos y el organizador pueden leer/descargar el objeto de su evento; un usuario ajeno no puede hacerlo.
@@ -366,7 +370,7 @@ y' = ty + z * y
 | Caso o riesgo | Comportamiento requerido / mitigación |
 | --- | --- |
 | Aforo vacío, cero, negativo, decimal o fuera de rango | Rechazar antes de persistir y mostrar el mensaje: "Introduce un aforo entero entre 1 y 2.147.483.647". Revalidar en dominio y base de datos. |
-| Tipo de imagen no permitido, tamaño superior a 5 MB o MIME que no coincide con extensión | Rechazar en cliente; el bucket aplica los mismos límites. No crear un evento con una URI no válida. |
+| Tipo de imagen no permitido, tamaño superior a 5 MiB o MIME que no coincide con extensión | Rechazar en cliente; el bucket aplica los mismos límites. No crear un evento con una URI no válida. |
 | Cancelación del selector o permisos de galería/cámara denegados | Cancelar solo la selección; el usuario puede guardar sin plano. Explicar el permiso sin impedir crear el evento. |
 | Se cierra la app durante la copia de imagen | Escribir primero en un archivo temporal y renombrar al completar. No registrar en SQLite una ruta parcial. Limpiar temporales huérfanos de forma acotada. |
 | No hay red al crear | Guardar el evento y el archivo en local con estado pendiente. No solicitar signed URL ni intentar subir en bucle mientras siga offline. |

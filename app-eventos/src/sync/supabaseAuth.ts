@@ -65,7 +65,7 @@ export class SupabaseAuth implements AuthRemotePort {
     if (!data) throw new AuthError('desconocido', 'La cuenta no tiene fila en users.');
 
     const perfil = aPerfil(data);
-    // Un ADMIN no es miembro de ningún evento: ve el suyo por organizador_id (Spec 09).
+    // Un ADMIN no es miembro de ningún evento: ve el suyo por organizador_id (Spec 09b).
     if (perfil.rol === 'ADMIN') return perfil;
     return { ...perfil, evento: await leerEventoActivo(perfil.id) };
   }
@@ -90,7 +90,7 @@ function aPerfil(fila: Record<string, unknown>): PerfilActivo {
 }
 
 /**
- * Fila activa de `evento_miembros` del usuario con el título del evento (Spec 09). Hay como
+ * Fila activa de `evento_miembros` del usuario con el título del evento (Spec 09b). Hay como
  * mucho una (índice `evento_miembros_un_evento_por_usuario`); `null` si no pertenece a ninguno.
  */
 async function leerEventoActivo(userId: string): Promise<EventoDelPerfil | null> {

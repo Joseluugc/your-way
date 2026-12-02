@@ -12,7 +12,7 @@ interface Carga {
 }
 
 /**
- * Miembros del evento que organiza el ADMIN y cambio de rol (Spec 09, US-09.3). Solo con red:
+ * Miembros del evento que organiza el ADMIN y cambio de rol (Spec 09b, US-09b.3). Solo con red:
  * la lista no se guarda en SQLite. Se carga al tener conexión, al cambiar de evento y al
  * reintentar. `cargando` se deriva de si la última respuesta es de la petición actual.
  */

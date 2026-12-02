@@ -1,10 +1,10 @@
 import type { UserRole } from '../map/mapTypes';
 
-/** Rol global (`users.role` en Supabase, Spec 09). Solo un `ADMIN` crea eventos. */
+/** Rol global (`users.role` en Supabase, Spec 09b). Solo un `ADMIN` crea eventos. */
 export type RolGlobal = 'ADMIN' | 'USER';
 
 /**
- * Rol en un evento (`evento_miembros.rol`, Spec 09). Es el que guarda el `users.role` local
+ * Rol en un evento (`evento_miembros.rol`, Spec 09b). Es el que guarda el `users.role` local
  * y el que usan el mapa, el dashboard y el control de accesos.
  */
 export type RolEvento = UserRole;

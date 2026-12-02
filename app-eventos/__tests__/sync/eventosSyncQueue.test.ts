@@ -195,7 +195,7 @@ describe('[US-07.1] [US-07.2] [US-07.3] cola de sincronización offline → onli
   });
 });
 
-describe('[US-09.1] subida de eventos con códigos (Spec 09)', () => {
+describe('[US-09b.1] subida de eventos con códigos (Spec 09b)', () => {
   let temp: ReturnType<typeof createTempDatabase>;
   const OTRO: NuevoEvento = {
     ...EVENTO,

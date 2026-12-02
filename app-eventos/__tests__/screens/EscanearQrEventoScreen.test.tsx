@@ -52,7 +52,7 @@ const leer = (data: string) =>
     mockLector?.(qr(data));
   });
 
-describe('[US-09.2] unirse escaneando el QR del evento', () => {
+describe('[US-09b.2] unirse escaneando el QR del evento', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockPermiso = { granted: true, canAskAgain: true };

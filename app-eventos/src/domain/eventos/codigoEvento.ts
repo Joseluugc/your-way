@@ -1,5 +1,5 @@
 /**
- * Códigos para unirse a un evento y contenido de sus QR (Spec 09).
+ * Códigos para unirse a un evento y contenido de sus QR (Spec 09b).
  *
  * Cada evento tiene dos códigos de 6 caracteres: `codigo` (asistentes) y `codigo_staff`.
  * Los genera el móvil al crear el evento, también sin conexión.

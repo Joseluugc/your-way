@@ -64,7 +64,7 @@ test('[US-08.2] un fallo de red mantiene la sesión; una sesión inválida la ci
   assert.equal(decidirTrasFalloRefresco('sesion-invalida'), 'cerrar');
 });
 
-test('[US-08.2] [US-09.2] el perfil guardado se recupera tal cual, con o sin evento', () => {
+test('[US-08.2] [US-09b.2] el perfil guardado se recupera tal cual, con o sin evento', () => {
   assert.deepEqual(parsearPerfil(serializarPerfil(ELENA)), ELENA);
   assert.deepEqual(parsearPerfil(serializarPerfil(NORA)), NORA);
   assert.deepEqual(parsearPerfil(serializarPerfil(conEvento('VIP'))), conEvento('VIP'));
@@ -79,7 +79,7 @@ test('[US-08.2] un perfil guardado ausente, corrupto o con rol desconocido se ig
   assert.equal(parsearPerfil(JSON.stringify({ ...ELENA, id: '' })), null);
 });
 
-test('[US-09.2] un perfil anterior a la Spec 09 o con un evento mal formado se ignora', () => {
+test('[US-09b.2] un perfil anterior a la Spec 09b o con un evento mal formado se ignora', () => {
   const { evento: _evento, ...sinEvento } = ELENA;
   assert.equal(parsearPerfil(JSON.stringify({ ...sinEvento, rol: 'STAFF' })), null);
   assert.equal(parsearPerfil(JSON.stringify(sinEvento)), null);
@@ -88,30 +88,30 @@ test('[US-09.2] un perfil anterior a la Spec 09 o con un evento mal formado se i
   assert.equal(parsearPerfil(JSON.stringify({ ...NORA, evento: 'YWDEMO' })), null);
 });
 
-test('[US-09.1] un ADMIN ve Resumen, Mapa y Puertas', () => {
+test('[US-09b.1] un ADMIN ve Resumen, Mapa y Puertas', () => {
   assert.deepEqual(pestanasPorPerfil(ELENA), ['index', 'mapa', 'puertas']);
 });
 
-test('[US-09.2] el STAFF del evento ve Resumen, Mapa y Puertas', () => {
+test('[US-09b.2] el STAFF del evento ve Resumen, Mapa y Puertas', () => {
   assert.deepEqual(pestanasPorPerfil(conEvento('STAFF')), ['index', 'mapa', 'puertas']);
 });
 
-test('[US-09.2] ATTENDEE, VIP y EXHIBITOR del evento ven Pasaporte, Escáner y Mapa', () => {
+test('[US-09b.2] ATTENDEE, VIP y EXHIBITOR del evento ven Pasaporte, Escáner y Mapa', () => {
   for (const rol of ['ATTENDEE', 'VIP', 'EXHIBITOR']) {
     assert.deepEqual(pestanasPorPerfil(conEvento(rol)), ['pasaporte', 'escaner', 'mapa']);
   }
 });
 
-test('[US-09.2] un USER sin evento no ve ninguna pestaña', () => {
+test('[US-09b.2] un USER sin evento no ve ninguna pestaña', () => {
   assert.deepEqual(pestanasPorPerfil(NORA), []);
 });
 
-test('[US-09.2] el STAFF del evento y el ADMIN organizador pueden editar el evento', () => {
+test('[US-09b.2] el STAFF del evento y el ADMIN organizador pueden editar el evento', () => {
   assert.equal(puedeEditarEvento(conEvento('STAFF')), true);
   assert.equal(puedeEditarEvento(ELENA), true);
 });
 
-test('[US-09.2] asistentes, VIP, expositores, un USER sin evento y sin sesión no editan', () => {
+test('[US-09b.2] asistentes, VIP, expositores, un USER sin evento y sin sesión no editan', () => {
   for (const rol of ['ATTENDEE', 'VIP', 'EXHIBITOR']) {
     assert.equal(puedeEditarEvento(conEvento(rol)), false);
   }

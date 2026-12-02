@@ -6,7 +6,7 @@
  * - `hasSession = false`: no hay sesión iniciada; `ensureSession` devuelve `false` (Spec 08).
  * - `failNextUpsert()`: la siguiente subida falla (corte de red a mitad de sincronización).
  * - `rejectNextUpsertWith(error)`: la siguiente subida la rechaza Postgres con ese error
- *   (p. ej. `23505` por un código repetido o por un segundo evento activo, Spec 09).
+ *   (p. ej. `23505` por un código repetido o por un segundo evento activo, Spec 09b).
  * - El "servidor" asigna `updated_at` con su propio reloj, como el trigger de Supabase,
  *   e ignora el que envíe el cliente.
  */

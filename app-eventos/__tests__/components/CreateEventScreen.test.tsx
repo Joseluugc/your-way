@@ -181,7 +181,7 @@ describe('[US-07.1] CreateEventScreen: validación del formulario', () => {
     expect(mockRequestSync).not.toHaveBeenCalled();
   });
 
-  it('[US-09.1] con un evento activo avisa "Finaliza tu evento actual antes de crear otro" y no crea nada', async () => {
+  it('[US-09b.1] con un evento activo avisa "Finaliza tu evento actual antes de crear otro" y no crea nada', async () => {
     mockedEventosDelOrganizador.mockResolvedValueOnce([{ finalizado_at: null, deleted_at: null }]);
     await render(<CreateEventScreen />);
     await fillRequiredFields();
@@ -197,7 +197,7 @@ describe('[US-07.1] CreateEventScreen: validación del formulario', () => {
     expect(mockedInsertEvent).not.toHaveBeenCalled();
   });
 
-  it('[US-09.1] con su evento anterior finalizado puede crear otro', async () => {
+  it('[US-09b.1] con su evento anterior finalizado puede crear otro', async () => {
     mockedEventosDelOrganizador.mockResolvedValueOnce([
       { finalizado_at: '2026-11-30T10:00:00.000Z', deleted_at: null },
     ]);
@@ -208,7 +208,7 @@ describe('[US-07.1] CreateEventScreen: validación del formulario', () => {
     await waitFor(() => expect(mockedInsertEvent).toHaveBeenCalledTimes(1));
   });
 
-  it('[US-09.1] un USER no crea eventos', async () => {
+  it('[US-09b.1] un USER no crea eventos', async () => {
     mockPerfil = { ...IRENE, rol: 'USER' };
     await render(<CreateEventScreen />);
     await fillRequiredFields();

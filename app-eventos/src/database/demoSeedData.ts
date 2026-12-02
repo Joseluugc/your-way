@@ -59,7 +59,7 @@ const nfcUid = (group: string, n: number) =>
 /**
  * Miembros del evento demo. `role` es su rol en el evento (`evento_miembros.rol` de
  * `supabase/seed.sql`), no el rol global: el `users.role` local guarda el rol en el evento
- * (Spec 09). Elena (d1…08) es la ADMIN organizadora y no se guarda en local.
+ * (Spec 09b). Elena (d1…08) es la ADMIN organizadora y no se guarda en local.
  */
 export const DEMO_USERS: DemoUser[] = [
   { id: uuid('d1', 1), name: 'Ana Gómez', email: 'ana.gomez@yourway.demo', role: 'ATTENDEE', company: null },

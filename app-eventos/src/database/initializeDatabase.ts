@@ -697,7 +697,7 @@ const MIGRATIONS: string[] = [
     ) WHERE evento_id IS NULL;
     CREATE INDEX idx_zones_evento_id ON zones(evento_id);
   `,
-  // 11 (Spec 09): códigos para unirse (asistentes y staff), organizador y fin del evento.
+  // 11 (Spec 09b): códigos para unirse (asistentes y staff), organizador y fin del evento.
   // `finalizado_at` NULL = activo; solo lo cambia la RPC `finalizar_evento` y aquí solo se baja.
   // Se borra el cursor de `eventos` para volver a bajar todos los eventos con las columnas nuevas.
   `
@@ -710,8 +710,8 @@ const MIGRATIONS: string[] = [
 ];
 
 /**
- * La Spec 09 (#73) se publicó como `user_version` 9 y al mergear TASK-26 (#74) pasó a ser la 10,
- * con la de salas en la 9. Una BD en versión 9 que ya tiene `eventos.codigo` aplicó la Spec 09:
+ * La Spec 09b (#73) se publicó como `user_version` 9 y al mergear TASK-26 (#74) pasó a ser la 10,
+ * con la de salas en la 9. Una BD en versión 9 que ya tiene `eventos.codigo` aplicó la Spec 09b:
  * le falta la de salas y no debe repetir la 10 (fallaría con «duplicate column name: codigo»).
  * Aplica la de salas, la deja en versión 10 y devuelve la versión resultante.
  */

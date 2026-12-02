@@ -11,15 +11,15 @@ export type NuevoEvento = {
   fecha_fin: string; // ISO 8601 (UTC)
   ubicacion: string;
   descripcion: string | null;
-  /** Spec 09: código de asistentes y de staff, generados en el móvil (NULL en eventos antiguos). */
+  /** Spec 09b: código de asistentes y de staff, generados en el móvil (NULL en eventos antiguos). */
   codigo: string | null;
   codigo_staff: string | null;
-  /** Spec 09: ADMIN que creó el evento. */
+  /** Spec 09b: ADMIN que creó el evento. */
   organizador_id: string | null;
 };
 
 /**
- * Fila tal como viene de Supabase: `updated_at` lo asigna el servidor. `finalizado_at` (Spec 09)
+ * Fila tal como viene de Supabase: `updated_at` lo asigna el servidor. `finalizado_at` (Spec 09b)
  * solo se baja: lo cambia la RPC `finalizar_evento`.
  */
 export type RemoteEvento = NuevoEvento & {
@@ -139,7 +139,7 @@ export async function deleteEvent(db: SQLiteDatabase, id: string): Promise<void>
 }
 
 /**
- * Refleja en local un evento recién finalizado con la RPC `finalizar_evento` (Spec 09), sin
+ * Refleja en local un evento recién finalizado con la RPC `finalizar_evento` (Spec 09b), sin
  * esperar a la bajada. No lo marca `pending`: `finalizado_at` no se sube, y la siguiente
  * sincronización trae el valor del servidor.
  */
@@ -237,7 +237,7 @@ export async function getEventosCursor(db: SQLiteDatabase): Promise<string | nul
 }
 
 /**
- * Olvida el cursor de bajada para volver a bajar todos los eventos visibles (Spec 09): un
+ * Olvida el cursor de bajada para volver a bajar todos los eventos visibles (Spec 09b): un
  * evento al que el usuario acaba de unirse puede tener un `updated_at` anterior al cursor.
  */
 export async function borrarCursorEventos(db: SQLiteDatabase): Promise<void> {

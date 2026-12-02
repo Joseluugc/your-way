@@ -20,7 +20,7 @@ interface SyncContextValue {
   lastSyncedAt: Date | null;
   /**
    * La última sincronización no pudo subir un evento porque el ADMIN ya tiene otro activo en
-   * Supabase (Spec 09). El evento sigue `pending`.
+   * Supabase (Spec 09b). El evento sigue `pending`.
    */
   conflictoEventoActivo: boolean;
 }

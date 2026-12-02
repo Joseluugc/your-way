@@ -51,7 +51,7 @@ const pestanasVisibles = () =>
     (etiqueta) => screen.queryAllByText(etiqueta).length > 0,
   );
 
-describe('[US-08.4] [US-09.2] pestañas según el perfil', () => {
+describe('[US-08.4] [US-09b.2] pestañas según el perfil', () => {
   beforeEach(() => {
     mockPerfil = miembro('STAFF');
   });

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { initializeDatabase, runMigrations } from '../src/database/initializeDatabase.ts';
 import { createTempDatabase } from './sqliteHarness.mjs';
 
-/** SQL de la Spec 09 tal como se publicó (#73, `user_version` 9), antes de TASK-26. */
+/** SQL de la Spec 09b tal como se publicó (#73, `user_version` 9), antes de TASK-26. */
 const SPEC09_PUBLICADA = `
   ALTER TABLE eventos ADD COLUMN codigo TEXT;
   ALTER TABLE eventos ADD COLUMN codigo_staff TEXT;
@@ -21,7 +21,7 @@ function version(sqlite) {
   return sqlite.prepare('PRAGMA user_version').get().user_version;
 }
 
-test('una BD en versión 9 con la Spec 09 recibe la migración de salas y no repite la de códigos', async () => {
+test('una BD en versión 9 con la Spec 09b recibe la migración de salas y no repite la de códigos', async () => {
   const temp = createTempDatabase('your-way-orden-spec09-');
   try {
     await initializeDatabase(temp.database);

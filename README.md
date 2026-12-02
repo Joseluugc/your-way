@@ -28,7 +28,7 @@ Todas las lecturas y cambios se guardan primero en SQLite local y se sincronizan
 | Sincronización de plano, estands y logs de aforo con Supabase | ✅ |
 | Auditoría, UUID y datos de demo comunes local/Supabase (Spec 06) | ✅ |
 | Login con email y contraseña, roles y pestañas por rol (Spec 08) | ✅ (pendiente de validar en dispositivo) |
-| Unión a eventos por código y QR, roles por evento, abandonar y finalizar (Spec 09) | ✅ (pendiente de validar en dispositivo) |
+| Unión a eventos por código y QR, roles por evento, abandonar y finalizar (Spec 09b) | ✅ (pendiente de validar en dispositivo) |
 | Lectura NFC (Spec 02) | 🟡 Prueba de concepto (pestaña *NFC* solo en desarrollo) |
 | Gamificación y pasaporte (Spec 04) | 🟡 Base: tablas, bus de eventos y módulo registrado; sin casos de uso |
 | Leads B2B y control de accesos (Spec 05) | 🟡 Dominio y repositorio de accesos; pantallas pendientes |
@@ -65,7 +65,7 @@ your-way/
 │   ├── tests/          # Tests del dominio (node:test)
 │   └── __tests__/      # Tests con Jest (componentes, navegación, sync)
 ├── supabase/           # Migraciones, seeds y README de la base central
-├── specs/              # Especificaciones (Spec 01–09)
+├── specs/              # Especificaciones (Spec 01–13)
 ├── spec.md             # Especificación general del sistema
 ├── plan.md             # Hoja de ruta por fases
 ├── tasks.md            # Product backlog de la Fase 1
@@ -184,7 +184,7 @@ erDiagram
     }
 ```
 
-Autenticación y roles (Spec 08 y 09): cada cuenta de Supabase Auth tiene su fila en `users` (trigger `handle_new_user`, siempre como `USER`); solo un `ADMIN` puede cambiar `role` (`proteger_role`). El rol en cada evento está en `evento_miembros.rol`: se entra con `codigo` (`ATTENDEE`) o `codigo_staff` (`STAFF`) mediante la RPC `unirse_a_evento`, se sale con `abandonar_evento` y el organizador cierra el evento con `finalizar_evento`. RLS: `eventos`, `stands` y `evento_miembros` solo visibles para el organizador y los miembros activos; sin `INSERT` en `evento_miembros` desde el cliente; el resto de tablas, `SELECT`/`INSERT`/`UPDATE` para `authenticated`. Nunca `DELETE`.
+Autenticación y roles (Spec 08 y 09b): cada cuenta de Supabase Auth tiene su fila en `users` (trigger `handle_new_user`, siempre como `USER`); solo un `ADMIN` puede cambiar `role` (`proteger_role`). El rol en cada evento está en `evento_miembros.rol`: se entra con `codigo` (`ATTENDEE`) o `codigo_staff` (`STAFF`) mediante la RPC `unirse_a_evento`, se sale con `abandonar_evento` y el organizador cierra el evento con `finalizar_evento`. RLS: `eventos`, `stands` y `evento_miembros` solo visibles para el organizador y los miembros activos; sin `INSERT` en `evento_miembros` desde el cliente; el resto de tablas, `SELECT`/`INSERT`/`UPDATE` para `authenticated`. Nunca `DELETE`.
 
 ### Gamificación y pasaporte (Spec 04)
 

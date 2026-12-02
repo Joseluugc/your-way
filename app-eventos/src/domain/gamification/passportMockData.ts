@@ -1,7 +1,7 @@
 import type { PassportStampCardData, PassportViewData } from './passportView';
 
 /**
- * Datos mock del pasaporte (Spec 09). Sin imports de React Native ni Expo.
+ * Datos mock del pasaporte (Spec 09a). Sin imports de React Native ni Expo.
  * Se sustituirán por `usePassport` (T031).
  */
 export type EscenarioPasaporte = 'sinEstands' | 'sinSellos' | 'parcial' | 'completo';

@@ -9,7 +9,7 @@
 **Fecha:** 2026-11-26
 **Objetivo:** Que organizadores y asistentes inicien sesión con email y contraseña en Supabase Auth, con un rol que solo asigna la organización y una sesión que sigue funcionando sin conexión.
 
-> **Nota (2026-11-30):** el modelo de roles de esta spec lo sustituye la [Spec 09](09-union-eventos-codigo-qr.md).
+> **Nota (2026-11-30):** el modelo de roles de esta spec lo sustituye la [Spec 09b](09b-union-eventos-codigo-qr.md).
 >
 > - `users.role` pasa a ser `ADMIN` o `USER`. El organizador es `ADMIN`, que crea el evento y puede modificar lo que hace el staff.
 > - `STAFF`, `ATTENDEE`, `VIP` y `EXHIBITOR` pasan a ser roles por evento, en `evento_miembros.rol`. El `STAFF` del evento crea stands, salas, logros y premios.

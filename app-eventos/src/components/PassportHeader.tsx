@@ -6,7 +6,7 @@ interface PassportHeaderProps {
   progreso: ProgresoPasaporte;
 }
 
-/** Cabecera del pasaporte (Spec 09): XP total, «n/total sellos» y barra de progreso. */
+/** Cabecera del pasaporte (Spec 09a): XP total, «n/total sellos» y barra de progreso. */
 export default function PassportHeader({ xpTotal, progreso }: PassportHeaderProps) {
   const { conseguidos, total, porcentaje } = progreso;
 

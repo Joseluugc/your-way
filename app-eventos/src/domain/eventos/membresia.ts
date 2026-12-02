@@ -1,7 +1,7 @@
 import type { RolEvento } from '../auth/authTypes';
 import { esRolEvento } from '../auth/sesion.ts';
 
-/** Resultado de la RPC `unirse_a_evento` (Spec 09). */
+/** Resultado de la RPC `unirse_a_evento` (Spec 09b). */
 export type ResultadoUnion =
   | { resultado: 'unido' | 'ya_miembro'; eventoId: string; titulo: string; rol: RolEvento }
   | { resultado: 'no_existe' | 'finalizado' | 'en_otro_evento' | 'es_admin' };

@@ -8,7 +8,7 @@ import { useMembresia } from '../hooks/useMembresia';
 import { showMessage } from '../utils/dialogs';
 
 /**
- * Escáner del QR del evento (Spec 09, US-09.2, TASK-32). Lee `your-way://unirse?codigo=…` y se
+ * Escáner del QR del evento (Spec 09b, US-09b.2, TASK-32). Lee `your-way://unirse?codigo=…` y se
  * une con `useMembresia`. Solo se procesa el primer QR leído: mientras se une o se muestra un
  * error, la cámara deja de escanear. Sin permiso de cámara vuelve al campo de código.
  * La cámara solo funciona en dispositivo físico con development build.

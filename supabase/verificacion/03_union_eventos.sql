@@ -1,4 +1,4 @@
--- Verificación de la Spec 09 en Supabase (ejecutar en el SQL Editor tras 0005, seed.sql y
+-- Verificación de la Spec 09b en Supabase (ejecutar en el SQL Editor tras 0005, seed.sql y
 -- seed_auth.sql). Todo ocurre dentro de una transacción que se deshace al final: no deja datos.
 --
 -- Simula peticiones de la app como usuarios concretos (rol authenticated + claims del JWT).

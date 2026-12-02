@@ -1,4 +1,4 @@
-# Spec 09: UI del Pasaporte Digital de Sellos
+# Spec 09a: UI del Pasaporte Digital de Sellos
 
 **Owner:** @Samu
 **Rama:** `Samu`
@@ -111,7 +111,7 @@ Todas las rutas son relativas a `app-eventos/`. Cada paso deja la app arrancando
 
 ## 5. Historias de Usuario
 
-### [US-09.1] Ver mi pasaporte de sellos (TASK-10)
+### [US-09a.1] Ver mi pasaporte de sellos (TASK-10)
 - **Como** asistente
 - **Quiero** ver en una cuadrícula qué estands he sellado y cuáles me faltan
 - **Para** saber mi progreso y qué estands visitar
@@ -126,7 +126,7 @@ Todas las rutas son relativas a `app-eventos/`. Cada paso deja la app arrancando
 - [ ] Con `sinEstands` se ve «Este evento aún no tiene estands» y ninguna tarjeta.
 - [ ] Con `sinSellos` se ven todas las tarjetas bloqueadas y el texto «Visita un estand y acerca tu móvil a su NFC para tu primer sello».
 
-### [US-09.2] Consultar un sello (TASK-10)
+### [US-09a.2] Consultar un sello (TASK-10)
 - **Como** asistente
 - **Quiero** tocar un sello para ver su detalle, o una pista si está bloqueado
 - **Para** recordar qué conseguí y saber cómo conseguir lo que me falta
@@ -137,7 +137,7 @@ Todas las rutas son relativas a `app-eventos/`. Cada paso deja la app arrancando
 - [ ] La ventana se cierra con el botón «Cerrar» y con el botón atrás de Android.
 - [ ] La ventana es de solo lectura: no permite valorar ni responder trivia.
 
-### [US-09.3] Pasaporte accesible y listo para integrarse (TASK-10)
+### [US-09a.3] Pasaporte accesible y listo para integrarse (TASK-10)
 - **Como** desarrollador del equipo
 - **Quiero** una pantalla accesible que reciba sus datos por props
 - **Para** conectarla después a `usePassport` sin rehacer la UI

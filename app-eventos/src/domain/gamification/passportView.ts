@@ -1,5 +1,5 @@
 /**
- * View model de presentación del pasaporte de sellos (Spec 09).
+ * View model de presentación del pasaporte de sellos (Spec 09a).
  * Sin imports de React Native ni Expo: se testea con Node (`tests/passportView.test.mjs`).
  * `usePassport` (T031) y `toPassportViewData` (T080) rellenarán este contrato con datos reales.
  */

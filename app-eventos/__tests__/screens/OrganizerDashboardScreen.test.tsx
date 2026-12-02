@@ -218,7 +218,7 @@ describe('[US-01.3] dashboard del organizador', () => {
     await waitFor(() => expect(screen.getByText('Asistencia')).toBeOnTheScreen());
   });
 
-  it('[US-09.1] avisa si el servidor rechazó el evento por tener otro activo', async () => {
+  it('[US-09b.1] avisa si el servidor rechazó el evento por tener otro activo', async () => {
     await render(<OrganizerDashboardScreen />);
     expect(screen.queryByText('Ya tienes un evento activo en el servidor')).toBeNull();
 
@@ -227,7 +227,7 @@ describe('[US-01.3] dashboard del organizador', () => {
     expect(await screen.findByText('Ya tienes un evento activo en el servidor')).toBeOnTheScreen();
   });
 
-  describe('[US-09.1] [US-09.3] [US-09.4] evento activo del ADMIN', () => {
+  describe('[US-09b.1] [US-09b.3] [US-09b.4] evento activo del ADMIN', () => {
     const crearEventoDeIrene = () =>
       temp.sqlite.exec(`
         INSERT INTO eventos (

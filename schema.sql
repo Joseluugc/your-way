@@ -18,9 +18,9 @@ $$;
 --   created_at, updated_at (cursor de sincronización) y deleted_at (borrado lógico, NULL = activo).
 
 -- 1. Usuarios y Roles
--- Rol por evento (evento_miembros.rol) y rol requerido de cada zona (Spec 09).
+-- Rol por evento (evento_miembros.rol) y rol requerido de cada zona (Spec 09b).
 CREATE TYPE user_role AS ENUM ('ATTENDEE', 'VIP', 'STAFF', 'EXHIBITOR');
--- Rol global (Spec 09): solo un ADMIN crea eventos; quien se registra es USER.
+-- Rol global (Spec 09b): solo un ADMIN crea eventos; quien se registra es USER.
 CREATE TYPE rol_global AS ENUM ('ADMIN', 'USER');
 
 CREATE TABLE users (
@@ -137,9 +137,9 @@ CREATE TABLE eventos (
     ubicacion VARCHAR(255) NOT NULL,
     descripcion TEXT,
     codigo VARCHAR(12) UNIQUE,  -- Spec 08: código de asistentes para unirse (NULL = sin código)
-    codigo_staff VARCHAR(12) UNIQUE,  -- Spec 09: código de staff para unirse
-    organizador_id UUID REFERENCES users(id),  -- Spec 09: ADMIN que lo creó
-    finalizado_at TIMESTAMPTZ,  -- Spec 09: NULL = activo
+    codigo_staff VARCHAR(12) UNIQUE,  -- Spec 09b: código de staff para unirse
+    organizador_id UUID REFERENCES users(id),  -- Spec 09b: ADMIN que lo creó
+    finalizado_at TIMESTAMPTZ,  -- Spec 09b: NULL = activo
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at TIMESTAMPTZ,
     CONSTRAINT eventos_rango_fechas CHECK (fecha_fin > fecha_inicio)
@@ -147,7 +147,7 @@ CREATE TABLE eventos (
 
 CREATE INDEX idx_eventos_fecha_inicio ON eventos(fecha_inicio);
 CREATE INDEX idx_eventos_updated_at ON eventos(updated_at);
--- Un ADMIN tiene como máximo un evento activo (Spec 09).
+-- Un ADMIN tiene como máximo un evento activo (Spec 09b).
 CREATE UNIQUE INDEX eventos_un_activo_por_admin ON eventos (organizador_id)
   WHERE finalizado_at IS NULL AND deleted_at IS NULL;
 
@@ -169,7 +169,7 @@ CREATE TRIGGER trg_eventos_updated_at
 BEFORE INSERT OR UPDATE ON eventos
 FOR EACH ROW EXECUTE FUNCTION set_eventos_updated_at();
 
--- RLS por organizador y pertenencia: policies en la sección 12 (Spec 09), tras evento_miembros.
+-- RLS por organizador y pertenencia: policies en la sección 12 (Spec 09b), tras evento_miembros.
 ALTER TABLE eventos ENABLE ROW LEVEL SECURITY;
 
 -- Estand → evento (Spec 03; asegurado en 0003_core_audit.sql)
@@ -401,12 +401,12 @@ CREATE POLICY roulette_spins_update ON roulette_spins FOR UPDATE TO authenticate
 CREATE POLICY gamification_config_select ON gamification_config FOR SELECT TO authenticated USING (true);
 CREATE POLICY gamification_config_insert ON gamification_config FOR INSERT TO authenticated WITH CHECK (true);
 
--- 12. Autenticación, roles y unión a eventos (Spec 08, 0004_auth_roles.sql; Spec 09, 0005_eventos_roles_union.sql)
+-- 12. Autenticación, roles y unión a eventos (Spec 08, 0004_auth_roles.sql; Spec 09b, 0005_eventos_roles_union.sql)
 -- Cada cuenta de Supabase Auth tiene su fila en `users` (users.id = auth.uid()).
 CREATE TABLE evento_miembros (
     evento_id  UUID NOT NULL REFERENCES eventos(id),
     user_id    UUID NOT NULL REFERENCES users(id),
-    rol        user_role NOT NULL DEFAULT 'ATTENDEE',  -- Spec 09: rol del usuario en el evento
+    rol        user_role NOT NULL DEFAULT 'ATTENDEE',  -- Spec 09b: rol del usuario en el evento
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at TIMESTAMPTZ,
@@ -419,11 +419,11 @@ FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE INDEX idx_evento_miembros_updated_at ON evento_miembros (updated_at);
 CREATE INDEX idx_evento_miembros_user_id ON evento_miembros (user_id);
--- Un evento a la vez por usuario (Spec 09).
+-- Un evento a la vez por usuario (Spec 09b).
 CREATE UNIQUE INDEX evento_miembros_un_evento_por_usuario ON evento_miembros (user_id)
   WHERE deleted_at IS NULL;
 
--- Helpers de autorización (Spec 09, 0005_eventos_roles_union.sql).
+-- Helpers de autorización (Spec 09b, 0005_eventos_roles_union.sql).
 CREATE FUNCTION is_admin() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT EXISTS (
@@ -530,7 +530,7 @@ CREATE TRIGGER trg_users_proteger_role
 BEFORE UPDATE ON users
 FOR EACH ROW EXECUTE FUNCTION proteger_role();
 
--- RPC de pertenencia (Spec 09). Únicas vías para escribir en evento_miembros desde un USER.
+-- RPC de pertenencia (Spec 09b). Únicas vías para escribir en evento_miembros desde un USER.
 -- Resultados de la unión, en este orden: es_admin, no_existe, finalizado, ya_miembro,
 -- en_otro_evento, unido.
 CREATE FUNCTION unirse_a_evento(p_codigo text) RETURNS jsonb
@@ -632,7 +632,7 @@ CREATE POLICY users_update ON users FOR UPDATE TO authenticated
   USING (id = auth.uid() OR is_admin())
   WITH CHECK (id = auth.uid() OR is_admin());
 
--- RLS de `eventos` (Spec 09): el organizador y los miembros activos. Sin DELETE.
+-- RLS de `eventos` (Spec 09b): el organizador y los miembros activos. Sin DELETE.
 CREATE POLICY eventos_select ON eventos FOR SELECT TO authenticated
   USING (organizador_id = auth.uid() OR es_miembro(id));
 CREATE POLICY eventos_insert ON eventos FOR INSERT TO authenticated
@@ -641,7 +641,7 @@ CREATE POLICY eventos_update ON eventos FOR UPDATE TO authenticated
   USING (organizador_id = auth.uid())
   WITH CHECK (organizador_id = auth.uid());
 
--- RLS de `stands` (Spec 09): SELECT por organizador o pertenencia; INSERT y UPDATE del bucle.
+-- RLS de `stands` (Spec 09b): SELECT por organizador o pertenencia; INSERT y UPDATE del bucle.
 DROP POLICY stands_select ON stands;
 CREATE POLICY stands_select ON stands FOR SELECT TO authenticated
   USING (evento_id IS NOT NULL AND (es_organizador(evento_id) OR es_miembro(evento_id)));
@@ -653,7 +653,7 @@ CREATE POLICY stands_update ON stands FOR UPDATE TO authenticated
   USING (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id))
   WITH CHECK (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id));
 
--- RLS de `evento_miembros` (Spec 09): filas propias, del evento que organiza o del evento al
+-- RLS de `evento_miembros` (Spec 09b): filas propias, del evento que organiza o del evento al
 -- que pertenece; sin INSERT desde el cliente (solo RPC); UPDATE (cambio de rol) solo el
 -- organizador; sin DELETE.
 ALTER TABLE evento_miembros ENABLE ROW LEVEL SECURITY;

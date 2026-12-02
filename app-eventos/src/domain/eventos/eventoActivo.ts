@@ -1,6 +1,6 @@
 import type { PerfilActivo } from '../auth/authTypes';
 
-/** Lo mínimo de un evento para saber si sigue activo (Spec 09). */
+/** Lo mínimo de un evento para saber si sigue activo (Spec 09b). */
 export interface EstadoEvento {
   /** `null` = activo. Solo lo cambia la RPC `finalizar_evento`. */
   finalizado_at: string | null;
@@ -26,7 +26,7 @@ export function eventoActivoDe<T extends EstadoEvento & { organizador_id: string
 }
 
 /**
- * Eventos que el perfil ve en el selector del mapa (Spec 09): el suyo como miembro o, en un
+ * Eventos que el perfil ve en el selector del mapa (Spec 09b): el suyo como miembro o, en un
  * ADMIN, su evento activo. Como mucho uno; ninguno si aún no se ha descargado.
  */
 export function eventosDelPerfil<T extends EstadoEvento & { id: string; organizador_id: string | null }>(
@@ -44,5 +44,5 @@ export function eventosDelPerfil<T extends EstadoEvento & { id: string; organiza
 
 export const AVISO_EVENTO_ACTIVO = 'Finaliza tu evento actual antes de crear otro';
 
-/** El servidor rechazó el evento nuevo porque el ADMIN ya tiene otro activo allí (Spec 09). */
+/** El servidor rechazó el evento nuevo porque el ADMIN ya tiene otro activo allí (Spec 09b). */
 export const AVISO_EVENTO_ACTIVO_SERVIDOR = 'Ya tienes un evento activo en el servidor';

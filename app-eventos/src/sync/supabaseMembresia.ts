@@ -9,7 +9,7 @@ import {
 import { supabase } from '../lib/supabase';
 
 /**
- * Adaptador de Supabase para `MembresiaRemotePort` (Spec 09). Unirse, abandonar y finalizar
+ * Adaptador de Supabase para `MembresiaRemotePort` (Spec 09b). Unirse, abandonar y finalizar
  * van por RPC (`SECURITY DEFINER`); la lista y el cambio de rol, por `evento_miembros` con RLS.
  * Todas las operaciones necesitan red y sesión: si fallan, lanzan el error.
  */

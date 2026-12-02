@@ -111,7 +111,7 @@ async function fetchTableRows(table: string, columns: string): Promise<unknown[]
 }
 
 /**
- * Usuarios relacionados con el plano. Spec 09: `users.role` ya es el rol global (ADMIN/USER);
+ * Usuarios relacionados con el plano. Spec 09b: `users.role` ya es el rol global (ADMIN/USER);
  * el `role` local es el rol del usuario en su evento (`evento_miembros.rol`). Si no es miembro
  * de un evento visible para quien sincroniza (la RLS no devuelve la fila), se guarda ATTENDEE.
  */

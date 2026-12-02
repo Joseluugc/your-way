@@ -34,7 +34,7 @@ export default function RootLayout() {
 
 /**
  * Sin sesión solo existe `login` (Spec 08, US-08.1). Con sesión, las pestañas del perfil; un
- * USER sin evento no tiene pestañas y solo ve "Unirse a un evento" (Spec 09).
+ * USER sin evento no tiene pestañas y solo ve "Unirse a un evento" (Spec 09b).
  */
 function RootNavigator() {
   const { estado, perfil } = useAuth();

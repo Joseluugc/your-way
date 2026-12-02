@@ -720,6 +720,11 @@ const MIGRATIONS: string[] = [
       CHECK (aforo_configurado IN (0, 1));
     DELETE FROM local_sync_state WHERE scope = 'eventos';
   `,
+  // 13 (Spec 11): diferencia una baja local del plano de una descarga aún pendiente.
+  `
+    ALTER TABLE eventos ADD COLUMN mapa_eliminar_pendiente INTEGER NOT NULL DEFAULT 0
+      CHECK (mapa_eliminar_pendiente IN (0, 1));
+  `,
 ];
 
 /**

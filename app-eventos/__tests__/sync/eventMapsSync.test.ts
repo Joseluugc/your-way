@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import {
+  actualizarConfiguracionEvento,
   getEventos,
   insertEvent,
   type NuevoEvento,
@@ -32,6 +33,7 @@ const IMAGEN = { uri: 'file:///cache/seleccion.jpg', mimeType: 'image/jpeg', siz
 const FILE_ID = 'f0000000-0000-4000-8000-000000000001';
 const LOCAL_URI = `file:///documents/mapa-${EVENTO.id}-${FILE_ID}.jpg`;
 const REMOTE_PATH = `${EVENTO.id}/${FILE_ID}.jpg`;
+const PREVIOUS_REMOTE_PATH = `${EVENTO.id}/f0000000-0000-4000-8000-000000000009.jpg`;
 
 describe('sync de planos de evento', () => {
   let temp: ReturnType<typeof createTempDatabase>;
@@ -76,6 +78,7 @@ describe('sync de planos de evento', () => {
           if (!remoteEvent) throw new Error('El evento remoto no existe');
           mockEventosRemote.rows.set(EVENTO.id, { ...remoteEvent, mapa_path: REMOTE_PATH });
         },
+        deleteMapObject: async () => undefined,
         createSignedUrl: async () => 'https://storage.invalid/signed',
       },
       files: {
@@ -115,6 +118,7 @@ describe('sync de planos de evento', () => {
         updateMapPath: async () => {
           steps.push('mapa_path');
         },
+        deleteMapObject: async () => undefined,
         createSignedUrl: async () => 'https://storage.invalid/signed',
       },
       files: {
@@ -161,6 +165,7 @@ describe('sync de planos de evento', () => {
           if (!remoteEvent) throw new Error('El evento remoto no existe');
           mockEventosRemote.rows.set(EVENTO.id, { ...remoteEvent, mapa_path: path });
         },
+        deleteMapObject: async () => undefined,
         createSignedUrl: async () => 'https://storage.invalid/signed',
       },
       files: {
@@ -194,6 +199,104 @@ describe('sync de planos de evento', () => {
     ]);
   });
 
+  it('al reemplazar sube el nuevo mapa, actualiza la ruta y después elimina el objeto anterior', async () => {
+    await insertEvent(temp.database, EVENTO, IMAGEN, localImageStorage());
+    await temp.database.runAsync(
+      'UPDATE eventos SET mapa_path = ? WHERE id = ?',
+      PREVIOUS_REMOTE_PATH,
+      EVENTO.id,
+    );
+    const steps: string[] = [];
+    const ports: EventMapSyncPorts = {
+      remote: {
+        ensureEvent: async () => { steps.push('evento'); },
+        upload: async (path) => { steps.push(`subir:${path}`); },
+        updateMapPath: async (_eventId, path) => {
+          steps.push(`ruta:${path}`);
+        },
+        deleteMapObject: async (path) => { steps.push(`borrar:${path}`); },
+        createSignedUrl: async () => 'https://storage.invalid/signed',
+      },
+      files: {
+        exists: () => true,
+        delete: async () => undefined,
+        downloadToDocuments: async () => LOCAL_URI,
+      },
+    };
+
+    await syncEventos(temp.database, ports);
+
+    expect(steps).toEqual([
+      'evento',
+      `subir:${REMOTE_PATH}`,
+      `ruta:${REMOTE_PATH}`,
+      `borrar:${PREVIOUS_REMOTE_PATH}`,
+    ]);
+    expect(await getEventos(temp.database)).toEqual([
+      expect.objectContaining({
+        mapa_path: REMOTE_PATH,
+        mapa_local_uri: LOCAL_URI,
+        mapa_sync_status: 'synced',
+      }),
+    ]);
+  });
+
+  it('al quitar un plano confirma mapa_path null antes de eliminar el objeto remoto', async () => {
+    await insertEvent(temp.database, EVENTO);
+    await temp.database.runAsync(
+      `UPDATE eventos SET mapa_path = ?, mapa_sync_status = 'synced' WHERE id = ?`,
+      PREVIOUS_REMOTE_PATH,
+      EVENTO.id,
+    );
+    const files: EventMapStoragePort = {
+      copyToDocuments: async () => LOCAL_URI,
+      delete: async () => undefined,
+    };
+    await actualizarConfiguracionEvento(
+      temp.database,
+      EVENTO.id,
+      {
+        id: EVENTO.organizador_id ?? '',
+        nombre: 'Elena',
+        email: 'elena@example.test',
+        rol: 'ADMIN',
+        evento: null,
+      },
+      500,
+      { tipo: 'quitar' },
+      files,
+    );
+
+    const steps: string[] = [];
+    const ports: EventMapSyncPorts = {
+      remote: {
+        ensureEvent: async () => undefined,
+        upload: async () => undefined,
+        updateMapPath: async (_eventId, path) => { steps.push(`ruta:${path}`); },
+        deleteMapObject: async (path) => { steps.push(`borrar:${path}`); },
+        createSignedUrl: async () => 'https://storage.invalid/signed',
+      },
+      files: {
+        exists: () => false,
+        delete: async () => undefined,
+        downloadToDocuments: async () => LOCAL_URI,
+      },
+    };
+
+    await syncEventos(temp.database, ports);
+
+    expect(steps).toEqual([`ruta:null`, `borrar:${PREVIOUS_REMOTE_PATH}`]);
+    expect(await getEventos(temp.database)).toEqual([
+      expect.objectContaining({
+        mapa_path: null,
+        mapa_local_uri: null,
+        mapa_sync_status: 'none',
+        mapa_eliminar_pendiente: 0,
+        sync_status: 'synced',
+      }),
+    ]);
+  });
+
   it('descarga una signed URL a una URI persistente y nunca la almacena en SQLite', async () => {
     mockEventosRemote.writeFromOtherDevice({
       ...EVENTO,
@@ -211,6 +314,7 @@ describe('sync de planos de evento', () => {
         ensureEvent: async () => undefined,
         upload: async () => undefined,
         updateMapPath: async () => undefined,
+        deleteMapObject: async () => undefined,
         createSignedUrl: async () => signedUrl,
       },
       files: {

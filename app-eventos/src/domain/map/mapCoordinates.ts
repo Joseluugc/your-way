@@ -1,4 +1,8 @@
 import type { MapCoordinates } from './mapTypes';
+import {
+  mapCoordinatesToFramePoint,
+  type ContentFrame,
+} from './mapImageProjection.ts';
 
 export const MAP_VIEW_WIDTH = 1000;
 
@@ -47,12 +51,44 @@ export function mapCoordinatesToViewportPoint(
   zoom: number,
   viewport: MapViewport,
   viewHeight: number,
+  contentFrame?: ContentFrame,
 ): CanvasPoint {
-  const canvasPoint = mapCoordinatesToCanvasPoint(coordinates);
+  const canvasPoint = contentFrame
+    ? mapCoordinatesToFramePoint(coordinates, contentFrame)
+    : mapCoordinatesToCanvasPoint(coordinates);
+  if (!canvasPoint) return { x: Number.NaN, y: Number.NaN };
+  return canvasPointToViewportPoint(canvasPoint, pan, zoom, viewport, viewHeight);
+}
+
+export function canvasPointToViewportPoint(
+  canvasPoint: CanvasPoint,
+  pan: CanvasPoint,
+  zoom: number,
+  viewport: MapViewport,
+  viewHeight: number,
+): CanvasPoint {
   const scale = Math.min(viewport.width / MAP_VIEW_WIDTH, viewport.height / viewHeight);
   const offsetX = (viewport.width - MAP_VIEW_WIDTH * scale) / 2;
   const offsetY = (viewport.height - viewHeight * scale) / 2;
   const x = pan.x + MAP_VIEW_WIDTH / 2 + zoom * (canvasPoint.x - MAP_VIEW_WIDTH / 2);
   const y = pan.y + viewHeight / 2 + zoom * (canvasPoint.y - viewHeight / 2);
   return { x: offsetX + x * scale, y: offsetY + y * scale };
+}
+
+export function viewportPointToCanvasPoint(
+  viewportPoint: CanvasPoint,
+  pan: CanvasPoint,
+  zoom: number,
+  viewport: MapViewport,
+  viewHeight: number,
+): CanvasPoint {
+  const scale = Math.min(viewport.width / MAP_VIEW_WIDTH, viewport.height / viewHeight);
+  const offsetX = (viewport.width - MAP_VIEW_WIDTH * scale) / 2;
+  const offsetY = (viewport.height - viewHeight * scale) / 2;
+  const canvasX = (viewportPoint.x - offsetX) / scale;
+  const canvasY = (viewportPoint.y - offsetY) / scale;
+  return {
+    x: (canvasX - pan.x - MAP_VIEW_WIDTH / 2) / zoom + MAP_VIEW_WIDTH / 2,
+    y: (canvasY - pan.y - viewHeight / 2) / zoom + viewHeight / 2,
+  };
 }

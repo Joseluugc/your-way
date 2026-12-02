@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Modal,
   PanResponder,
   Pressable,
@@ -10,13 +11,21 @@ import {
   type GestureResponderEvent,
   type PanResponderGestureState,
 } from 'react-native';
-import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Image as SvgImage, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import {
+  canvasPointToViewportPoint,
   canvasPointToMapCoordinates,
   mapCoordinatesToCanvasPoint,
   mapCoordinatesToViewportPoint,
   MAP_VIEW_WIDTH,
+  viewportPointToCanvasPoint,
 } from '../domain/map/mapCoordinates';
+import {
+  calculateContainFrame,
+  framePointToMapCoordinates,
+  mapCoordinatesToFramePoint,
+  type ContentFrame,
+} from '../domain/map/mapImageProjection';
 import { getOccupancyStatus } from '../domain/map/occupancyStatus';
 import OccupancyIndicator from './OccupancyIndicator';
 import type {
@@ -39,6 +48,7 @@ export type OccupancyDataSource = 'realtime' | 'cache' | 'demo';
 interface EventMapCanvasProps {
   stands: readonly Stand[];
   zones: readonly ZoneOccupancy[];
+  mapImageUri?: string | null;
   occupancyDataSource: OccupancyDataSource;
   lastUpdatedAt: string | null;
   loading?: boolean;
@@ -71,7 +81,7 @@ function getPressLocation(event: GestureResponderEvent): Point {
 /** Dibujo de prueba del recinto (escenario, entrada y pasillo) bajo los estands. */
 function VenueSketch() {
   return (
-    <G pointerEvents="none">
+    <G pointerEvents="none" testID="event-map-vector-fallback">
       <Rect
         fill="#E3F1EC"
         height="70"
@@ -112,6 +122,7 @@ interface Point {
 export default function EventMapCanvas({
   stands,
   zones,
+  mapImageUri = null,
   occupancyDataSource,
   lastUpdatedAt,
   loading = false,
@@ -129,6 +140,12 @@ export default function EventMapCanvas({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
   const [viewport, setViewport] = useState({ width: 1, height: 1 });
+  const [imageDimensions, setImageDimensions] = useState<{
+    uri: string;
+    width: number;
+    height: number;
+  } | null>(null);
+  const [imageErrorUri, setImageErrorUri] = useState<string | null>(null);
   const panStart = useRef<Point>({ x: 0, y: 0 });
   const panRef = useRef<Point>({ x: 0, y: 0 });
   const zoomRef = useRef(1);
@@ -140,7 +157,47 @@ export default function EventMapCanvas({
   );
   const pixelsPerUnit = Math.min(viewport.width / MAP_VIEW_WIDTH, viewport.height / viewHeight);
 
-  const positionedStands = useMemo(() => getPositionedStands(stands), [stands]);
+  useEffect(() => {
+    if (!mapImageUri) return;
+    let active = true;
+    void Image.getSize(mapImageUri)
+      .then(({ width, height }) => {
+        if (active && Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
+          setImageDimensions({ uri: mapImageUri, width, height });
+        } else if (active) {
+          setImageErrorUri(mapImageUri);
+        }
+      })
+      .catch(() => {
+        if (active) setImageErrorUri(mapImageUri);
+      });
+    return () => {
+      active = false;
+    };
+  }, [mapImageUri]);
+
+  const imageFrame = useMemo(
+    () =>
+      mapImageUri && imageDimensions?.uri === mapImageUri && imageErrorUri !== mapImageUri
+        ? calculateContainFrame(
+            MAP_VIEW_WIDTH,
+            BASE_VIEW_HEIGHT,
+            imageDimensions.width,
+            imageDimensions.height,
+          )
+        : null,
+    [imageDimensions, imageErrorUri, mapImageUri],
+  );
+  const imageReady = imageFrame !== null;
+  const positionedStands = useMemo(
+    () => getPositionedStands(stands, imageFrame),
+    [imageFrame, stands],
+  );
+  const previewPoint = previewCoordinates
+    ? imageFrame
+      ? mapCoordinatesToFramePoint(previewCoordinates, imageFrame)
+      : mapCoordinatesToCanvasPoint(previewCoordinates)
+    : null;
   const zoneMarkers = useMemo(() => {
     const columnWidth = 860 / zoneColumns;
 
@@ -151,6 +208,37 @@ export default function EventMapCanvas({
       width: Math.min(260, columnWidth - 18),
     }));
   }, [zoneColumns, zones]);
+  const positionedZones = useMemo(
+    () =>
+      imageFrame
+        ? zones.flatMap((zone) => {
+            const mapX = zone.zone.map_x;
+            const mapY = zone.zone.map_y;
+            if (typeof mapX !== 'number' || typeof mapY !== 'number') return [];
+            const point = mapCoordinatesToFramePoint(
+              { map_x: mapX, map_y: mapY },
+              imageFrame,
+            );
+            return point ? [{ zone, ...point }] : [];
+          })
+        : [],
+    [imageFrame, zones],
+  );
+  const unpositionedZoneMarkers = useMemo(
+    () =>
+      imageFrame
+        ? zoneMarkers.filter(({ zone }) => {
+            const mapX = zone.zone.map_x;
+            const mapY = zone.zone.map_y;
+            return (
+              typeof mapX !== 'number' ||
+              typeof mapY !== 'number' ||
+              mapCoordinatesToFramePoint({ map_x: mapX, map_y: mapY }, imageFrame) === null
+            );
+          })
+        : zoneMarkers,
+    [imageFrame, zoneMarkers],
+  );
 
   const handlePanGrant = useCallback(() => {
     panStart.current = panRef.current;
@@ -204,7 +292,7 @@ export default function EventMapCanvas({
     setPan(nextPan);
   };
 
-  const empty = stands.length === 0 && zones.length === 0 && !managementMode;
+  const empty = stands.length === 0 && zones.length === 0 && !managementMode && !mapImageUri;
 
   return (
     <View style={styles.container}>
@@ -282,36 +370,49 @@ export default function EventMapCanvas({
               <G
                 transform={`translate(${pan.x} ${pan.y}) translate(${MAP_VIEW_WIDTH / 2} ${viewHeight / 2}) scale(${zoom}) translate(${-MAP_VIEW_WIDTH / 2} ${-viewHeight / 2})`}
               >
-                {Array.from({ length: 19 }, (_, index) => (
-                  <Line
-                    key={`vertical-${index}`}
-                    stroke="#E8EFEB"
-                    strokeWidth="1"
-                    x1={50 + index * 50}
-                    x2={50 + index * 50}
-                    y1="30"
-                    y2="610"
+                {imageReady && imageFrame && mapImageUri ? (
+                  <SvgImage
+                    accessibilityLabel="Plano del recinto"
+                    href={mapImageUri}
+                    height={imageFrame.height}
+                    preserveAspectRatio="none"
+                    testID="event-map-image"
+                    width={imageFrame.width}
+                    x={imageFrame.offsetX}
+                    y={imageFrame.offsetY}
                   />
-                ))}
-                {Array.from({ length: 13 }, (_, index) => (
-                  <Line
-                    key={`horizontal-${index}`}
-                    stroke="#E8EFEB"
-                    strokeWidth="1"
-                    x1="30"
-                    x2="970"
-                    y1={55 + index * 48}
-                    y2={55 + index * 48}
-                  />
-                ))}
-
-                <VenueSketch />
-
-                <SvgText fill="#5A6A64" fontSize="19" fontWeight="700" x="48" y="46">
-                  ESTANDS
-                </SvgText>
+                ) : (
+                  <>
+                    {Array.from({ length: 19 }, (_, index) => (
+                      <Line
+                        key={`vertical-${index}`}
+                        stroke="#E8EFEB"
+                        strokeWidth="1"
+                        x1={50 + index * 50}
+                        x2={50 + index * 50}
+                        y1="30"
+                        y2="610"
+                      />
+                    ))}
+                    {Array.from({ length: 13 }, (_, index) => (
+                      <Line
+                        key={`horizontal-${index}`}
+                        stroke="#E8EFEB"
+                        strokeWidth="1"
+                        x1="30"
+                        x2="970"
+                        y1={55 + index * 48}
+                        y2={55 + index * 48}
+                      />
+                    ))}
+                    <VenueSketch />
+                    <SvgText fill="#5A6A64" fontSize="19" fontWeight="700" x="48" y="46">
+                      ESTANDS
+                    </SvgText>
+                  </>
+                )}
                 {positionedStands.map(({ stand, x, y }) => (
-                  <G key={stand.id}>
+                  <G key={stand.id} testID={`map-stand-${stand.id}`}>
                     <Circle
                       cx={x}
                       cy={y}
@@ -319,6 +420,7 @@ export default function EventMapCanvas({
                       r="28"
                       stroke="#FFFFFF"
                       strokeWidth="5"
+                      testID={`map-stand-pin-${stand.id}`}
                     />
                     <SvgText
                       fill="#173A35"
@@ -333,10 +435,10 @@ export default function EventMapCanvas({
                     </SvgText>
                   </G>
                 ))}
-                {previewCoordinates ? (
+                {previewPoint ? (
                   <Circle
-                    cx={mapCoordinatesToCanvasPoint(previewCoordinates).x}
-                    cy={mapCoordinatesToCanvasPoint(previewCoordinates).y}
+                    cx={previewPoint.x}
+                    cy={previewPoint.y}
                     fill="#E89A2C"
                     r="22"
                     stroke="#FFFFFF"
@@ -344,10 +446,60 @@ export default function EventMapCanvas({
                   />
                 ) : null}
 
-                <SvgText fill="#5A6A64" fontSize="19" fontWeight="700" x="48" y="635">
-                  SALAS · MARCADORES SIN GEOMETRÍA
-                </SvgText>
-                {zoneMarkers.map(({ zone, x, y, width }) => (
+                {!imageReady || unpositionedZoneMarkers.length > 0 ? (
+                  <SvgText fill="#5A6A64" fontSize="19" fontWeight="700" x="48" y="635">
+                    SALAS · MARCADORES SIN GEOMETRÍA
+                  </SvgText>
+                ) : null}
+                {positionedZones.map(({ zone, x, y }) => (
+                  <G key={zone.zone.id} testID={`map-zone-${zone.zone.id}`}>
+                    <Circle
+                      cx={x}
+                      cy={y}
+                      fill={getOccupancyStatus(zone.level).color}
+                      r="34"
+                      stroke="#FFFFFF"
+                      strokeWidth="2"
+                      testID={`map-zone-pin-${zone.zone.id}`}
+                    />
+                    <SvgText
+                      fill="#FFFFFF"
+                      fontSize="30"
+                      fontWeight="800"
+                      pointerEvents="none"
+                      textAnchor="middle"
+                      x={x}
+                      y={y + 11}
+                    >
+                      {getOccupancyStatus(zone.level).icon}
+                    </SvgText>
+                    <SvgText
+                      fill="#173A35"
+                      fontSize="17"
+                      fontWeight="700"
+                      pointerEvents="none"
+                      textAnchor="middle"
+                      x={x}
+                      y={y + 54}
+                    >
+                      {truncate(zone.zone.name, MAX_ZONE_NAME_LENGTH)}
+                    </SvgText>
+                    <SvgText
+                      fill="#173A35"
+                      fontSize="14"
+                      fontWeight="600"
+                      pointerEvents="none"
+                      textAnchor="middle"
+                      x={x}
+                      y={y + 74}
+                    >
+                      {zone.level === 'unavailable'
+                        ? getOccupancyStatus('unavailable').label
+                        : `${Math.round(zone.occupancy_percentage ?? 0)}% · ${getZoneStatusLabel(zone)}`}
+                    </SvgText>
+                  </G>
+                ))}
+                {unpositionedZoneMarkers.map(({ zone, x, y, width }) => (
                   <G key={zone.zone.id}>
                     <Circle
                       cx={x + width / 2}
@@ -402,15 +554,23 @@ export default function EventMapCanvas({
                   accessibilityRole="button"
                   accessibilityLabel="Elegir ubicación del estand tocando el plano"
                   onPress={(event) => {
-                    onMapCoordinateSelect?.(
-                      canvasPointToMapCoordinates(
-                        getPressLocation(event),
-                        pan,
-                        zoom,
-                        viewport,
-                        viewHeight,
-                      ),
+                    const canvasPoint = viewportPointToCanvasPoint(
+                      getPressLocation(event),
+                      pan,
+                      zoom,
+                      viewport,
+                      viewHeight,
                     );
+                    const coordinates = imageFrame
+                      ? framePointToMapCoordinates(canvasPoint, imageFrame)
+                      : canvasPointToMapCoordinates(
+                          getPressLocation(event),
+                          pan,
+                          zoom,
+                          viewport,
+                          viewHeight,
+                        );
+                    if (coordinates) onMapCoordinateSelect?.(coordinates);
                   }}
                   style={StyleSheet.absoluteFill}
                 />
@@ -422,6 +582,7 @@ export default function EventMapCanvas({
                   zoom,
                   viewport,
                   viewHeight,
+                  imageFrame ?? undefined,
                 );
                 return (
                   !placingStandLocation && !placingZoneLocation ? <Pressable
@@ -437,8 +598,34 @@ export default function EventMapCanvas({
                   /> : null
                 );
               })}
-              {zoneMarkers.map(({ zone, x, y, width }) => {
-                const point = mapSvgPointToViewport(
+              {positionedZones.map(({ zone, x, y }) => {
+                const point = canvasPointToViewportPoint(
+                  { x, y },
+                  pan,
+                  zoom,
+                  viewport,
+                  viewHeight,
+                );
+                return (
+                  !placingStandLocation && !placingZoneLocation ? <Pressable
+                    key={zone.zone.id}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel={getZoneAccessibilityLabel(
+                      zone,
+                      occupancyDataSource,
+                      lastUpdatedAt,
+                    )}
+                    onPress={() => setSelectedItem({ kind: 'zone', value: zone })}
+                    style={[
+                      styles.markerHitTarget,
+                      { left: point.x - 28, top: point.y - 28 },
+                    ]}
+                  /> : null
+                );
+              })}
+              {unpositionedZoneMarkers.map(({ zone, x, y, width }) => {
+                const point = canvasPointToViewportPoint(
                   { x: x + width / 2, y: y + 34 },
                   pan,
                   zoom,
@@ -470,6 +657,11 @@ export default function EventMapCanvas({
               ? 'Toca el plano para elegir la ubicación. Puedes ajustar el zoom y desplazarte antes de elegir.'
               : 'Arrastra el plano para desplazarte y usa + / − para el zoom.'}
           </Text>
+          {mapImageUri && imageErrorUri === mapImageUri ? (
+            <Text accessibilityRole="alert" style={styles.note}>
+              No se pudo cargar el plano; se muestra el mapa vectorial.
+            </Text>
+          ) : null}
           <View style={styles.zoneStatusList}>
             {zones.map((zone) => (
               <Pressable
@@ -636,36 +828,19 @@ function getZoneAccessibilityLabel(
   return `Sala ${zone.zone.name}. ${getZoneOccupancySummary(zone)}. ${getOccupancyFreshnessLabel(source, lastUpdatedAt)}. Pulsa para ver la ficha.`;
 }
 
-function mapSvgPointToViewport(
-  point: Point,
-  pan: Point,
-  zoom: number,
-  viewport: { width: number; height: number },
-  viewHeight: number,
-): Point {
-  const scale = Math.min(viewport.width / MAP_VIEW_WIDTH, viewport.height / viewHeight);
-  const offsetX = (viewport.width - MAP_VIEW_WIDTH * scale) / 2;
-  const offsetY = (viewport.height - viewHeight * scale) / 2;
-  const x = pan.x + MAP_VIEW_WIDTH / 2 + zoom * (point.x - MAP_VIEW_WIDTH / 2);
-  const y = pan.y + viewHeight / 2 + zoom * (point.y - viewHeight / 2);
-  return {
-    x: offsetX + x * scale,
-    y: offsetY + y * scale,
-  };
-}
-
-function getPositionedStands(stands: readonly Stand[]): ({ stand: Stand } & Point)[] {
-  const validStands = stands.filter(
-    (stand) => Number.isFinite(stand.map_x) && Number.isFinite(stand.map_y),
-  );
-  if (validStands.length === 0) {
-    return [];
-  }
-
-  return validStands.map((stand) => ({
-    stand,
-    ...mapCoordinatesToCanvasPoint({ map_x: stand.map_x, map_y: stand.map_y }),
-  }));
+function getPositionedStands(
+  stands: readonly Stand[],
+  frame: ContentFrame | null,
+): ({ stand: Stand } & Point)[] {
+  return stands.flatMap((stand) => {
+    const coordinates = { map_x: stand.map_x, map_y: stand.map_y };
+    const point = frame
+      ? mapCoordinatesToFramePoint(coordinates, frame)
+      : Number.isFinite(stand.map_x) && Number.isFinite(stand.map_y)
+        ? mapCoordinatesToCanvasPoint(coordinates)
+        : null;
+    return point ? [{ stand, ...point }] : [];
+  });
 }
 
 function clampPan(pan: Point, zoom: number, viewHeight: number): Point {

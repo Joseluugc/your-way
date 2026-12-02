@@ -22,9 +22,11 @@ import { MENSAJE_ERROR_MEMBRESIA, MENSAJE_SIN_RED_FINALIZAR } from '../domain/ev
 import { marcarEventoFinalizado, type Evento } from '../database/eventQueries';
 import { membresiaRemota } from '../sync/supabaseMembresia';
 import EventoActivoAdmin from '../components/EventoActivoAdmin';
+import EditEventScreen from './EditEventScreen';
 import { confirmAction, showMessage } from '../utils/dialogs';
 import type { UserRole } from '../database/OrganizerDashboardRepository';
 import CreateEventScreen from './CreateEventScreen'; // Importamos tu formulario
+import { puedeEditarConfiguracionEvento } from '../domain/eventos/permisosEvento';
 
 const ROLE_LABELS: Record<UserRole, string> = {
   ATTENDEE: 'Asistentes',
@@ -41,10 +43,13 @@ export default function OrganizerDashboardScreen() {
   const db = useSQLiteContext();
   const conectado = useConexion();
   const [finalizando, setFinalizando] = useState(false);
+  const [editarEventoVisible, setEditarEventoVisible] = useState(false);
 
   // Spec 09b: el ADMIN gestiona su evento; el STAFF del evento ve el Resumen en solo lectura.
   const esAdmin = perfil?.rol === 'ADMIN';
   const eventoActivo = esAdmin && perfil ? eventoActivoDe(eventosState.eventos, perfil.id) : null;
+  const puedeEditarConfiguracion =
+    eventoActivo !== null && puedeEditarConfiguracionEvento(perfil, eventoActivo);
 
   const confirmarFinalizar = (evento: Evento) => {
     if (!conectado) {
@@ -131,6 +136,16 @@ export default function OrganizerDashboardScreen() {
             finalizando={finalizando}
             onFinalizar={() => confirmarFinalizar(eventoActivo)}
           />
+        ) : null}
+        {puedeEditarConfiguracion && eventoActivo ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Editar aforo y plano del evento"
+            onPress={() => setEditarEventoVisible(true)}
+            style={styles.editEventButton}
+          >
+            <Text style={styles.editEventButtonText}>Editar aforo y plano</Text>
+          </Pressable>
         ) : null}
 
         {/* BOTÓN PARA ABRIR EL FORMULARIO DE EVENTOS (solo el ADMIN crea eventos) */}
@@ -346,6 +361,28 @@ export default function OrganizerDashboardScreen() {
         />
       </Modal>
 
+      {eventoActivo ? (
+        <Modal
+          visible={editarEventoVisible}
+          animationType="slide"
+          presentationStyle="pageSheet"
+          onRequestClose={() => setEditarEventoVisible(false)}
+        >
+          <View style={styles.modalHeader}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Cancelar y cerrar edición del evento"
+              onPress={() => setEditarEventoVisible(false)}
+            >
+              <Text style={styles.closeText}>Cancelar</Text>
+            </TouchableOpacity>
+            <Text style={styles.modalTitle}>Editar evento</Text>
+            <View style={{ width: 70 }} />
+          </View>
+          <EditEventScreen evento={eventoActivo} onClose={() => setEditarEventoVisible(false)} />
+        </Modal>
+      ) : null}
+
     </SafeAreaView>
   );
 }
@@ -430,6 +467,8 @@ const styles = StyleSheet.create({
   
   // ESTILOS NUEVOS PARA EL BOTÓN Y EL MODAL
   createButton: { backgroundColor: '#13695F', paddingHorizontal: 20, paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginBottom: 20, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4 },
+  editEventButton: { alignSelf: 'stretch', borderWidth: 1, borderColor: '#13695F', borderRadius: 8, alignItems: 'center', paddingVertical: 12, marginBottom: 16 },
+  editEventButtonText: { color: '#13695F', fontSize: 15, fontWeight: '700' },
   buttonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E5EBE8' },
   closeText: { color: '#13695F', fontSize: 16, fontWeight: '600' },

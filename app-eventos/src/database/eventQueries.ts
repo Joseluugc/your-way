@@ -5,6 +5,8 @@ import {
   validarImagenMapa,
   type ImagenMapaSeleccionada,
 } from '../domain/eventos/validarEventoMapa.ts';
+import { puedeEditarConfiguracionEvento } from '../domain/eventos/permisosEvento.ts';
+import type { PerfilActivo } from '../domain/auth/authTypes';
 import type { EventMapStoragePort } from './eventMapFileStorage';
 
 export type SyncStatus = 'pending' | 'synced';
@@ -40,14 +42,25 @@ export type Evento = RemoteEvento & {
   sync_status: SyncStatus;
   mapa_local_uri: string | null;
   mapa_sync_status: 'none' | 'pending' | 'synced';
+  mapa_eliminar_pendiente: 0 | 1;
   aforo_configurado: 0 | 1;
 };
+
+export type CambioPlanoEvento =
+  | { tipo: 'mantener' }
+  | { tipo: 'reemplazar'; imagen: ImagenMapaSeleccionada }
+  | { tipo: 'quitar' };
+
+export interface ResultadoEdicionEvento {
+  avisoLimpiezaLocal: string | null;
+}
 
 const EVENTOS_SCOPE = 'eventos';
 
 const EVENTO_COLUMNS =
   'id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, codigo, codigo_staff, ' +
-  'organizador_id, aforo_global, mapa_path, mapa_local_uri, mapa_sync_status, aforo_configurado, ' +
+  'organizador_id, aforo_global, mapa_path, mapa_local_uri, mapa_sync_status, ' +
+  'mapa_eliminar_pendiente, aforo_configurado, ' +
   'finalizado_at, updated_at, deleted_at, sync_status';
 
 function nowIso(): string {
@@ -137,6 +150,98 @@ export async function insertEvent(
   }
 }
 
+export async function actualizarConfiguracionEvento(
+  db: SQLiteDatabase,
+  eventId: string,
+  perfil: PerfilActivo | null,
+  aforoGlobalInput: unknown,
+  cambioPlano: CambioPlanoEvento,
+  mapStorage: EventMapStoragePort,
+): Promise<ResultadoEdicionEvento> {
+  const capacityError = validarAforoGlobal(aforoGlobalInput);
+  if (capacityError) throw new Error(capacityError);
+  const evento = await db.getFirstAsync<Evento>(
+    `SELECT ${EVENTO_COLUMNS} FROM eventos WHERE id = ?`,
+    eventId,
+  );
+  if (!evento) throw new Error('No se encontró el evento que quieres editar.');
+  if (!perfil || !puedeEditarConfiguracionEvento(perfil, evento)) {
+    throw new Error('Solo el ADMIN organizador puede editar el aforo y el plano de este evento activo.');
+  }
+
+  const aforoGlobal = Number(aforoGlobalInput);
+  let newLocalUri = evento.mapa_local_uri;
+  let mapSyncStatus = evento.mapa_sync_status;
+  let deletePending = evento.mapa_eliminar_pendiente;
+
+  if (cambioPlano.tipo === 'mantener' && evento.mapa_eliminar_pendiente === 1) {
+    deletePending = 0;
+    mapSyncStatus = evento.mapa_path ? 'pending' : 'none';
+  } else if (cambioPlano.tipo === 'reemplazar') {
+    const imageError = validarImagenMapa(cambioPlano.imagen);
+    if (imageError) throw new Error(imageError);
+    newLocalUri = await mapStorage.copyToDocuments(cambioPlano.imagen, eventId);
+    if (!newLocalUri.trim() || newLocalUri === cambioPlano.imagen.uri) {
+      throw new Error('No se pudo guardar una copia persistente del plano.');
+    }
+    mapSyncStatus = 'pending';
+    deletePending = 0;
+  } else if (cambioPlano.tipo === 'quitar') {
+    newLocalUri = null;
+    deletePending = evento.mapa_path || evento.mapa_local_uri ? 1 : 0;
+    mapSyncStatus = deletePending ? 'pending' : 'none';
+  }
+
+  try {
+    await db.withTransactionAsync(async () => {
+      const result = await db.runAsync(
+        `UPDATE eventos
+         SET aforo_global = ?, aforo_configurado = 1, mapa_local_uri = ?,
+             mapa_sync_status = ?, mapa_eliminar_pendiente = ?,
+             updated_at = ?, sync_status = 'pending'
+         WHERE id = ? AND organizador_id = ?
+           AND finalizado_at IS NULL AND deleted_at IS NULL`,
+        aforoGlobal,
+        newLocalUri,
+        mapSyncStatus,
+        deletePending,
+        nowIso(),
+        eventId,
+        perfil.id,
+      );
+      if (result.changes === 0) {
+        throw new Error('El evento dejó de estar disponible para edición.');
+      }
+    });
+  } catch (error) {
+    if (cambioPlano.tipo === 'reemplazar' && newLocalUri) {
+      try {
+        await mapStorage.delete(newLocalUri);
+      } catch (cleanupError) {
+        throw new Error(
+          `No se pudieron guardar los cambios (${messageFor(error)}) ni limpiar la copia nueva del plano (${messageFor(cleanupError)}).`,
+        );
+      }
+    }
+    throw error;
+  }
+
+  let avisoLimpiezaLocal: string | null = null;
+  if (
+    cambioPlano.tipo !== 'mantener' &&
+    evento.mapa_local_uri &&
+    evento.mapa_local_uri !== newLocalUri
+  ) {
+    try {
+      await mapStorage.delete(evento.mapa_local_uri);
+    } catch (error) {
+      avisoLimpiezaLocal =
+        `Los cambios se guardaron, pero no se pudo limpiar la copia local anterior (${messageFor(error)}).`;
+    }
+  }
+  return { avisoLimpiezaLocal };
+}
+
 /** Eventos de un ADMIN, incluidos los finalizados y borrados (para `puedeCrearEvento`). */
 export async function getEventosDelOrganizador(
   db: SQLiteDatabase,
@@ -215,7 +320,20 @@ export async function getPendingMapUploads(db: SQLiteDatabase): Promise<Evento[]
      FROM eventos
      WHERE deleted_at IS NULL
        AND mapa_sync_status = 'pending'
+       AND mapa_eliminar_pendiente = 0
        AND mapa_local_uri IS NOT NULL
+     ORDER BY updated_at ASC`,
+  );
+}
+
+export async function getPendingMapRemovals(db: SQLiteDatabase): Promise<Evento[]> {
+  return db.getAllAsync<Evento>(
+    `SELECT ${EVENTO_COLUMNS}
+     FROM eventos
+     WHERE deleted_at IS NULL
+       AND mapa_sync_status = 'pending'
+       AND mapa_eliminar_pendiente = 1
+       AND mapa_local_uri IS NULL
      ORDER BY updated_at ASC`,
   );
 }
@@ -226,6 +344,7 @@ export async function getRemoteMapEvents(db: SQLiteDatabase): Promise<Evento[]> 
     `SELECT ${EVENTO_COLUMNS}
      FROM eventos
      WHERE deleted_at IS NULL AND mapa_path IS NOT NULL
+       AND mapa_eliminar_pendiente = 0
      ORDER BY updated_at ASC`,
   );
 }
@@ -238,7 +357,7 @@ export async function markMapDownloadPending(
 ): Promise<void> {
   await db.runAsync(
     `UPDATE eventos
-     SET mapa_local_uri = NULL, mapa_sync_status = 'pending'
+    SET mapa_local_uri = NULL, mapa_sync_status = 'pending', mapa_eliminar_pendiente = 0
      WHERE id = ? AND mapa_path = ?`,
     id,
     remotePath,
@@ -256,6 +375,7 @@ export async function markMapUploaded(
   const result = await db.runAsync(
     `UPDATE eventos
      SET mapa_path = ?, mapa_sync_status = 'synced',
+         mapa_eliminar_pendiente = 0,
          sync_status = CASE WHEN updated_at = ? THEN 'synced' ELSE sync_status END
      WHERE id = ? AND updated_at = ? AND mapa_local_uri = ? AND mapa_sync_status = 'pending'`,
     remotePath,
@@ -263,6 +383,26 @@ export async function markMapUploaded(
     id,
     updatedAtLeido,
     localUri,
+  );
+  return result.changes > 0;
+}
+
+export async function markMapRemoved(
+  db: SQLiteDatabase,
+  id: string,
+  updatedAtLeido: string,
+  previousRemotePath: string | null,
+): Promise<boolean> {
+  const result = await db.runAsync(
+    `UPDATE eventos
+     SET mapa_path = NULL, mapa_sync_status = 'none', mapa_eliminar_pendiente = 0,
+         sync_status = CASE WHEN updated_at = ? THEN 'synced' ELSE sync_status END
+     WHERE id = ? AND updated_at = ? AND mapa_path IS ?
+       AND mapa_local_uri IS NULL AND mapa_eliminar_pendiente = 1`,
+    updatedAtLeido,
+    id,
+    updatedAtLeido,
+    previousRemotePath,
   );
   return result.changes > 0;
 }
@@ -276,7 +416,7 @@ export async function markMapDownloaded(
 ): Promise<boolean> {
   const result = await db.runAsync(
     `UPDATE eventos
-     SET mapa_local_uri = ?, mapa_sync_status = 'synced'
+     SET mapa_local_uri = ?, mapa_sync_status = 'synced', mapa_eliminar_pendiente = 0
      WHERE id = ? AND mapa_path = ?`,
     localUri,
     id,
@@ -364,6 +504,7 @@ export async function applyRemoteEventos(db: SQLiteDatabase, rows: RemoteEvento[
              WHEN eventos.mapa_path IS excluded.mapa_path THEN eventos.mapa_sync_status
              ELSE 'pending'
            END,
+           mapa_eliminar_pendiente = 0,
            mapa_path = excluded.mapa_path,
            finalizado_at = excluded.finalizado_at,
            updated_at = excluded.updated_at,

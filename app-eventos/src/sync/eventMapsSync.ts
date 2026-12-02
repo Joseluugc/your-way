@@ -2,9 +2,11 @@ import { File } from 'expo-file-system';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import {
   getPendingMapUploads,
+  getPendingMapRemovals,
   getRemoteMapEvents,
   markMapDownloaded,
   markMapDownloadPending,
+  markMapRemoved,
   markMapUploaded,
   toRemoteEventoPayload,
   type Evento,
@@ -22,7 +24,8 @@ import { supabase } from '../lib/supabase';
 export interface EventMapRemotePort {
   ensureEvent(evento: Evento): Promise<void>;
   upload(path: string, localUri: string, mimeType: string): Promise<void>;
-  updateMapPath(eventId: string, path: string): Promise<void>;
+  updateMapPath(eventId: string, path: string | null): Promise<void>;
+  deleteMapObject(path: string): Promise<void>;
   createSignedUrl(path: string): Promise<string>;
 }
 
@@ -61,6 +64,10 @@ const remotePort: EventMapRemotePort = {
       throw new Error('Supabase no confirmó la actualización de la ruta del plano.');
     }
   },
+  async deleteMapObject(path) {
+    const { error } = await supabase.storage.from('event-maps').remove([path]);
+    if (error) throw error;
+  },
   async createSignedUrl(path) {
     const { data, error } = await supabase.storage.from('event-maps').createSignedUrl(path, 300);
     if (error) throw error;
@@ -91,7 +98,22 @@ export async function syncEventMaps(
     await ports.remote.ensureEvent(evento);
     await ports.remote.upload(remotePath, localUri, mimeType);
     await ports.remote.updateMapPath(evento.id, remotePath);
-    await markMapUploaded(db, evento.id, evento.updated_at, localUri, remotePath);
+    const stored = await markMapUploaded(db, evento.id, evento.updated_at, localUri, remotePath);
+    if (stored && evento.mapa_path && evento.mapa_path !== remotePath) {
+      await ports.remote.deleteMapObject(evento.mapa_path);
+    }
+  }
+
+  for (const evento of await getPendingMapRemovals(db)) {
+    const previousPath = evento.mapa_path;
+    if (previousPath) {
+      validarRutaRemotaMapa(evento.id, previousPath);
+      await ports.remote.updateMapPath(evento.id, null);
+    }
+    const stored = await markMapRemoved(db, evento.id, evento.updated_at, previousPath);
+    if (stored && previousPath) {
+      await ports.remote.deleteMapObject(previousPath);
+    }
   }
 
   for (const evento of await getRemoteMapEvents(db)) {

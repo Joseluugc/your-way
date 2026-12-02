@@ -1,6 +1,7 @@
 import React from 'react';
+import { Image } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
-import { describe, expect, it, jest } from '@jest/globals';
+import { afterEach as afterEachJest, describe, expect, it, jest } from '@jest/globals';
 import EventMapCanvas from '../../src/components/EventMapCanvas';
 import type { Stand, ZoneOccupancy } from '../../src/domain/map/mapTypes';
 
@@ -28,6 +29,13 @@ const ZONE: ZoneOccupancy = {
   occupancy_percentage: 0,
   level: 'available',
 };
+
+const originalGetSize = Image.getSize;
+
+afterEachJest(() => {
+  jest.restoreAllMocks();
+  Object.defineProperty(Image, 'getSize', { configurable: true, writable: true, value: originalGetSize });
+});
 
 describe('EventMapCanvas ficha de detalle', () => {
   it('abre y permite editar la ficha de un estand', async () => {
@@ -77,5 +85,69 @@ describe('EventMapCanvas ficha de detalle', () => {
     fireEvent.press(editButton);
 
     expect(onEditZone).toHaveBeenCalledWith(ZONE.zone);
+  });
+
+  it('proyecta stands y zonas sobre el plano y conserva una transformación SVG común al hacer zoom', async () => {
+    Object.defineProperty(Image, 'getSize', {
+      configurable: true,
+      value: () => Promise.resolve({ width: 1600, height: 900 }),
+    });
+    const zone = {
+      ...ZONE,
+      zone: { ...ZONE.zone, map_x: 100, map_y: 0 },
+    };
+    const view = await render(
+      <EventMapCanvas
+        mapImageUri="file:///documents/plano.jpg"
+        stands={[{ ...STAND, map_x: 20, map_y: 30 }]}
+        zones={[zone]}
+        occupancyDataSource="cache"
+        lastUpdatedAt={null}
+      />,
+    );
+
+    await waitFor(() => expect(view.getByTestId('event-map-image')).toBeTruthy());
+    expect(view.getByTestId('event-map-image').props).toMatchObject({
+      x: 0,
+      y: 118.75,
+      width: 1000,
+      height: 562.5,
+    });
+    expect(view.getByTestId('map-stand-pin-550e8400-e29b-41d4-a716-446655440001').props)
+      .toMatchObject({ cx: 200, cy: 287.5 });
+    expect(view.getByTestId('map-zone-pin-550e8400-e29b-41d4-a716-446655440011').props)
+      .toMatchObject({ cx: 1000, cy: 118.75 });
+
+    expect(view.getByLabelText('Zoom 100 por ciento')).toBeTruthy();
+    expect(view.getByTestId('map-stand-550e8400-e29b-41d4-a716-446655440001').parent)
+      .toBe(view.getByTestId('event-map-image').parent);
+    await fireEvent.press(view.getByLabelText('Aumentar zoom del mapa'));
+    expect(await view.findByLabelText('Zoom 125 por ciento')).toBeTruthy();
+    expect(view.getByTestId('event-map-image').parent).toBe(
+      view.getByTestId('map-stand-550e8400-e29b-41d4-a716-446655440001').parent,
+    );
+    expect(view.getByTestId('map-zone-550e8400-e29b-41d4-a716-446655440011').parent)
+      .toBe(view.getByTestId('event-map-image').parent);
+  });
+
+  it('si no se puede cargar la imagen conserva el plano vectorial y muestra el aviso', async () => {
+    Object.defineProperty(Image, 'getSize', {
+      configurable: true,
+      value: () => Promise.reject(new Error('archivo no disponible')),
+    });
+    const view = await render(
+      <EventMapCanvas
+        mapImageUri="file:///documents/ausente.jpg"
+        stands={[STAND]}
+        zones={[]}
+        occupancyDataSource="cache"
+        lastUpdatedAt={null}
+      />,
+    );
+
+    expect(await view.findByText('No se pudo cargar el plano; se muestra el mapa vectorial.'))
+      .toBeOnTheScreen();
+    expect(view.getByTestId('event-map-vector-fallback')).toBeTruthy();
+    expect(view.queryByTestId('event-map-image')).toBeNull();
   });
 });

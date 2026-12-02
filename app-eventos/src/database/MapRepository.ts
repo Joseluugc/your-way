@@ -4,7 +4,8 @@ import type {
   MapSyncRepositoryPort,
   RemoteMapSnapshot,
 } from '../domain/map/syncMapAndOccupancy';
-import type { Evento } from './eventQueries';
+import type { Evento } from './eventQueries.ts';
+import { getEventos } from './eventQueries.ts';
 
 interface SyncStateRow {
   last_synced_at: string;
@@ -36,14 +37,7 @@ export class MapRepository implements MapSyncRepositoryPort {
   }
 
   getEvents(): Promise<Evento[]> {
-    return this.database.getAllAsync<Evento>(`
-      SELECT id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
-             codigo, codigo_staff, organizador_id, finalizado_at,
-             updated_at, deleted_at, sync_status
-      FROM eventos
-      WHERE deleted_at IS NULL
-      ORDER BY fecha_inicio, titulo COLLATE NOCASE
-    `);
+    return getEventos(this.database);
   }
 
   getPendingStands(eventId?: string | null): Promise<Stand[]> {

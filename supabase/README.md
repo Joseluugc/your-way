@@ -16,8 +16,9 @@ Ejecutar en el **SQL Editor** de Supabase, en este orden:
 | 6 | `migrations/0006_spec03_realtime_notifications_zones.sql` | Vinculación de salas al evento, políticas RLS por pertenencia/organización, aforo Realtime sin exponer `user_id`, notificaciones y tokens push (Spec 03) |
 | 7 | `migrations/0007_eventos_aforo_mapa.sql` | Aforo global positivo y ruta del plano del evento (Spec 11) |
 | 8 | `migrations/0008_event_maps_capacity.sql` | Bucket privado `event-maps` y RLS de Storage; RPC `unirse_a_evento` serializada y limitada por `aforo_global` (Spec 11) |
-| 9 | `seed.sql` | Datos de la demo en vivo (Spec 06), organizadora y miembros del evento demo `YWDEMO` con su rol (Spec 08 y 09b) |
-| 10 | `seed_auth.sql` | **Solo en el proyecto de desarrollo.** Cuentas de login de Elena (ADMIN), Ana (ATTENDEE), María (VIP), Carlos (EXHIBITOR), Irene (ADMIN), Hugo y Nora (USER) (Spec 08 y 09b) |
+| 9 | `migrations/0009_event_map_edit_policy.sql` | Impide editar eventos finalizados o borrados y conserva el borrado lógico del organizador (Spec 11) |
+| 10 | `seed.sql` | Datos de la demo en vivo (Spec 06), organizadora y miembros del evento demo `YWDEMO` con su rol (Spec 08 y 09b) |
+| 11 | `seed_auth.sql` | **Solo en el proyecto de desarrollo.** Cuentas de login de Elena (ADMIN), Ana (ATTENDEE), María (VIP), Carlos (EXHIBITOR), Irene (ADMIN), Hugo y Nora (USER) (Spec 08 y 09b) |
 
 Comprobaciones en `verificacion/`: `01_estructura_y_seed.sql` (Spec 06), `02_rls.sql` (sin DELETE), `03_union_eventos.sql` (Spec 09b) y `04_storage_aforo_global.sql` (Spec 11; verifica Storage y aforo). Las comprobaciones de unión y aforo simulan usuarios y deshacen los cambios al terminar.
 
@@ -32,7 +33,7 @@ Roles (Spec 09b):
 - **Por evento** (`evento_miembros.rol`): `STAFF` o `ATTENDEE` según el código con el que se une (`codigo_staff` o `codigo`); el organizador cambia el rol de cada miembro (así se asignan `VIP` y `EXHIBITOR`).
 - El `ADMIN` no es miembro de su evento: lo ve por `eventos.organizador_id`.
 
-- `../schema.sql` es el esquema base completo, equivalente a aplicar las migraciones. Un cambio de esquema nuevo va en un fichero numerado nuevo (`0008_…`); nunca se edita una migración ya aplicada.
+- `../schema.sql` es el esquema base completo, equivalente a aplicar las migraciones. Un cambio de esquema nuevo va en un fichero numerado nuevo; nunca se edita una migración ya aplicada.
 - `seed.sql` es idempotente: usa UUID fijos e `INSERT … ON CONFLICT (id)`; el evento demo solo actualiza su `aforo_global` al valor definido por el seed.
 - En modo desarrollo, la app carga los mismos datos con los mismos UUID (`app-eventos/src/database/demoSeedData.ts`). El test `app-eventos/tests/demoSeed.test.mjs` falla si `seed.sql` y ese fichero divergen.
 

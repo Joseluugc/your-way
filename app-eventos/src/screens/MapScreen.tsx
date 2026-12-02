@@ -85,6 +85,7 @@ export default function MapScreen() {
   const lastUpdatedAt = snapshot?.last_synced_at ?? null;
   const mapStands = snapshot?.stands ?? [];
   const mapZones = snapshot?.zones ?? [];
+  const activeEvent = events.find((event) => event.id === activeEventId) ?? null;
   const notificationZones = mapZones.map((occupancy) => occupancy.zone);
   const occupancyDataSource =
     syncStatus === 'realtime' && !isOffline ? 'realtime' : 'cache';
@@ -472,6 +473,7 @@ export default function MapScreen() {
         <EventMapCanvas
           stands={mapStands}
           zones={mapZones}
+          mapImageUri={activeEvent?.mapa_local_uri ?? null}
           occupancyDataSource={occupancyDataSource}
           lastUpdatedAt={lastUpdatedAt}
           loading={loading}

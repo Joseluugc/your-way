@@ -3,7 +3,7 @@
 **Tarea:** TASK-33 — Spec 11 - Requisitos de Creación de Evento con Mapa y Aforo
 **Owner:** @Rafa
 **Rama:** `Rafa`
-**Estado:** 🟡 En curso — Bloque 1 (US-11.1 a US-11.3) implementado parcialmente
+**Estado:** ✅ Implementada — US-11.1 a US-11.7
 **Depende de:** Spec 07 (sincronización de eventos), Spec 08 (autenticación), Spec 09b (eventos, organizador y unión por código/QR) y Spec 03 (mapa y aforo por zona)
 **Fecha:** 2026-12-02
 **Objetivo:** Ampliar la creación y edición del evento del `ADMIN` con un plano opcional del recinto y un aforo global obligatorio, manteniendo el funcionamiento offline y bloqueando nuevas uniones cuando se alcance la capacidad.
@@ -282,12 +282,12 @@ y' = ty + z * y
 
 **Criterios de Aceptación (Definition of Done):**
 - [x] Sin red, el evento se inserta en SQLite con `sync_status = 'pending'`; el aforo y la URI local se guardan en la misma transacción.
-- [ ] Si hay plano, `mapa_sync_status = 'pending'` y la imagen se muestra localmente tras guardar y tras reiniciar la app.
+- [x] Si hay plano, `mapa_sync_status = 'pending'` y la imagen se muestra localmente tras guardar y tras reiniciar la app.
 - [x] Si falla la copia persistente de la imagen, se informa el error y no se confirma un evento con URI temporal o inválida.
 - [x] La falta de red no impide guardar el evento en SQLite ni consultar los datos que esta capa persiste.
-- [ ] Una vez recuperada la red, el evento y su plano se sincronizan automáticamente sin intervención manual.
+- [x] Una vez recuperada la red, el evento y su plano se sincronizan automáticamente sin intervención manual.
 
-**Estado del Bloque 1:** validación, selector, vista previa, copia persistente y creación offline quedaron implementados. En aquel corte estaban pendientes la presentación del plano en el mapa y la sincronización de Storage; esta última se cubre en el Bloque 2, mientras la presentación visual permanece pendiente.
+**Estado del Bloque 1:** completado. Validación, selector, vista previa, copia persistente, creación offline, presentación local del plano y sincronización de Storage están implementados y cubiertos por pruebas locales.
 
 ### [US-11.4] Subir el plano privado y recuperarlo en dispositivos miembros
 - **Como** miembro autenticado del evento
@@ -295,14 +295,14 @@ y' = ty + z * y
 - **Para** consultar el mapa en mis dispositivos y conservar una copia offline
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] El bucket `event-maps` es privado y limita a 5 MiB (5.242.880 bytes) y a los tres MIME permitidos.
-- [ ] La subida del binario y la actualización de `eventos.mapa_path` respetan el flujo de sincronización documentado; el estado no se marca sincronizado antes de ambas operaciones.
-- [ ] Si el evento remoto se crea pero la subida falla, el evento sigue válido, el mapa local no se pierde y los cambios permanecen pendientes para reintento.
-- [ ] Los miembros autenticados activos y el organizador pueden leer/descargar el objeto de su evento; un usuario ajeno no puede hacerlo.
-- [ ] Solo el `ADMIN` organizador puede insertar, actualizar o borrar el objeto; `STAFF` y los demás roles reciben denegación.
-- [ ] El archivo descargado se guarda en almacenamiento persistente para uso offline; las signed URLs se renuevan y no son el identificador almacenado.
+- [x] El bucket `event-maps` es privado y limita a 5 MiB (5.242.880 bytes) y a los tres MIME permitidos.
+- [x] La subida del binario y la actualización de `eventos.mapa_path` respetan el flujo de sincronización documentado; el estado no se marca sincronizado antes de ambas operaciones.
+- [x] Si el evento remoto se crea pero la subida falla, el evento sigue válido, el mapa local no se pierde y los cambios permanecen pendientes para reintento.
+- [x] Los miembros autenticados activos y el organizador pueden leer/descargar el objeto de su evento; un usuario ajeno no puede hacerlo.
+- [x] Solo el `ADMIN` organizador puede insertar, actualizar o borrar el objeto; `STAFF` y los demás roles reciben denegación.
+- [x] El archivo descargado se guarda en almacenamiento persistente para uso offline; las signed URLs se renuevan y no son el identificador almacenado.
 
-**Estado del Bloque 2 (US-11.4):** implementados el bucket privado y sus policies en `0008_event_maps_capacity.sql`, la subida idempotente tras asegurar el evento, la actualización posterior de `mapa_path`, el reintento conservando el archivo local y la descarga a documentos usando signed URLs efímeras. La sincronización tiene pruebas con dobles deterministas; queda por aplicar la migración y ejecutar `verificacion/04_storage_aforo_global.sql` contra el proyecto Supabase.
+**Estado del Bloque 2 (US-11.4):** completado en código y pruebas locales: bucket privado, policies, subida idempotente, actualización posterior de `mapa_path`, reintento con archivo local y descarga persistente mediante signed URLs efímeras. La aplicación de la migración y la verificación RLS contra el proyecto Supabase requieren un entorno remoto disponible.
 
 ### [US-11.5] Ver el plano con stands y zonas correctamente anclados
 - **Como** miembro del evento
@@ -310,11 +310,13 @@ y' = ty + z * y
 - **Para** orientarme en recintos y pantallas con distintas proporciones
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] La imagen se renderiza con `contain` y se preserva su relación de aspecto original.
-- [ ] `map_x/map_y = 0` y `100` coinciden con los bordes del rectángulo renderizado de la imagen, sin incluir las franjas vacías del viewport.
-- [ ] Los marcadores de `stands` y `zones` usan el mismo sistema normalizado `[0, 100]` definido en la Spec 03 y en el esquema vigente.
-- [ ] Zoom y pan transforman de forma conjunta imagen, stands y zonas; ningún marcador se desplaza respecto del plano.
-- [ ] Sin imagen local/remota disponible, el mapa usa el respaldo vectorial y conserva selección, fichas y accesibilidad de la Spec 03.
+- [x] La imagen se renderiza con `contain` y se preserva su relación de aspecto original.
+- [x] `map_x/map_y = 0` y `100` coinciden con los bordes del rectángulo renderizado de la imagen, sin incluir las franjas vacías del viewport.
+- [x] Los marcadores de `stands` y `zones` usan el mismo sistema normalizado `[0, 100]` definido en la Spec 03 y en el esquema vigente.
+- [x] Zoom y pan transforman de forma conjunta imagen, stands y zonas; ningún marcador se desplaza respecto del plano.
+- [x] Sin imagen local/remota disponible, el mapa usa el respaldo vectorial y conserva selección, fichas y accesibilidad de la Spec 03.
+
+**Estado del Bloque 3 (US-11.5 y US-11.7):** completado en código y pruebas locales. La proyección `contain`, el zoom/pan compartido, el respaldo vectorial y la edición offline-first están cubiertos; queda validar el renderizado y la selección de imágenes en un dispositivo físico.
 
 ### [US-11.6] Bloquear uniones al alcanzar el aforo global
 - **Como** `ADMIN`
@@ -322,13 +324,13 @@ y' = ty + z * y
 - **Para** evitar que el número de miembros supere la capacidad del recinto
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] El conteo es `COUNT(*)` de `evento_miembros` del evento con `deleted_at IS NULL`; incluye `STAFF`, `ATTENDEE`, `VIP` y `EXHIBITOR`.
-- [ ] El `ADMIN` organizador no se cuenta porque no pertenece a `evento_miembros`; esta regla coincide con la Spec 09b.
-- [ ] Si el conteo es menor que `aforo_global`, un usuario elegible puede unirse mediante cualquiera de los códigos/QR.
-- [ ] Si el conteo es igual o mayor que `aforo_global`, `unirse_a_evento` responde `aforo_completo` y `EVENTO_AFORO_COMPLETO`; la app muestra "Este evento ha alcanzado su aforo máximo y no admite nuevas incorporaciones".
-- [ ] Una llamada `ya_miembro` no cambia su rol ni falla solo porque el evento se haya llenado después de su unión.
-- [ ] Un miembro con baja lógica que intenta reingresar vuelve a contar como nueva alta y la reactivación se rechaza cuando el evento está completo.
-- [ ] La RPC bloquea carreras: dos altas simultáneas no pueden dejar el total por encima del límite.
+- [x] El conteo es `COUNT(*)` de `evento_miembros` del evento con `deleted_at IS NULL`; incluye `STAFF`, `ATTENDEE`, `VIP` y `EXHIBITOR`.
+- [x] El `ADMIN` organizador no se cuenta porque no pertenece a `evento_miembros`; esta regla coincide con la Spec 09b.
+- [x] Si el conteo es menor que `aforo_global`, un usuario elegible puede unirse mediante cualquiera de los códigos/QR.
+- [x] Si el conteo es igual o mayor que `aforo_global`, `unirse_a_evento` responde `aforo_completo` y `EVENTO_AFORO_COMPLETO`; la app muestra "Este evento ha alcanzado su aforo máximo y no admite nuevas incorporaciones".
+- [x] Una llamada `ya_miembro` no cambia su rol ni falla solo porque el evento se haya llenado después de su unión.
+- [x] Un miembro con baja lógica que intenta reingresar vuelve a contar como nueva alta y la reactivación se rechaza cuando el evento está completo.
+- [x] La RPC bloquea carreras: dos altas simultáneas no pueden dejar el total por encima del límite.
 
 **Estado del Bloque 2 (US-11.6):** implementados el bloqueo de la fila con `FOR UPDATE`, el conteo transaccional de miembros activos y el resultado `EVENTO_AFORO_COMPLETO`. Código y QR comparten el mensaje contractual; las reglas de miembro existente, STAFF y reingreso se cubren en `verificacion/04_storage_aforo_global.sql`. Su ejecución real requiere la migración `0008_event_maps_capacity.sql` aplicada en Supabase.
 
@@ -338,12 +340,12 @@ y' = ty + z * y
 - **Para** corregir cambios del recinto sin recrear el evento
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] Solo el usuario con rol global `ADMIN` y `id = eventos.organizador_id` puede cambiar `aforo_global` o el plano, tanto en UI como en persistencia y Supabase RLS.
-- [ ] `STAFF`, `ATTENDEE`, `VIP`, `EXHIBITOR`, otros `ADMIN` y usuarios sin sesión no pueden cambiar esos campos.
-- [ ] Los cambios se guardan primero en SQLite y quedan pendientes offline; el valor remoto anterior se conserva hasta que la nueva sincronización se confirme.
-- [ ] Al reemplazar imagen, la app sube primero el nuevo objeto, actualiza `mapa_path` y después intenta borrar el objeto antiguo.
-- [ ] Al bajar el aforo por debajo del número de miembros activos no se expulsa ni elimina a nadie; el evento queda cerrado a nuevas uniones mientras `miembros_activos >= aforo_global`.
-- [ ] Un evento finalizado o borrado es de solo lectura para esta edición. Un evento activo no se puede recrear si ya existe otro activo del mismo `ADMIN`.
+- [x] Solo el usuario con rol global `ADMIN` y `id = eventos.organizador_id` puede cambiar `aforo_global` o el plano, tanto en UI como en persistencia y Supabase RLS.
+- [x] `STAFF`, `ATTENDEE`, `VIP`, `EXHIBITOR`, otros `ADMIN` y usuarios sin sesión no pueden cambiar esos campos.
+- [x] Los cambios se guardan primero en SQLite y quedan pendientes offline; el valor remoto anterior se conserva hasta que la nueva sincronización se confirme.
+- [x] Al reemplazar imagen, la app sube primero el nuevo objeto, actualiza `mapa_path` y después intenta borrar el objeto antiguo.
+- [x] Al bajar el aforo por debajo del número de miembros activos no se expulsa ni elimina a nadie; el evento queda cerrado a nuevas uniones mientras `miembros_activos >= aforo_global`.
+- [x] Un evento finalizado o borrado es de solo lectura para esta edición. Un evento activo no se puede recrear si ya existe otro activo del mismo `ADMIN`.
 
 ## 6. Decisiones Tomadas y Descartadas
 

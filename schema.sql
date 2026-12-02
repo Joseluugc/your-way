@@ -824,5 +824,14 @@ USING (
 
 DROP POLICY eventos_update ON eventos;
 CREATE POLICY eventos_update ON eventos FOR UPDATE TO authenticated
-  USING (is_admin() AND organizador_id = auth.uid())
-  WITH CHECK (is_admin() AND organizador_id = auth.uid());
+  USING (
+    is_admin()
+    AND organizador_id = auth.uid()
+    AND deleted_at IS NULL
+    AND finalizado_at IS NULL
+  )
+  WITH CHECK (
+    is_admin()
+    AND organizador_id = auth.uid()
+    AND (deleted_at IS NOT NULL OR finalizado_at IS NULL)
+  );

@@ -212,6 +212,7 @@ test('persists pending stands offline, isolates them by event, and uploads each 
       id: '650e8400-e29b-41d4-a716-446655440991',
       name: 'Estand de otro evento',
       evento_id: MAP_SEED_EVENT_IDS[1],
+      zone_id: null,
     };
     await repository.saveStand(standFromOtherEvent);
     assert.equal(created.sync_status, 'PENDING');

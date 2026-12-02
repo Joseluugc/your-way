@@ -11,12 +11,21 @@ export type NuevoEvento = {
   fecha_fin: string; // ISO 8601 (UTC)
   ubicacion: string;
   descripcion: string | null;
+  /** Spec 09: código de asistentes y de staff, generados en el móvil (NULL en eventos antiguos). */
+  codigo: string | null;
+  codigo_staff: string | null;
+  /** Spec 09: ADMIN que creó el evento. */
+  organizador_id: string | null;
 };
 
-/** Fila tal como viene de Supabase: `updated_at` lo asigna el servidor. */
+/**
+ * Fila tal como viene de Supabase: `updated_at` lo asigna el servidor. `finalizado_at` (Spec 09)
+ * solo se baja: lo cambia la RPC `finalizar_evento`.
+ */
 export type RemoteEvento = NuevoEvento & {
   updated_at: string;
   deleted_at: string | null;
+  finalizado_at: string | null;
 };
 
 export type Evento = RemoteEvento & {
@@ -26,7 +35,8 @@ export type Evento = RemoteEvento & {
 const EVENTOS_SCOPE = 'eventos';
 
 const EVENTO_COLUMNS =
-  'id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, updated_at, deleted_at, sync_status';
+  'id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, codigo, codigo_staff, ' +
+  'organizador_id, finalizado_at, updated_at, deleted_at, sync_status';
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -54,8 +64,14 @@ export async function insertEvent(db: SQLiteDatabase, evento: NuevoEvento): Prom
   }
 
   await db.runAsync(
-    `INSERT INTO eventos (id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, updated_at, sync_status)
-     VALUES ($id, $titulo, $fechaInicio, $fechaFin, $ubicacion, $descripcion, $updatedAt, 'pending')`,
+    `INSERT INTO eventos (
+       id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
+       codigo, codigo_staff, organizador_id, updated_at, sync_status
+     )
+     VALUES (
+       $id, $titulo, $fechaInicio, $fechaFin, $ubicacion, $descripcion,
+       $codigo, $codigoStaff, $organizadorId, $updatedAt, 'pending'
+     )`,
     {
       $id: evento.id,
       $titulo: evento.titulo,
@@ -63,8 +79,41 @@ export async function insertEvent(db: SQLiteDatabase, evento: NuevoEvento): Prom
       $fechaFin: evento.fecha_fin,
       $ubicacion: evento.ubicacion,
       $descripcion: evento.descripcion,
+      $codigo: evento.codigo,
+      $codigoStaff: evento.codigo_staff,
+      $organizadorId: evento.organizador_id,
       $updatedAt: nowIso(),
     },
+  );
+}
+
+/** Eventos de un ADMIN, incluidos los finalizados y borrados (para `puedeCrearEvento`). */
+export async function getEventosDelOrganizador(
+  db: SQLiteDatabase,
+  organizadorId: string,
+): Promise<{ finalizado_at: string | null; deleted_at: string | null }[]> {
+  return db.getAllAsync(
+    'SELECT finalizado_at, deleted_at FROM eventos WHERE organizador_id = ?',
+    organizadorId,
+  );
+}
+
+/**
+ * Sustituye los códigos de un evento pendiente que chocaron con los de otro evento en Supabase
+ * (error 23505). La fila sigue `pending` y se reintenta en la siguiente sincronización.
+ */
+export async function reasignarCodigos(
+  db: SQLiteDatabase,
+  id: string,
+  codigos: { codigo: string; codigoStaff: string },
+): Promise<void> {
+  await db.runAsync(
+    `UPDATE eventos SET codigo = ?, codigo_staff = ?, updated_at = ?, sync_status = 'pending'
+     WHERE id = ?`,
+    codigos.codigo,
+    codigos.codigoStaff,
+    nowIso(),
+    id,
   );
 }
 
@@ -87,6 +136,19 @@ export async function deleteEvent(db: SQLiteDatabase, id: string): Promise<void>
     now,
     id,
   );
+}
+
+/**
+ * Refleja en local un evento recién finalizado con la RPC `finalizar_evento` (Spec 09), sin
+ * esperar a la bajada. No lo marca `pending`: `finalizado_at` no se sube, y la siguiente
+ * sincronización trae el valor del servidor.
+ */
+export async function marcarEventoFinalizado(
+  db: SQLiteDatabase,
+  id: string,
+  finalizadoAt: string,
+): Promise<void> {
+  await db.runAsync('UPDATE eventos SET finalizado_at = ? WHERE id = ?', finalizadoAt, id);
 }
 
 /** Eventos con cambios locales sin subir, incluidos los borrados. */
@@ -125,14 +187,24 @@ export async function applyRemoteEventos(db: SQLiteDatabase, rows: RemoteEvento[
       if (!shouldApplyRemote(local)) continue;
 
       await db.runAsync(
-        `INSERT INTO eventos (id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, updated_at, deleted_at, sync_status)
-         VALUES ($id, $titulo, $fechaInicio, $fechaFin, $ubicacion, $descripcion, $updatedAt, $deletedAt, 'synced')
+        `INSERT INTO eventos (
+           id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
+           codigo, codigo_staff, organizador_id, finalizado_at, updated_at, deleted_at, sync_status
+         )
+         VALUES (
+           $id, $titulo, $fechaInicio, $fechaFin, $ubicacion, $descripcion,
+           $codigo, $codigoStaff, $organizadorId, $finalizadoAt, $updatedAt, $deletedAt, 'synced'
+         )
          ON CONFLICT(id) DO UPDATE SET
            titulo = excluded.titulo,
            fecha_inicio = excluded.fecha_inicio,
            fecha_fin = excluded.fecha_fin,
            ubicacion = excluded.ubicacion,
            descripcion = excluded.descripcion,
+           codigo = excluded.codigo,
+           codigo_staff = excluded.codigo_staff,
+           organizador_id = excluded.organizador_id,
+           finalizado_at = excluded.finalizado_at,
            updated_at = excluded.updated_at,
            deleted_at = excluded.deleted_at,
            sync_status = 'synced'`,
@@ -143,6 +215,10 @@ export async function applyRemoteEventos(db: SQLiteDatabase, rows: RemoteEvento[
           $fechaFin: row.fecha_fin,
           $ubicacion: row.ubicacion,
           $descripcion: row.descripcion,
+          $codigo: row.codigo,
+          $codigoStaff: row.codigo_staff,
+          $organizadorId: row.organizador_id,
+          $finalizadoAt: row.finalizado_at,
           $updatedAt: row.updated_at,
           $deletedAt: row.deleted_at,
         },
@@ -158,6 +234,14 @@ export async function getEventosCursor(db: SQLiteDatabase): Promise<string | nul
     EVENTOS_SCOPE,
   );
   return row?.last_synced_at ?? null;
+}
+
+/**
+ * Olvida el cursor de bajada para volver a bajar todos los eventos visibles (Spec 09): un
+ * evento al que el usuario acaba de unirse puede tener un `updated_at` anterior al cursor.
+ */
+export async function borrarCursorEventos(db: SQLiteDatabase): Promise<void> {
+  await db.runAsync('DELETE FROM local_sync_state WHERE scope = ?', EVENTOS_SCOPE);
 }
 
 export async function setEventosCursor(db: SQLiteDatabase, value: string): Promise<void> {

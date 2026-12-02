@@ -1,5 +1,5 @@
 -- Esquema base de la base central (Supabase / PostgreSQL).
--- Refleja el resultado de aplicar supabase/migrations/0001 a 0004 sobre el esquema inicial.
+-- Refleja el resultado de aplicar supabase/migrations/0001 a 0006 sobre el esquema inicial.
 -- Datos de la demo: supabase/seed.sql.
 
 -- Extensión usada por el valor por defecto de `eventos.id`.
@@ -18,13 +18,16 @@ $$;
 --   created_at, updated_at (cursor de sincronización) y deleted_at (borrado lógico, NULL = activo).
 
 -- 1. Usuarios y Roles
+-- Rol por evento (evento_miembros.rol) y rol requerido de cada zona (Spec 09).
 CREATE TYPE user_role AS ENUM ('ATTENDEE', 'VIP', 'STAFF', 'EXHIBITOR');
+-- Rol global (Spec 09): solo un ADMIN crea eventos; quien se registra es USER.
+CREATE TYPE rol_global AS ENUM ('ADMIN', 'USER');
 
 CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name VARCHAR(100) NOT NULL,
     email VARCHAR(150) UNIQUE NOT NULL,
-    role user_role NOT NULL DEFAULT 'ATTENDEE',
+    role rol_global NOT NULL DEFAULT 'USER',
     company VARCHAR(100),
     linkedin_url VARCHAR(255),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -51,6 +54,9 @@ CREATE TABLE zones (
     max_capacity INT NOT NULL,
     current_capacity INT DEFAULT 0,
     required_role user_role DEFAULT 'ATTENDEE',
+    evento_id UUID,
+    map_x FLOAT,
+    map_y FLOAT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at TIMESTAMPTZ
@@ -130,7 +136,10 @@ CREATE TABLE eventos (
     fecha_fin TIMESTAMPTZ NOT NULL,
     ubicacion VARCHAR(255) NOT NULL,
     descripcion TEXT,
-    codigo VARCHAR(12) UNIQUE,  -- Spec 08: código para unirse (NULL = sin código)
+    codigo VARCHAR(12) UNIQUE,  -- Spec 08: código de asistentes para unirse (NULL = sin código)
+    codigo_staff VARCHAR(12) UNIQUE,  -- Spec 09: código de staff para unirse
+    organizador_id UUID REFERENCES users(id),  -- Spec 09: ADMIN que lo creó
+    finalizado_at TIMESTAMPTZ,  -- Spec 09: NULL = activo
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at TIMESTAMPTZ,
     CONSTRAINT eventos_rango_fechas CHECK (fecha_fin > fecha_inicio)
@@ -138,6 +147,14 @@ CREATE TABLE eventos (
 
 CREATE INDEX idx_eventos_fecha_inicio ON eventos(fecha_inicio);
 CREATE INDEX idx_eventos_updated_at ON eventos(updated_at);
+-- Un ADMIN tiene como máximo un evento activo (Spec 09).
+CREATE UNIQUE INDEX eventos_un_activo_por_admin ON eventos (organizador_id)
+  WHERE finalizado_at IS NULL AND deleted_at IS NULL;
+
+ALTER TABLE zones
+  ADD CONSTRAINT zones_evento_id_fkey
+  FOREIGN KEY (evento_id) REFERENCES eventos(id) ON DELETE CASCADE;
+CREATE INDEX idx_zones_evento_id ON zones(evento_id);
 
 -- Sync (Spec 07): trigger y RLS en supabase/migrations/0001_eventos_sync.sql
 CREATE FUNCTION set_eventos_updated_at() RETURNS trigger
@@ -152,10 +169,8 @@ CREATE TRIGGER trg_eventos_updated_at
 BEFORE INSERT OR UPDATE ON eventos
 FOR EACH ROW EXECUTE FUNCTION set_eventos_updated_at();
 
+-- RLS por organizador y pertenencia: policies en la sección 12 (Spec 09), tras evento_miembros.
 ALTER TABLE eventos ENABLE ROW LEVEL SECURITY;
-CREATE POLICY eventos_select ON eventos FOR SELECT TO authenticated USING (true);
-CREATE POLICY eventos_insert ON eventos FOR INSERT TO authenticated WITH CHECK (true);
-CREATE POLICY eventos_update ON eventos FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
 
 -- Estand → evento (Spec 03; asegurado en 0003_core_audit.sql)
 ALTER TABLE stands ADD COLUMN evento_id UUID REFERENCES eventos(id) ON DELETE SET NULL;
@@ -193,8 +208,53 @@ END;
 $$;
 
 -- 10. Tabla de Notificaciones
--- Pendiente: el contrato de notificaciones lo define la Spec 03 (tipo, contenido,
--- zona relacionada y fecha). En local se cachean en `cached_notifications`.
+CREATE TYPE notification_type AS ENUM (
+    'ORGANIZATION_NOTICE',
+    'SCHEDULE_CHANGE',
+    'CAPACITY_ALERT'
+);
+
+CREATE TABLE notifications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    evento_id UUID REFERENCES eventos(id) ON DELETE CASCADE,
+    recipient_user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    type notification_type NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    content TEXT NOT NULL,
+    related_zone_id UUID REFERENCES zones(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at TIMESTAMPTZ
+);
+
+CREATE INDEX idx_notifications_evento_created ON notifications(evento_id, created_at DESC);
+
+CREATE TABLE device_push_tokens (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expo_push_token VARCHAR(255) NOT NULL,
+    platform VARCHAR(20) NOT NULL CHECK (platform IN ('android', 'ios', 'web')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at TIMESTAMPTZ,
+    UNIQUE (user_id, expo_push_token)
+);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'access_logs'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.access_logs;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'notifications'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.notifications;
+  END IF;
+END $$;
 
 -- 11. Gamificación, pasaporte digital y valoración (Spec 04)
 -- Migración: supabase/migrations/0002_gamification.sql (allí también se copian stamps/ratings).
@@ -341,11 +401,12 @@ CREATE POLICY roulette_spins_update ON roulette_spins FOR UPDATE TO authenticate
 CREATE POLICY gamification_config_select ON gamification_config FOR SELECT TO authenticated USING (true);
 CREATE POLICY gamification_config_insert ON gamification_config FOR INSERT TO authenticated WITH CHECK (true);
 
--- 12. Autenticación y roles (Spec 08, 0004_auth_roles.sql)
+-- 12. Autenticación, roles y unión a eventos (Spec 08, 0004_auth_roles.sql; Spec 09, 0005_eventos_roles_union.sql)
 -- Cada cuenta de Supabase Auth tiene su fila en `users` (users.id = auth.uid()).
 CREATE TABLE evento_miembros (
     evento_id  UUID NOT NULL REFERENCES eventos(id),
     user_id    UUID NOT NULL REFERENCES users(id),
+    rol        user_role NOT NULL DEFAULT 'ATTENDEE',  -- Spec 09: rol del usuario en el evento
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at TIMESTAMPTZ,
@@ -358,16 +419,80 @@ FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE INDEX idx_evento_miembros_updated_at ON evento_miembros (updated_at);
 CREATE INDEX idx_evento_miembros_user_id ON evento_miembros (user_id);
+-- Un evento a la vez por usuario (Spec 09).
+CREATE UNIQUE INDEX evento_miembros_un_evento_por_usuario ON evento_miembros (user_id)
+  WHERE deleted_at IS NULL;
 
-CREATE FUNCTION is_staff() RETURNS boolean
+-- Helpers de autorización (Spec 09, 0005_eventos_roles_union.sql).
+CREATE FUNCTION is_admin() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT EXISTS (
     SELECT 1 FROM users
-    WHERE id = auth.uid() AND role = 'STAFF' AND deleted_at IS NULL
+    WHERE id = auth.uid() AND role = 'ADMIN' AND deleted_at IS NULL
   );
 $$;
 
--- Registro: fila de `users` con rol fijo ATTENDEE.
+CREATE FUNCTION es_organizador(p_evento_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM eventos
+    WHERE id = p_evento_id AND organizador_id = auth.uid() AND deleted_at IS NULL
+  );
+$$;
+
+CREATE FUNCTION es_miembro(p_evento_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM evento_miembros
+    WHERE evento_id = p_evento_id AND user_id = auth.uid() AND deleted_at IS NULL
+  );
+$$;
+
+CREATE FUNCTION puede_gestionar_evento(p_evento_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT es_organizador(p_evento_id) OR EXISTS (
+    SELECT 1
+    FROM evento_miembros
+    WHERE evento_id = p_evento_id
+      AND user_id = auth.uid()
+      AND rol = 'STAFF'
+      AND deleted_at IS NULL
+  );
+$$;
+
+-- `codigo` y `codigo_staff` comparten espacio de unicidad (error 23505 si chocan).
+CREATE FUNCTION comprobar_codigos_evento() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NEW.codigo IS NULL AND NEW.codigo_staff IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtext('eventos_codigos'));
+
+  IF NEW.codigo IS NOT NULL AND NEW.codigo = NEW.codigo_staff THEN
+    RAISE EXCEPTION 'codigo y codigo_staff deben ser distintos'
+      USING ERRCODE = '23505', CONSTRAINT = 'eventos_codigos_distintos';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM eventos
+    WHERE id <> NEW.id
+      AND (codigo = NEW.codigo_staff OR codigo_staff = NEW.codigo)
+  ) THEN
+    RAISE EXCEPTION 'El código ya lo usa otro evento'
+      USING ERRCODE = '23505', CONSTRAINT = 'eventos_codigos_distintos';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_eventos_codigos
+BEFORE INSERT OR UPDATE OF codigo, codigo_staff ON eventos
+FOR EACH ROW EXECUTE FUNCTION comprobar_codigos_evento();
+
+-- Registro: fila de `users` con rol global fijo USER.
 CREATE FUNCTION handle_new_user() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
@@ -376,7 +501,7 @@ BEGIN
     NEW.id,
     COALESCE(NULLIF(trim(NEW.raw_user_meta_data->>'name'), ''), split_part(NEW.email, '@', 1)),
     NEW.email,
-    'ATTENDEE'
+    'USER'
   )
   ON CONFLICT (id) DO NOTHING;
   RETURN NEW;
@@ -387,14 +512,14 @@ CREATE TRIGGER on_auth_user_created
 AFTER INSERT ON auth.users
 FOR EACH ROW EXECUTE FUNCTION handle_new_user();
 
--- Solo un STAFF cambia `role` desde la API (el panel y el SQL Editor no se ven afectados).
+-- Solo un ADMIN cambia `role` desde la API (el panel y el SQL Editor no se ven afectados).
 CREATE FUNCTION proteger_role() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.role IS DISTINCT FROM OLD.role
      AND current_user IN ('authenticated', 'anon')
-     AND NOT is_staff() THEN
-    RAISE EXCEPTION 'Solo un STAFF puede cambiar el rol de un usuario'
+     AND NOT is_admin() THEN
+    RAISE EXCEPTION 'Solo un ADMIN puede cambiar el rol global de un usuario'
       USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
@@ -405,20 +530,200 @@ CREATE TRIGGER trg_users_proteger_role
 BEFORE UPDATE ON users
 FOR EACH ROW EXECUTE FUNCTION proteger_role();
 
--- RLS de `users`: SELECT para authenticated (bucle de arriba); UPDATE de la propia fila o STAFF;
+-- RPC de pertenencia (Spec 09). Únicas vías para escribir en evento_miembros desde un USER.
+-- Resultados de la unión, en este orden: es_admin, no_existe, finalizado, ya_miembro,
+-- en_otro_evento, unido.
+CREATE FUNCTION unirse_a_evento(p_codigo text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_uid    uuid := auth.uid();
+  v_codigo text := upper(regexp_replace(coalesce(p_codigo, ''), '[[:space:]-]', '', 'g'));
+  v_evento eventos%ROWTYPE;
+  v_rol    user_role;
+  v_actual user_role;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Necesitas iniciar sesión para unirte a un evento' USING ERRCODE = '42501';
+  END IF;
+
+  IF is_admin() THEN
+    RETURN jsonb_build_object('resultado', 'es_admin');
+  END IF;
+
+  SELECT * INTO v_evento FROM eventos
+  WHERE deleted_at IS NULL AND (codigo = v_codigo OR codigo_staff = v_codigo)
+  LIMIT 1;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('resultado', 'no_existe');
+  END IF;
+
+  IF v_evento.finalizado_at IS NOT NULL THEN
+    RETURN jsonb_build_object('resultado', 'finalizado');
+  END IF;
+
+  SELECT rol INTO v_actual FROM evento_miembros
+  WHERE evento_id = v_evento.id AND user_id = v_uid AND deleted_at IS NULL;
+  IF FOUND THEN
+    RETURN jsonb_build_object(
+      'resultado', 'ya_miembro', 'evento_id', v_evento.id, 'titulo', v_evento.titulo, 'rol', v_actual
+    );
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM evento_miembros WHERE user_id = v_uid AND deleted_at IS NULL) THEN
+    RETURN jsonb_build_object('resultado', 'en_otro_evento');
+  END IF;
+
+  v_rol := CASE WHEN v_evento.codigo_staff = v_codigo THEN 'STAFF' ELSE 'ATTENDEE' END;
+
+  BEGIN
+    INSERT INTO evento_miembros (evento_id, user_id, rol)
+    VALUES (v_evento.id, v_uid, v_rol)
+    ON CONFLICT (evento_id, user_id) DO UPDATE SET deleted_at = NULL, rol = EXCLUDED.rol;
+  EXCEPTION WHEN unique_violation THEN
+    RETURN jsonb_build_object('resultado', 'en_otro_evento');
+  END;
+
+  RETURN jsonb_build_object(
+    'resultado', 'unido', 'evento_id', v_evento.id, 'titulo', v_evento.titulo, 'rol', v_rol
+  );
+END;
+$$;
+
+CREATE FUNCTION abandonar_evento() RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Necesitas iniciar sesión para abandonar un evento' USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE evento_miembros SET deleted_at = now()
+  WHERE user_id = auth.uid() AND deleted_at IS NULL;
+END;
+$$;
+
+CREATE FUNCTION finalizar_evento(p_evento_id uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NOT es_organizador(p_evento_id) THEN
+    RAISE EXCEPTION 'Solo el organizador puede finalizar el evento' USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE eventos SET finalizado_at = COALESCE(finalizado_at, now()) WHERE id = p_evento_id;
+
+  UPDATE evento_miembros SET deleted_at = now()
+  WHERE evento_id = p_evento_id AND deleted_at IS NULL;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION is_admin(), es_organizador(uuid), es_miembro(uuid),
+  puede_gestionar_evento(uuid),
+  unirse_a_evento(text), abandonar_evento(), finalizar_evento(uuid)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION is_admin(), es_organizador(uuid), es_miembro(uuid),
+  puede_gestionar_evento(uuid),
+  unirse_a_evento(text), abandonar_evento(), finalizar_evento(uuid)
+  TO authenticated;
+
+-- RLS de `users`: SELECT para authenticated (bucle de arriba); UPDATE de la propia fila o ADMIN;
 -- sin INSERT desde el cliente (lo hace handle_new_user) y sin DELETE.
 DROP POLICY users_insert ON users;
 DROP POLICY users_update ON users;
 CREATE POLICY users_update ON users FOR UPDATE TO authenticated
-  USING (id = auth.uid() OR is_staff())
-  WITH CHECK (id = auth.uid() OR is_staff());
+  USING (id = auth.uid() OR is_admin())
+  WITH CHECK (id = auth.uid() OR is_admin());
 
--- RLS de `evento_miembros`: filas propias o STAFF; escritura solo STAFF; sin DELETE.
+-- RLS de `eventos` (Spec 09): el organizador y los miembros activos. Sin DELETE.
+CREATE POLICY eventos_select ON eventos FOR SELECT TO authenticated
+  USING (organizador_id = auth.uid() OR es_miembro(id));
+CREATE POLICY eventos_insert ON eventos FOR INSERT TO authenticated
+  WITH CHECK (is_admin() AND organizador_id = auth.uid());
+CREATE POLICY eventos_update ON eventos FOR UPDATE TO authenticated
+  USING (organizador_id = auth.uid())
+  WITH CHECK (organizador_id = auth.uid());
+
+-- RLS de `stands` (Spec 09): SELECT por organizador o pertenencia; INSERT y UPDATE del bucle.
+DROP POLICY stands_select ON stands;
+CREATE POLICY stands_select ON stands FOR SELECT TO authenticated
+  USING (evento_id IS NOT NULL AND (es_organizador(evento_id) OR es_miembro(evento_id)));
+DROP POLICY stands_insert ON stands;
+DROP POLICY stands_update ON stands;
+CREATE POLICY stands_insert ON stands FOR INSERT TO authenticated
+  WITH CHECK (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id));
+CREATE POLICY stands_update ON stands FOR UPDATE TO authenticated
+  USING (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id))
+  WITH CHECK (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id));
+
+-- RLS de `evento_miembros` (Spec 09): filas propias, del evento que organiza o del evento al
+-- que pertenece; sin INSERT desde el cliente (solo RPC); UPDATE (cambio de rol) solo el
+-- organizador; sin DELETE.
 ALTER TABLE evento_miembros ENABLE ROW LEVEL SECURITY;
 CREATE POLICY evento_miembros_select ON evento_miembros FOR SELECT TO authenticated
-  USING (user_id = auth.uid() OR is_staff());
-CREATE POLICY evento_miembros_insert ON evento_miembros FOR INSERT TO authenticated
-  WITH CHECK (is_staff());
+  USING (user_id = auth.uid() OR es_organizador(evento_id) OR es_miembro(evento_id));
 CREATE POLICY evento_miembros_update ON evento_miembros FOR UPDATE TO authenticated
-  USING (is_staff())
-  WITH CHECK (is_staff());
+  USING (es_organizador(evento_id))
+  WITH CHECK (es_organizador(evento_id));
+
+-- RLS del mapa, aforo y notificaciones (Spec 03; 0006_spec03_realtime_notifications_zones.sql).
+DROP POLICY zones_select ON zones;
+DROP POLICY IF EXISTS zones_insert ON zones;
+DROP POLICY IF EXISTS zones_update ON zones;
+CREATE POLICY zones_select ON zones FOR SELECT TO authenticated
+  USING (evento_id IS NOT NULL AND (es_organizador(evento_id) OR es_miembro(evento_id)));
+CREATE POLICY zones_insert ON zones FOR INSERT TO authenticated
+  WITH CHECK (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id));
+CREATE POLICY zones_update ON zones FOR UPDATE TO authenticated
+  USING (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id))
+  WITH CHECK (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id));
+
+DROP POLICY access_logs_select ON access_logs;
+CREATE POLICY access_logs_select ON access_logs FOR SELECT TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR EXISTS (
+      SELECT 1 FROM zones
+      WHERE zones.id = access_logs.zone_id
+        AND (es_organizador(zones.evento_id) OR es_miembro(zones.evento_id))
+    )
+  );
+REVOKE SELECT ON TABLE public.access_logs FROM PUBLIC, anon, authenticated;
+GRANT SELECT (id, zone_id, action, "timestamp", created_at, updated_at, deleted_at)
+  ON TABLE public.access_logs TO authenticated;
+
+CREATE TRIGGER trg_notifications_updated_at
+BEFORE INSERT OR UPDATE ON notifications
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE TRIGGER trg_device_push_tokens_updated_at
+BEFORE INSERT OR UPDATE ON device_push_tokens
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
+CREATE POLICY notifications_select ON notifications FOR SELECT TO authenticated
+  USING (
+    deleted_at IS NULL
+    AND (
+      recipient_user_id = auth.uid()
+      OR (evento_id IS NULL AND recipient_user_id IS NULL)
+      OR (
+        evento_id IS NOT NULL
+        AND (es_organizador(evento_id) OR es_miembro(evento_id))
+      )
+    )
+  );
+CREATE POLICY notifications_insert ON notifications FOR INSERT TO authenticated
+  WITH CHECK (
+    evento_id IS NOT NULL
+    AND recipient_user_id IS NULL
+    AND puede_gestionar_evento(evento_id)
+  );
+CREATE POLICY notifications_update ON notifications FOR UPDATE TO authenticated
+  USING (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id))
+  WITH CHECK (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id));
+
+ALTER TABLE device_push_tokens ENABLE ROW LEVEL SECURITY;
+CREATE POLICY device_push_tokens_select ON device_push_tokens FOR SELECT TO authenticated
+  USING (user_id = auth.uid());
+CREATE POLICY device_push_tokens_insert ON device_push_tokens FOR INSERT TO authenticated
+  WITH CHECK (user_id = auth.uid());
+CREATE POLICY device_push_tokens_update ON device_push_tokens FOR UPDATE TO authenticated
+  USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
+CREATE POLICY device_push_tokens_delete ON device_push_tokens FOR DELETE TO authenticated
+  USING (user_id = auth.uid());

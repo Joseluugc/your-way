@@ -1,4 +1,12 @@
-import { ROLES, type PerfilActivo, type Rol, type TipoErrorAuth } from './authTypes.ts';
+import {
+  ROLES_EVENTO,
+  ROLES_GLOBALES,
+  type EventoDelPerfil,
+  type PerfilActivo,
+  type RolEvento,
+  type RolGlobal,
+  type TipoErrorAuth,
+} from './authTypes.ts';
 
 export const AVISO_SESION_CADUCADA = 'Tu sesión ha caducado';
 
@@ -23,7 +31,10 @@ export function mensajeErrorAuth(tipo: TipoErrorAuth): string {
   return MENSAJES[tipo];
 }
 
-/** Lee el perfil guardado en el dispositivo; `null` si no hay o no tiene la forma esperada. */
+/**
+ * Lee el perfil guardado en el dispositivo; `null` si no hay o no tiene la forma esperada
+ * (por ejemplo, un perfil anterior a la Spec 09, con rol global STAFF y sin `evento`).
+ */
 export function parsearPerfil(json: string | null): PerfilActivo | null {
   if (!json) return null;
 
@@ -35,22 +46,38 @@ export function parsearPerfil(json: string | null): PerfilActivo | null {
   }
 
   if (typeof valor !== 'object' || valor === null) return null;
-  const { id, nombre, email, rol } = valor as Record<string, unknown>;
+  const { id, nombre, email, rol, evento } = valor as Record<string, unknown>;
   if (
     typeof id !== 'string' || id.length === 0 ||
     typeof nombre !== 'string' ||
     typeof email !== 'string' ||
-    !esRol(rol)
+    !esRolGlobal(rol)
   ) {
     return null;
   }
-  return { id, nombre, email, rol };
+  if (evento === null) return { id, nombre, email, rol, evento: null };
+
+  const eventoLeido = parsearEvento(evento);
+  return eventoLeido ? { id, nombre, email, rol, evento: eventoLeido } : null;
+}
+
+function parsearEvento(valor: unknown): EventoDelPerfil | null {
+  if (typeof valor !== 'object' || valor === null) return null;
+  const { id, titulo, rol } = valor as Record<string, unknown>;
+  if (typeof id !== 'string' || id.length === 0 || typeof titulo !== 'string' || !esRolEvento(rol)) {
+    return null;
+  }
+  return { id, titulo, rol };
 }
 
 export function serializarPerfil(perfil: PerfilActivo): string {
   return JSON.stringify(perfil);
 }
 
-export function esRol(valor: unknown): valor is Rol {
-  return typeof valor === 'string' && (ROLES as readonly string[]).includes(valor);
+export function esRolGlobal(valor: unknown): valor is RolGlobal {
+  return typeof valor === 'string' && (ROLES_GLOBALES as readonly string[]).includes(valor);
+}
+
+export function esRolEvento(valor: unknown): valor is RolEvento {
+  return typeof valor === 'string' && (ROLES_EVENTO as readonly string[]).includes(valor);
 }

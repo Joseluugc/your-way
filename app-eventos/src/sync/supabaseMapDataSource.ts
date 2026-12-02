@@ -16,8 +16,8 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
     await requireSession();
     const [standRows, zoneRows, accessLogRows] = await Promise.all([
       fetchTableRows('stands', 'id, name, owner_id, map_x, map_y, evento_id, zone_id'),
-      fetchTableRows('zones', 'id, name, max_capacity, current_capacity, required_role'),
-      fetchTableRows('access_logs', 'id, user_id, zone_id, action, timestamp'),
+      fetchTableRows('zones', 'id, name, max_capacity, current_capacity, required_role, evento_id, map_x, map_y'),
+      fetchTableRows('access_logs', 'id, zone_id, action, timestamp'),
     ]);
     const stands = standRows.map(parseStand);
     const accessLogs = accessLogRows.map(parseAccessLog);
@@ -40,7 +40,6 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
     if (stands.length === 0) {
       return;
     }
-
     await requireSession();
     const rows = stands.map(({ id, name, owner_id, map_x, map_y, evento_id, zone_id }) => ({
       id,
@@ -54,6 +53,25 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
     const { error } = await supabase.from('stands').upsert(rows, { onConflict: 'id' });
     if (error) {
       throw new Error(`No se pudieron sincronizar los estands pendientes: ${error.message}`);
+    }
+  }
+
+  async upsertZones(zones: readonly Zone[]): Promise<void> {
+    if (zones.length === 0) return;
+    await requireSession();
+    const rows = zones.map(({ id, name, max_capacity, required_role, evento_id, map_x, map_y }) => ({
+      id,
+      name,
+      max_capacity,
+      current_capacity: 0,
+      required_role,
+      evento_id,
+      map_x,
+      map_y,
+    }));
+    const { error } = await supabase.from('zones').upsert(rows, { onConflict: 'id' });
+    if (error) {
+      throw new Error(`No se pudieron sincronizar las salas pendientes: ${error.message}`);
     }
   }
 }
@@ -92,24 +110,34 @@ async function fetchTableRows(table: string, columns: string): Promise<unknown[]
   }
 }
 
+/**
+ * Usuarios relacionados con el plano. Spec 09: `users.role` ya es el rol global (ADMIN/USER);
+ * el `role` local es el rol del usuario en su evento (`evento_miembros.rol`). Si no es miembro
+ * de un evento visible para quien sincroniza (la RLS no devuelve la fila), se guarda ATTENDEE.
+ */
 async function fetchReferencedUsers(ids: string[]): Promise<MapSyncUser[]> {
   const users: MapSyncUser[] = [];
 
   for (let offset = 0; offset < ids.length; offset += PAGE_SIZE) {
     const pageIds = ids.slice(offset, offset + PAGE_SIZE);
-    const { data, error } = await supabase
-      .from('users')
-      .select('id, name, email, role, company, linkedin_url, created_at')
-      .in('id', pageIds);
-    if (error) {
-      throw new Error(`No se pudieron sincronizar los usuarios relacionados: ${error.message}`);
+    const [usersResult, membersResult] = await Promise.all([
+      supabase.from('users').select('id, name, email, company, linkedin_url, created_at').in('id', pageIds),
+      supabase.from('evento_miembros').select('user_id, rol').in('user_id', pageIds).is('deleted_at', null),
+    ]);
+    if (usersResult.error) {
+      throw new Error(`No se pudieron sincronizar los usuarios relacionados: ${usersResult.error.message}`);
+    }
+    if (membersResult.error) {
+      throw new Error(`No se pudo sincronizar el rol de los usuarios: ${membersResult.error.message}`);
     }
 
-    const rows: unknown = data;
-    if (!Array.isArray(rows)) {
+    const rows: unknown = usersResult.data;
+    const memberRows: unknown = membersResult.data;
+    if (!Array.isArray(rows) || !Array.isArray(memberRows)) {
       throw new Error('La respuesta remota de usuarios no tiene el formato esperado.');
     }
-    users.push(...rows.map(parseMapUser));
+    const roleByUser = new Map(memberRows.map(parseMemberRole));
+    users.push(...rows.map((row) => parseMapUser(row, roleByUser)));
   }
 
   return users;
@@ -151,7 +179,12 @@ function parseZone(value: unknown): Zone {
     typeof value.max_capacity !== 'number' ||
     !Number.isInteger(value.max_capacity) ||
     !isNullableInteger(value.current_capacity) ||
-    !isUserRole(value.required_role)
+    !isUserRole(value.required_role) ||
+    (value.evento_id !== undefined && value.evento_id !== null && !isUuid(value.evento_id)) ||
+    (value.map_x !== undefined && value.map_x !== null &&
+      (typeof value.map_x !== 'number' || !Number.isFinite(value.map_x))) ||
+    (value.map_y !== undefined && value.map_y !== null &&
+      (typeof value.map_y !== 'number' || !Number.isFinite(value.map_y)))
   ) {
     throw new Error('La respuesta remota contiene una zona con datos inválidos.');
   }
@@ -162,6 +195,9 @@ function parseZone(value: unknown): Zone {
     max_capacity: value.max_capacity,
     current_capacity: value.current_capacity,
     required_role: value.required_role,
+    ...(typeof value.evento_id === 'string' ? { evento_id: value.evento_id } : {}),
+    ...(typeof value.map_x === 'number' ? { map_x: value.map_x } : {}),
+    ...(typeof value.map_y === 'number' ? { map_y: value.map_y } : {}),
   };
 }
 
@@ -169,7 +205,7 @@ function parseAccessLog(value: unknown): AccessLog {
   if (
     !isRecord(value) ||
     !isUuid(value.id) ||
-    !isNullableUuid(value.user_id) ||
+    (value.user_id !== undefined && !isNullableUuid(value.user_id)) ||
     !isNullableUuid(value.zone_id) ||
     (value.action !== 'ENTRY' && value.action !== 'EXIT') ||
     !isNullableTimestamp(value.timestamp)
@@ -179,21 +215,26 @@ function parseAccessLog(value: unknown): AccessLog {
 
   return {
     id: value.id,
-    user_id: value.user_id,
+    user_id: typeof value.user_id === 'string' ? value.user_id : null,
     zone_id: value.zone_id,
     action: value.action,
     timestamp: value.timestamp,
   };
 }
 
-function parseMapUser(value: unknown): MapSyncUser {
+function parseMemberRole(value: unknown): [string, UserRole] {
+  if (!isRecord(value) || !isUuid(value.user_id) || !isUserRole(value.rol) || value.rol === null) {
+    throw new Error('La respuesta remota contiene un miembro de evento con datos inválidos.');
+  }
+  return [value.user_id, value.rol];
+}
+
+function parseMapUser(value: unknown, roleByUser: ReadonlyMap<string, UserRole>): MapSyncUser {
   if (
     !isRecord(value) ||
     !isUuid(value.id) ||
     typeof value.name !== 'string' ||
     typeof value.email !== 'string' ||
-    !isUserRole(value.role) ||
-    value.role === null ||
     !isNullableString(value.company) ||
     !isNullableString(value.linkedin_url) ||
     !isNullableTimestamp(value.created_at)
@@ -205,7 +246,7 @@ function parseMapUser(value: unknown): MapSyncUser {
     id: value.id,
     name: value.name,
     email: value.email,
-    role: value.role,
+    role: roleByUser.get(value.id) ?? 'ATTENDEE',
     company: value.company,
     linkedin_url: value.linkedin_url,
     created_at: value.created_at,

@@ -16,6 +16,22 @@ import {
  * y del formulario de creación de eventos, en varios estados (modales y formularios abiertos).
  */
 let mockDatabase: unknown = null;
+// Spec 09: el perfil decide el evento visible y la edición (ATTENDEE, STAFF o ADMIN).
+type MockPerfil = {
+  id: string;
+  nombre: string;
+  email: string;
+  rol: 'ADMIN' | 'USER';
+  evento: { id: string; titulo: string; rol: 'ATTENDEE' | 'STAFF' } | null;
+};
+const miembroDemo = (rol: 'ATTENDEE' | 'STAFF'): MockPerfil => ({
+  id: 'u1',
+  nombre: 'Prueba',
+  email: 'p@t.com',
+  rol: 'USER',
+  evento: { id: '00000000-0000-4000-8000-000000000001', titulo: 'Presentación Your Way', rol },
+});
+let mockPerfil: MockPerfil = miembroDemo('ATTENDEE');
 
 jest.mock('expo-sqlite', () => ({
   useSQLiteContext: () => mockDatabase,
@@ -28,6 +44,7 @@ jest.mock('../../src/lib/supabase', () => require('../helpers/fakeSupabase').fak
 jest.mock('../../src/providers/SyncProvider', () => ({
   useSync: () => ({ requestSync: jest.fn(), lastSyncedAt: null }),
 }));
+jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
 jest.mock('../../src/providers/NotificationProvider', () => ({
   useEventNotifications: () => ({
     notifications: [],
@@ -40,6 +57,7 @@ jest.mock('../../src/providers/NotificationProvider', () => ({
     openSettings: jest.fn(),
     markRead: jest.fn(),
     markAllRead: jest.fn(),
+    publishAlert: jest.fn(async () => undefined),
     simulateNotification: jest.fn(),
   }),
 }));
@@ -56,6 +74,7 @@ describe('[US-06.3] auditoría de accesibilidad de las pantallas', () => {
   let temp: Awaited<ReturnType<typeof createAppDatabase>>;
 
   beforeEach(async () => {
+    mockPerfil = miembroDemo('ATTENDEE');
     temp = await createAppDatabase();
     mockDatabase = temp.database;
   });
@@ -65,8 +84,21 @@ describe('[US-06.3] auditoría de accesibilidad de las pantallas', () => {
   });
 
   it('[US-06.3] ruta index (dashboard): etiquetas y contraste', async () => {
+    // El dashboard se audita como ADMIN con su evento activo y sus dos códigos (Spec 09).
+    // Sin red: miembros con aviso.
+    mockPerfil = { id: 'admin-1', nombre: 'Irene', email: 'i@t.com', rol: 'ADMIN', evento: null };
+    temp.sqlite.exec(`
+      INSERT INTO eventos (
+        id, titulo, fecha_inicio, fecha_fin, ubicacion, codigo, codigo_staff, organizador_id,
+        updated_at, sync_status
+      ) VALUES (
+        'evento-irene', 'Feria Irene', '2026-12-01T10:00:00.000Z', '2026-12-01T12:00:00.000Z',
+        'Sala', 'ABC234', 'XYZ789', 'admin-1', '2026-11-30T10:00:00.000Z', 'synced'
+      );
+    `);
     await render(<IndexRoute />);
     await waitFor(() => expect(screen.getByText('Presentación Your Way')).toBeOnTheScreen());
+    expect(screen.getByText('QR para asistentes')).toBeOnTheScreen();
     expectAccessible('dashboard');
 
     await fireEvent.press(screen.getByText('+ Crear Nuevo Evento'));
@@ -91,9 +123,9 @@ describe('[US-06.3] auditoría de accesibilidad de las pantallas', () => {
   });
 
   it('[US-06.3] ruta mapa en modo STAFF con el formulario de estand: etiquetas y contraste', async () => {
+    mockPerfil = miembroDemo('STAFF');
     await render(<MapaRoute />);
     await waitFor(() => expect(screen.getByText('Sala al 69%')).toBeOnTheScreen());
-    await fireEvent.press(screen.getByText('STAFF · gestionar'));
     await fireEvent.press(screen.getByText('＋ Añadir estand'));
     expectAccessible('mapa STAFF con formulario de estand');
   });

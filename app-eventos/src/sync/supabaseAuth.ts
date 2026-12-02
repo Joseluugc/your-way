@@ -6,10 +6,11 @@ import {
 import {
   AuthError,
   type AuthRemotePort,
+  type EventoDelPerfil,
   type PerfilActivo,
   type TipoErrorAuth,
 } from '../domain/auth/authTypes';
-import { esRol } from '../domain/auth/sesion';
+import { esRolEvento, esRolGlobal } from '../domain/auth/sesion';
 import { supabase } from '../lib/supabase';
 
 /** Códigos de Supabase Auth que indican que la sesión guardada ya no sirve. */
@@ -31,7 +32,7 @@ export class SupabaseAuth implements AuthRemotePort {
   }
 
   async registrarse(nombre: string, email: string, password: string): Promise<PerfilActivo> {
-    // El rol no se envía: el trigger handle_new_user crea la fila de `users` como ATTENDEE.
+    // El rol no se envía: el trigger handle_new_user crea la fila de `users` como USER.
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
       password,
@@ -63,7 +64,10 @@ export class SupabaseAuth implements AuthRemotePort {
     if (error) throw new AuthError('desconocido', error.message);
     if (!data) throw new AuthError('desconocido', 'La cuenta no tiene fila en users.');
 
-    return aPerfil(data);
+    const perfil = aPerfil(data);
+    // Un ADMIN no es miembro de ningún evento: ve el suyo por organizador_id (Spec 09).
+    if (perfil.rol === 'ADMIN') return perfil;
+    return { ...perfil, evento: await leerEventoActivo(perfil.id) };
   }
 
   /** Lee el perfil recién iniciada la sesión; si falla, no deja una sesión a medias. */
@@ -79,10 +83,37 @@ export class SupabaseAuth implements AuthRemotePort {
 
 function aPerfil(fila: Record<string, unknown>): PerfilActivo {
   const { id, name, email, role } = fila;
-  if (typeof id !== 'string' || typeof name !== 'string' || typeof email !== 'string' || !esRol(role)) {
+  if (typeof id !== 'string' || typeof name !== 'string' || typeof email !== 'string' || !esRolGlobal(role)) {
     throw new AuthError('desconocido', 'La fila de users no tiene la forma esperada.');
   }
-  return { id, nombre: name, email, rol: role };
+  return { id, nombre: name, email, rol: role, evento: null };
+}
+
+/**
+ * Fila activa de `evento_miembros` del usuario con el título del evento (Spec 09). Hay como
+ * mucho una (índice `evento_miembros_un_evento_por_usuario`); `null` si no pertenece a ninguno.
+ */
+async function leerEventoActivo(userId: string): Promise<EventoDelPerfil | null> {
+  const { data, error } = await supabase
+    .from('evento_miembros')
+    .select('rol, eventos!inner(id, titulo)')
+    .eq('user_id', userId)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (error) throw new AuthError('desconocido', error.message);
+  if (!data) return null;
+  return aEvento(data);
+}
+
+function aEvento(fila: { rol: unknown; eventos: unknown }): EventoDelPerfil {
+  const evento: unknown = Array.isArray(fila.eventos) ? fila.eventos[0] : fila.eventos;
+  if (typeof evento === 'object' && evento !== null && esRolEvento(fila.rol)) {
+    const { id, titulo } = evento as Record<string, unknown>;
+    if (typeof id === 'string' && typeof titulo === 'string') {
+      return { id, titulo, rol: fila.rol };
+    }
+  }
+  throw new AuthError('desconocido', 'La fila de evento_miembros no tiene la forma esperada.');
 }
 
 function aAuthError(error: unknown): AuthError {

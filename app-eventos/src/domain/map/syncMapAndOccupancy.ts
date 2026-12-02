@@ -21,11 +21,14 @@ export interface MapSyncUser {
 export interface MapRemoteDataSource {
   fetchSnapshot(): Promise<RemoteMapSnapshot>;
   upsertStands(stands: readonly Stand[]): Promise<void>;
+  upsertZones?(zones: readonly Zone[]): Promise<void>;
 }
 
 export interface MapSyncRepositoryPort extends MapRepositoryPort {
   getPendingStands(): Promise<Stand[]>;
   markStandSynced(stand: Stand): Promise<void>;
+  getPendingZones(): Promise<Zone[]>;
+  markZoneSynced(zone: Zone): Promise<void>;
   applyRemoteSnapshot(snapshot: RemoteMapSnapshot, syncedAt: string): Promise<void>;
 }
 
@@ -55,6 +58,17 @@ export async function syncMapAndOccupancy(
     await remoteDataSource.upsertStands(pendingStands);
     for (const stand of pendingStands) {
       await repository.markStandSynced(stand);
+    }
+  }
+
+  const pendingZones = await repository.getPendingZones();
+  if (pendingZones.length > 0) {
+    if (!remoteDataSource.upsertZones) {
+      throw new Error('El adaptador remoto no admite la sincronización de salas.');
+    }
+    await remoteDataSource.upsertZones(pendingZones);
+    for (const zone of pendingZones) {
+      await repository.markZoneSynced(zone);
     }
   }
 

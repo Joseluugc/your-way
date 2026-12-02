@@ -9,12 +9,23 @@ import {
 import { useSQLiteContext } from 'expo-sqlite';
 import DateTimeField from '../components/DateTimeField';
 import { showMessage } from '../utils/dialogs';
-import { insertEvent, getEventos, generateEventId, type NuevoEvento } from '../database/eventQueries';
+import {
+  insertEvent,
+  getEventos,
+  getEventosDelOrganizador,
+  generateEventId,
+  type NuevoEvento,
+} from '../database/eventQueries';
+import { generarCodigosEvento } from '../domain/eventos/codigoEvento';
+import { AVISO_EVENTO_ACTIVO, puedeCrearEvento } from '../domain/eventos/eventoActivo';
+import { bytesAleatorios } from '../lib/bytesAleatorios';
+import { useAuth } from '../providers/AuthProvider';
 import { useSync } from '../providers/SyncProvider';
 
 export default function CreateEventScreen({ onClose }: { onClose?: () => void }) {
   const db = useSQLiteContext();
   const { requestSync } = useSync();
+  const { perfil } = useAuth();
 
   const [titulo, setTitulo] = useState('');
   const [ubicacion, setUbicacion] = useState('');
@@ -103,6 +114,16 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
 
   const handleGuardarEvento = async () => {
     cerrarTodosLosPickers();
+    // Solo un ADMIN crea eventos; la RLS de Supabase lo impone igualmente (Spec 09).
+    if (perfil?.rol !== 'ADMIN') {
+      showMessage('Sin permiso', 'Solo un administrador puede crear eventos.');
+      return;
+    }
+    // Un evento activo por ADMIN (Spec 09): comprobación local, también sin conexión.
+    if (!puedeCrearEvento(await getEventosDelOrganizador(db, perfil.id))) {
+      showMessage('Evento activo', AVISO_EVENTO_ACTIVO);
+      return;
+    }
     if (!titulo.trim() || !ubicacion.trim()) {
       showMessage('Campos incompletos', 'Por favor, rellena el título y la ubicación.');
       return;
@@ -121,6 +142,8 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
       return;
     }
 
+    // Spec 09: los dos códigos se generan en el móvil, también sin conexión.
+    const codigos = generarCodigosEvento(bytesAleatorios);
     const nuevoEvento: NuevoEvento = {
       id: generateEventId(),
       titulo: titulo.trim(),
@@ -129,6 +152,9 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
       ubicacion: ubicacion.trim(),
       // Aquí aplicamos la limpieza de la descripción:
       descripcion: descripcion.trim().replace(/\n+/g, ' - ') || null,
+      codigo: codigos.codigo,
+      codigo_staff: codigos.codigoStaff,
+      organizador_id: perfil.id,
     };
 
     try {

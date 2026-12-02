@@ -21,6 +21,10 @@ export interface Zone {
   max_capacity: number;
   current_capacity: number | null;
   required_role: UserRole | null;
+  evento_id?: UUID | null;
+  map_x?: number | null;
+  map_y?: number | null;
+  sync_status?: 'PENDING' | 'SYNCED';
 }
 
 export type AccessAction = 'ENTRY' | 'EXIT';

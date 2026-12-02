@@ -11,10 +11,17 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSQLiteContext } from 'expo-sqlite';
 import { useOrganizerDashboard } from '../hooks/useOrganizerDashboard';
 import { useEventos } from '../hooks/useEventos';
+import { useConexion } from '../hooks/useConexion';
+import { useAuth } from '../providers/AuthProvider';
 import { useSync } from '../providers/SyncProvider';
-import type { Evento } from '../database/eventQueries';
+import { AVISO_EVENTO_ACTIVO_SERVIDOR, eventoActivoDe } from '../domain/eventos/eventoActivo';
+import { MENSAJE_ERROR_MEMBRESIA, MENSAJE_SIN_RED_FINALIZAR } from '../domain/eventos/membresia';
+import { marcarEventoFinalizado, type Evento } from '../database/eventQueries';
+import { membresiaRemota } from '../sync/supabaseMembresia';
+import EventoActivoAdmin from '../components/EventoActivoAdmin';
 import { confirmAction, showMessage } from '../utils/dialogs';
 import type { UserRole } from '../database/OrganizerDashboardRepository';
 import CreateEventScreen from './CreateEventScreen'; // Importamos tu formulario
@@ -29,7 +36,42 @@ const ROLE_LABELS: Record<UserRole, string> = {
 export default function OrganizerDashboardScreen() {
   const { stats, loading, error, refresh } = useOrganizerDashboard();
   const eventosState = useEventos();
-  const { lastSyncedAt } = useSync();
+  const { lastSyncedAt, conflictoEventoActivo, requestSync } = useSync();
+  const { perfil } = useAuth();
+  const db = useSQLiteContext();
+  const conectado = useConexion();
+  const [finalizando, setFinalizando] = useState(false);
+
+  // Spec 09: el ADMIN gestiona su evento; el STAFF del evento ve el Resumen en solo lectura.
+  const esAdmin = perfil?.rol === 'ADMIN';
+  const eventoActivo = esAdmin && perfil ? eventoActivoDe(eventosState.eventos, perfil.id) : null;
+
+  const confirmarFinalizar = (evento: Evento) => {
+    if (!conectado) {
+      showMessage('Sin conexión', MENSAJE_SIN_RED_FINALIZAR);
+      return;
+    }
+    confirmAction(
+      'Finalizar evento',
+      `Los códigos de «${evento.titulo}» dejarán de servir y todos los miembros saldrán del evento.`,
+      'Sí, estoy seguro',
+      () => {
+        setFinalizando(true);
+        membresiaRemota
+          .finalizarEvento(evento.id)
+          .then(async () => {
+            await marcarEventoFinalizado(db, evento.id, new Date().toISOString());
+            requestSync();
+            showMessage('Evento finalizado', 'Ya puedes crear un evento nuevo.');
+          })
+          .catch((error: unknown) => {
+            console.warn('No se pudo finalizar el evento.', error);
+            showMessage('Error', MENSAJE_ERROR_MEMBRESIA);
+          })
+          .finally(() => setFinalizando(false));
+      },
+    );
+  };
 
   const confirmarBorrado = (evento: Evento) => {
     confirmAction('Eliminar evento', `¿Seguro que quieres eliminar "${evento.titulo}"?`, 'Eliminar', () => {
@@ -76,19 +118,39 @@ export default function OrganizerDashboardScreen() {
           </View>
         </View>
 
-        {/* BOTÓN PARA ABRIR EL FORMULARIO DE EVENTOS */}
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Crear nuevo evento"
-          accessibilityHint="Abre el formulario para añadir un evento a la agenda"
-          style={styles.createButton}
-          onPress={() => setModalVisible(true)}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.buttonText}>+ Crear Nuevo Evento</Text>
-        </TouchableOpacity>
+        {/* Spec 09: el evento creado sin conexión choca con otro activo en Supabase. */}
+        {conflictoEventoActivo ? (
+          <Text style={styles.avisoConflicto} accessibilityRole="alert">
+            {AVISO_EVENTO_ACTIVO_SERVIDOR}
+          </Text>
+        ) : null}
 
-        <SectionHeading title="Eventos programados" detail="Guardados en la base local · mantén pulsado para eliminar" />
+        {eventoActivo ? (
+          <EventoActivoAdmin
+            evento={eventoActivo}
+            finalizando={finalizando}
+            onFinalizar={() => confirmarFinalizar(eventoActivo)}
+          />
+        ) : null}
+
+        {/* BOTÓN PARA ABRIR EL FORMULARIO DE EVENTOS (solo el ADMIN crea eventos) */}
+        {esAdmin ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Crear nuevo evento"
+            accessibilityHint="Abre el formulario para añadir un evento a la agenda"
+            style={styles.createButton}
+            onPress={() => setModalVisible(true)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.buttonText}>+ Crear Nuevo Evento</Text>
+          </TouchableOpacity>
+        ) : null}
+
+        <SectionHeading
+          title="Eventos programados"
+          detail={esAdmin ? 'Guardados en la base local · mantén pulsado para eliminar' : 'Guardados en la base local'}
+        />
         {eventosState.error ? (
           <EmptyPanel text={eventosState.error} />
         ) : eventosState.loading && eventosState.eventos.length === 0 ? (
@@ -102,8 +164,8 @@ export default function OrganizerDashboardScreen() {
                 accessibilityLabel={`${evento.titulo}. ${formatearRango(evento)}. ${evento.ubicacion}${
                   evento.sync_status === 'pending' ? '. Pendiente de sincronizar' : ''
                 }`}
-                accessibilityHint="Mantén pulsado para eliminar el evento"
-                onLongPress={() => confirmarBorrado(evento)}
+                accessibilityHint={esAdmin ? 'Mantén pulsado para eliminar el evento' : undefined}
+                onLongPress={esAdmin ? () => confirmarBorrado(evento) : undefined}
                 style={[styles.eventRow, index === eventosState.eventos.length - 1 && styles.lastRow]}
               >
                 <Text numberOfLines={1} style={styles.rowTitle}>{evento.titulo}</Text>
@@ -116,7 +178,9 @@ export default function OrganizerDashboardScreen() {
             ))}
           </View>
         ) : (
-          <EmptyPanel text="Todavía no hay eventos. Crea el primero con el botón de arriba." />
+          <EmptyPanel
+            text={esAdmin ? 'Todavía no hay eventos. Crea el primero con el botón de arriba.' : 'Todavía no hay eventos.'}
+          />
         )}
 
         {error ? (
@@ -206,9 +270,15 @@ export default function OrganizerDashboardScreen() {
             {stats.zones.length > 0 ? (
               <View style={styles.zoneList}>
                 {stats.zones.map((zone) => {
-                  const percentage = zone.maxCapacity > 0
-                    ? Math.min(Math.max((zone.currentCapacity / zone.maxCapacity) * 100, 0), 100)
-                    : 0;
+                  const percentage = zone.occupancyPercentage;
+                  const progressWidth = Math.min(Math.max(percentage ?? 0, 0), 100);
+                  const occupancyColor = zone.occupancyLevel === 'full'
+                    ? '#D26D56'
+                    : zone.occupancyLevel === 'medium'
+                      ? '#C58D2A'
+                      : zone.occupancyLevel === 'available'
+                        ? '#13695F'
+                        : '#7E8E88';
                   return (
                     <View key={zone.id} style={styles.zoneItem}>
                       <View style={styles.zoneTopline}>
@@ -218,10 +288,24 @@ export default function OrganizerDashboardScreen() {
                         </Text>
                       </View>
                       <View style={styles.track}>
-                        <View style={[styles.bar, styles.zoneBar, { width: `${percentage}%` }]} />
+                        <View
+                          style={[
+                            styles.bar,
+                            styles.zoneBar,
+                            { width: `${progressWidth}%`, backgroundColor: occupancyColor },
+                          ]}
+                        />
                       </View>
                       <Text style={styles.rowDetail}>
-                        {zone.maxCapacity > 0 ? `${Math.round(percentage)}% ocupado` : 'Capacidad no definida'}
+                        {percentage === null
+                          ? 'Aforo no disponible'
+                          : `${Math.round(percentage)}% ocupado · ${
+                              zone.occupancyLevel === 'full'
+                                ? 'Rojo'
+                                : zone.occupancyLevel === 'medium'
+                                  ? 'Amarillo'
+                                  : 'Verde'
+                            }`}
                       </Text>
                     </View>
                   );
@@ -341,6 +425,7 @@ const styles = StyleSheet.create({
   localDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#13695F', marginRight: 6 },
   localLabel: { color: '#25635A', fontSize: 11, fontWeight: '600' },
   syncLabel: { color: '#5A6A64', fontSize: 11, marginTop: 4 },
+  avisoConflicto: { backgroundColor: '#FFF4E0', color: '#7A4A00', padding: 12, borderRadius: 8, marginBottom: 16, fontSize: 14 },
   pendingLabel: { color: '#875710', fontSize: 11, fontWeight: '600', marginTop: 4 },
   
   // ESTILOS NUEVOS PARA EL BOTÓN Y EL MODAL

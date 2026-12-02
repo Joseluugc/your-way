@@ -15,11 +15,19 @@ import { useAuth } from '../providers/AuthProvider';
 
 type Modo = 'entrar' | 'registro';
 
-/** Cuentas demo de supabase/seed_auth.sql. Solo se usan en desarrollo (`__DEV__`). */
+/**
+ * Cuentas demo de supabase/seed_auth.sql. Solo se usan en desarrollo (`__DEV__`).
+ * Entre paréntesis, el rol global (ADMIN) o el rol en el evento demo `YWDEMO`.
+ */
 const CONTRASENA_DEMO = 'yourway-demo';
 const CUENTAS_DEMO = [
-  { etiqueta: 'Entrar como Elena (STAFF)', email: 'elena.navarro@yourway.demo' },
+  { etiqueta: 'Entrar como Elena (ADMIN)', email: 'elena.navarro@yourway.demo' },
   { etiqueta: 'Entrar como Ana (ATTENDEE)', email: 'ana.gomez@yourway.demo' },
+  { etiqueta: 'Entrar como María (VIP)', email: 'maria.lopez@yourway.demo' },
+  { etiqueta: 'Entrar como Carlos (EXHIBITOR)', email: 'carlos.ruiz@yourway.demo' },
+  { etiqueta: 'Entrar como Irene (ADMIN, sin evento)', email: 'irene.vargas@yourway.demo' },
+  { etiqueta: 'Entrar como Hugo (sin evento)', email: 'hugo.prieto@yourway.demo' },
+  { etiqueta: 'Entrar como Nora (sin evento)', email: 'nora.sanchez@yourway.demo' },
 ] as const;
 
 export default function LoginScreen() {

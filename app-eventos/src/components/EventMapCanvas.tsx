@@ -10,7 +10,7 @@ import {
   type GestureResponderEvent,
   type PanResponderGestureState,
 } from 'react-native';
-import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import {
   canvasPointToMapCoordinates,
   mapCoordinatesToCanvasPoint,
@@ -22,6 +22,7 @@ import OccupancyIndicator from './OccupancyIndicator';
 import type {
   MapCoordinates,
   Stand,
+  Zone,
   ZoneOccupancy,
 } from '../domain/map/mapTypes';
 
@@ -45,9 +46,58 @@ interface EventMapCanvasProps {
   onPanningChange?: (panning: boolean) => void;
   managementMode?: boolean;
   placingStandLocation?: boolean;
+  placingZoneLocation?: boolean;
   previewCoordinates?: MapCoordinates | null;
   onMapCoordinateSelect?: (coordinates: MapCoordinates) => void;
   onEditStand?: (stand: Stand) => void;
+  onEditZone?: (zone: Zone) => void;
+}
+
+/**
+ * Posición del toque relativa al elemento pulsado. En web, `onPress` recibe el `MouseEvent`
+ * del DOM, que no tiene `locationX/Y` (darían `NaN`), sino `offsetX/Y`.
+ */
+function getPressLocation(event: GestureResponderEvent): Point {
+  const nativeEvent = event.nativeEvent as GestureResponderEvent['nativeEvent'] & {
+    offsetX?: number;
+    offsetY?: number;
+  };
+  if (Number.isFinite(nativeEvent.locationX) && Number.isFinite(nativeEvent.locationY)) {
+    return { x: nativeEvent.locationX, y: nativeEvent.locationY };
+  }
+  return { x: nativeEvent.offsetX ?? 0, y: nativeEvent.offsetY ?? 0 };
+}
+
+/** Dibujo de prueba del recinto (escenario, entrada y pasillo) bajo los estands. */
+function VenueSketch() {
+  return (
+    <G pointerEvents="none">
+      <Rect
+        fill="#E3F1EC"
+        height="70"
+        rx="12"
+        stroke="#9CC9BC"
+        strokeWidth="2"
+        width="320"
+        x="340"
+        y="60"
+      />
+      <SvgText fill="#13695F" fontSize="20" fontWeight="700" textAnchor="middle" x="500" y="102">
+        ESCENARIO
+      </SvgText>
+      <Path
+        d="M500 130 L500 560"
+        stroke="#D5E4DE"
+        strokeDasharray="12 10"
+        strokeLinecap="round"
+        strokeWidth="18"
+      />
+      <Rect fill="#FCEBD2" height="44" rx="10" stroke="#E89A2C" strokeWidth="2" width="180" x="410" y="560" />
+      <SvgText fill="#8A5310" fontSize="17" fontWeight="700" textAnchor="middle" x="500" y="589">
+        ENTRADA
+      </SvgText>
+    </G>
+  );
 }
 
 type SelectedMapItem =
@@ -69,9 +119,11 @@ export default function EventMapCanvas({
   onPanningChange,
   managementMode = false,
   placingStandLocation = false,
+  placingZoneLocation = false,
   previewCoordinates = null,
   onMapCoordinateSelect,
   onEditStand,
+  onEditZone,
 }: EventMapCanvasProps) {
   const [selectedItem, setSelectedItem] = useState<SelectedMapItem | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -253,6 +305,8 @@ export default function EventMapCanvas({
                   />
                 ))}
 
+                <VenueSketch />
+
                 <SvgText fill="#5A6A64" fontSize="19" fontWeight="700" x="48" y="46">
                   ESTANDS
                 </SvgText>
@@ -343,14 +397,14 @@ export default function EventMapCanvas({
               </G>
             </Svg>
             <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-              {placingStandLocation ? (
+              {placingStandLocation || placingZoneLocation ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Elegir ubicación del estand tocando el plano"
                   onPress={(event) => {
                     onMapCoordinateSelect?.(
                       canvasPointToMapCoordinates(
-                        { x: event.nativeEvent.locationX, y: event.nativeEvent.locationY },
+                        getPressLocation(event),
                         pan,
                         zoom,
                         viewport,
@@ -370,7 +424,7 @@ export default function EventMapCanvas({
                   viewHeight,
                 );
                 return (
-                  !placingStandLocation ? <Pressable
+                  !placingStandLocation && !placingZoneLocation ? <Pressable
                     key={stand.id}
                     accessible={true}
                     accessibilityRole="button"
@@ -392,7 +446,7 @@ export default function EventMapCanvas({
                   viewHeight,
                 );
                 return (
-                  !placingStandLocation ? <Pressable
+                  !placingStandLocation && !placingZoneLocation ? <Pressable
                     key={zone.zone.id}
                     accessible={true}
                     accessibilityRole="button"
@@ -412,7 +466,7 @@ export default function EventMapCanvas({
             </View>
           </View>
           <Text style={styles.gestureHint}>
-            {placingStandLocation
+            {placingStandLocation || placingZoneLocation
               ? 'Toca el plano para elegir la ubicación. Puedes ajustar el zoom y desplazarte antes de elegir.'
               : 'Arrastra el plano para desplazarte y usa + / − para el zoom.'}
           </Text>
@@ -497,6 +551,19 @@ export default function EventMapCanvas({
                 accessibilityLabel={`Editar ubicación y datos del estand ${selectedItem.value.name}`}
                 onPress={() => {
                   onEditStand(selectedItem.value);
+                  setSelectedItem(null);
+                }}
+                style={styles.sheetEditButton}
+              >
+                <Text style={styles.sheetEditText}>Editar ubicación y datos</Text>
+              </Pressable>
+            ) : null}
+            {managementMode && selectedItem?.kind === 'zone' && onEditZone ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Editar ubicación y datos de la sala ${selectedItem.value.zone.name}`}
+                onPress={() => {
+                  onEditZone(selectedItem.value.zone);
                   setSelectedItem(null);
                 }}
                 style={styles.sheetEditButton}

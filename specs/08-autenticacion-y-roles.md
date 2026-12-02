@@ -9,6 +9,15 @@
 **Fecha:** 2026-11-26
 **Objetivo:** Que organizadores y asistentes inicien sesión con email y contraseña en Supabase Auth, con un rol que solo asigna la organización y una sesión que sigue funcionando sin conexión.
 
+> **Nota (2026-11-30):** el modelo de roles de esta spec lo sustituye la [Spec 09](09-union-eventos-codigo-qr.md).
+>
+> - `users.role` pasa a ser `ADMIN` o `USER`. El organizador es `ADMIN`, que crea el evento y puede modificar lo que hace el staff.
+> - `STAFF`, `ATTENDEE`, `VIP` y `EXHIBITOR` pasan a ser roles por evento, en `evento_miembros.rol`. El `STAFF` del evento crea stands, salas, logros y premios.
+> - Las pestañas dependen del rol en el evento.
+> - `is_staff()` se sustituye por `is_admin()`.
+>
+> Ya no se aplican la decisión "`STAFF` es el rol de organizador" ni las pestañas por rol global de US-08.4.
+
 ## 1. Descripción Funcional
 
 La app deja de usar la sesión anónima de la Spec 07. Para usarla hay que iniciar sesión con email y contraseña.
@@ -21,7 +30,7 @@ El perfil activo (id, nombre, email, rol) se guarda en el dispositivo. La app ar
 
 Cada rol ve solo sus pestañas. La autorización real la impone RLS en Supabase; ocultar pestañas es solo UX.
 
-Para probar la app hay dos cuentas demo vinculadas al mismo evento por su código: Elena (STAFF) y Ana (ATTENDEE).
+Para probar la app hay cuatro cuentas demo vinculadas al mismo evento por su código: Elena (STAFF), Ana (ATTENDEE), María (VIP) y Carlos (EXHIBITOR).
 
 ## 2. Alcance
 
@@ -32,9 +41,9 @@ Para probar la app hay dos cuentas demo vinculadas al mismo evento por su códig
 - Trigger que crea la fila de `users` al registrarse, siempre como `ATTENDEE`.
 - RLS por rol de `users` y `evento_miembros`; nadie cambia su propio rol.
 - Columna `eventos.codigo` y tabla `evento_miembros` en Supabase.
-- Cuentas demo de Elena y Ana, miembros del evento demo con código `YWDEMO`.
+- Cuentas demo de Elena, Ana, María y Carlos, miembros del evento demo con código `YWDEMO`.
 - Perfil activo guardado en el dispositivo y comportamiento con token caducado sin red.
-- Accesos rápidos de desarrollo (`__DEV__`) para Elena y Ana.
+- Accesos rápidos de desarrollo (`__DEV__`) para Elena, Ana, María y Carlos.
 - Redirección a `login` sin sesión y pestañas por rol con rutas protegidas.
 
 **Fuera de alcance (specs futuros):**
@@ -75,8 +84,8 @@ Policies (sustituyen a las de `users` de `0003_core_audit.sql`):
 
 **Seed:**
 
-- `supabase/seed.sql`: el evento demo `00000000-0000-4000-8000-000000000001` recibe `codigo = 'YWDEMO'`. Elena (`d1000000-0000-4000-8000-000000000008`, STAFF) y Ana (`d1000000-0000-4000-8000-000000000001`, ATTENDEE) son miembros.
-- `supabase/seed_auth.sql` (nuevo, solo para el proyecto de desarrollo): crea en `auth.users` y `auth.identities` las cuentas de Elena y Ana con los mismos UUID, `email_confirmed_at = now()` y la contraseña de demo. Se ejecuta en el SQL Editor después de `seed.sql`.
+- `supabase/seed.sql`: el evento demo `00000000-0000-4000-8000-000000000001` recibe `codigo = 'YWDEMO'`. Elena (`d1000000-0000-4000-8000-000000000008`, STAFF), Ana (`d1000000-0000-4000-8000-000000000001`, ATTENDEE), María (`d1000000-0000-4000-8000-000000000006`, VIP) y Carlos (`d1000000-0000-4000-8000-000000000010`, EXHIBITOR) son miembros.
+- `supabase/seed_auth.sql` (nuevo, solo para el proyecto de desarrollo): crea en `auth.users` y `auth.identities` las cuentas de Elena, Ana, María y Carlos con los mismos UUID, `email_confirmed_at = now()` y la contraseña de demo. Se ejecuta en el SQL Editor después de `seed.sql`.
 
 **Dispositivo:**
 
@@ -107,7 +116,7 @@ Policies (sustituyen a las de `users` de `0003_core_audit.sql`):
 4. **Adaptador.** Crear `app-eventos/src/sync/supabaseAuth.ts`, que implementa `AuthRemotePort`: `signInWithPassword`, `signUp` (con `name` en metadata), `signOut({ scope: 'local' })` y lectura de la propia fila de `users`.
 5. **AuthProvider y login.**
    - Crear `app-eventos/src/providers/AuthProvider.tsx` (usuario, rol, estado `cargando | sin-sesion | con-sesion`, `login`, `register`, `logout`), montado en `_layout.tsx` dentro de `SQLiteProvider` y antes de `SyncProvider`.
-   - Crear `src/app/login.tsx` y `src/screens/LoginScreen.tsx` con modo registro y, en `__DEV__`, los botones "Entrar como Elena (STAFF)" y "Entrar como Ana (ATTENDEE)".
+   - Crear `src/app/login.tsx` y `src/screens/LoginScreen.tsx` con modo registro y, en `__DEV__`, los botones "Entrar como Elena (STAFF)", "Entrar como Ana (ATTENDEE)", "Entrar como María (VIP)" y "Entrar como Carlos (EXHIBITOR)".
    - El `_layout.tsx` raíz pasa a `Stack` con `Stack.Protected` (sin sesión solo `login`).
 6. **Sesión sin anónimo.** En `src/lib/supabase.ts`, `ensureSession()` deja de llamar a `signInAnonymously()`. Si no hay sesión válida, la sincronización (`eventosSync.ts`, `supabaseMapDataSource.ts`) se omite sin error y las filas siguen `pending`. Con red, el `AuthProvider` relee la fila de `users` tras el login y al reconectar, y actualiza el rol guardado.
 7. **Navegación por rol (TASK-19).**
@@ -129,8 +138,8 @@ Policies (sustituyen a las de `users` de `0003_core_audit.sql`):
 - [ ] El formulario de registro no permite elegir rol.
 - [ ] Email o contraseña incorrectos muestran "Email o contraseña incorrectos". Un email ya registrado muestra "Ese email ya está registrado".
 - [ ] Intentar entrar sin red y sin sesión guardada muestra "Necesitas conexión para iniciar sesión".
-- [ ] En `__DEV__` aparecen los botones de Elena y Ana y entran con un toque. En un build de producción no aparecen.
-- [ ] Elena y Ana aparecen en `evento_miembros` del evento con `codigo = 'YWDEMO'`.
+- [ ] En `__DEV__` aparecen los botones de Elena, Ana, María y Carlos y entran con un toque. En un build de producción no aparecen.
+- [ ] Elena, Ana, María y Carlos aparecen en `evento_miembros` del evento con `codigo = 'YWDEMO'`.
 
 ### [US-08.2] Mantener la sesión sin conexión (TASK-18)
 - **Como** usuario en un recinto sin cobertura
@@ -182,9 +191,9 @@ Policies (sustituyen a las de `users` de `0003_core_audit.sql`):
 - **Sí:** `eventos.codigo` y `evento_miembros`. Un usuario puede pertenecer a varios eventos; prepara la futura unión por código o QR.
 - **No:** `users.evento_id`. Limitaría cada usuario a un solo evento.
 - **Sí:** el código solo existe en el seed (`YWDEMO`). Generarlo al crear eventos llega con la spec de unirse.
-- **Sí:** cuentas demo reales (Elena y Ana del seed) con los mismos UUID. RLS y la sincronización funcionan igual que en producción.
+- **Sí:** cuentas demo reales (Elena, Ana, María y Carlos del seed) con los mismos UUID. RLS y la sincronización funcionan igual que en producción.
 - **No:** perfiles simulados solo en local. La sincronización no funcionaría con ellos.
-- **Sí:** dos cuentas demo en lugar de las cuatro de la issue #27 (admin y usuario base). VIP y EXHIBITOR se prueban cambiando el rol desde el panel.
+- **Sí:** una cuenta demo por rol (STAFF, ATTENDEE, VIP y EXHIBITOR), como pide la issue #27 (TASK-18).
 - **Sí:** perfil activo en `localStorage` de `expo-sqlite`. Ya está instalado y lo usa la sesión de Supabase.
 - **Sí:** rutas protegidas de Expo Router (`Stack.Protected`, `Tabs.Protected`). Impiden abrir una ruta escribiendo su URL.
 

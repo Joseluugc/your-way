@@ -6,10 +6,10 @@
  * `tests/demoSeed.test.mjs` falla si ambos divergen.
  *
  * Los UUID siguen el formato v4 (versión 4, variante 8) con un prefijo por entidad:
- * d1 = usuarios, d2 = zonas, d3 = estands, d4 = etiquetas NFC.
+ * d1 = usuarios, d2 = zonas, d3 = estands, d4 = etiquetas NFC, d6 = registros de acceso.
  */
 import { MAP_SEED_EVENTS } from '../domain/map/mapMockData.ts';
-import type { UserRole } from '../domain/map/mapTypes.ts';
+import type { AccessLog, UserRole } from '../domain/map/mapTypes.ts';
 
 export type NfcTagType = 'USER_WRISTBAND' | 'STAND_POINT' | 'ZONE_CHECKPOINT';
 
@@ -56,6 +56,11 @@ const uuid = (prefix: string, n: number) =>
 const nfcUid = (group: string, n: number) =>
   `04:${group}:00:00:00:${n.toString(16).toUpperCase().padStart(2, '0')}`;
 
+/**
+ * Miembros del evento demo. `role` es su rol en el evento (`evento_miembros.rol` de
+ * `supabase/seed.sql`), no el rol global: el `users.role` local guarda el rol en el evento
+ * (Spec 09). Elena (d1…08) es la ADMIN organizadora y no se guarda en local.
+ */
 export const DEMO_USERS: DemoUser[] = [
   { id: uuid('d1', 1), name: 'Ana Gómez', email: 'ana.gomez@yourway.demo', role: 'ATTENDEE', company: null },
   { id: uuid('d1', 2), name: 'Luis Martín', email: 'luis.martin@yourway.demo', role: 'ATTENDEE', company: null },
@@ -64,7 +69,6 @@ export const DEMO_USERS: DemoUser[] = [
   { id: uuid('d1', 5), name: 'Sara Molina', email: 'sara.molina@yourway.demo', role: 'ATTENDEE', company: 'StartUp Lab' },
   { id: uuid('d1', 6), name: 'María López', email: 'maria.lopez@yourway.demo', role: 'VIP', company: 'Inversores Sur' },
   { id: uuid('d1', 7), name: 'Javier Torres', email: 'javier.torres@yourway.demo', role: 'VIP', company: 'Ayuntamiento' },
-  { id: uuid('d1', 8), name: 'Elena Navarro', email: 'elena.navarro@yourway.demo', role: 'STAFF', company: 'Your Way' },
   { id: uuid('d1', 9), name: 'Diego Castro', email: 'diego.castro@yourway.demo', role: 'STAFF', company: 'Your Way' },
   { id: uuid('d1', 10), name: 'Carlos Ruiz', email: 'carlos.ruiz@yourway.demo', role: 'EXHIBITOR', company: 'Tech Solutions' },
 ];
@@ -94,11 +98,18 @@ export const DEMO_STANDS: DemoStand[] = [
   { id: uuid('d3', 4), name: 'Lounge Partners', owner_id: null, map_x: 84, map_y: 78, evento_id: DEMO_EVENTO.id, zone_id: uuid('d2', 2) },
 ];
 
-/** Una pulsera por usuario, un punto por estand y un control por zona. */
+/** Número de un UUID de la demo (sus últimas 12 cifras). */
+const numeroDemo = (id: string) => Number(id.slice(-12));
+
+/**
+ * Una pulsera por usuario, un punto por estand y un control por zona. La pulsera de cada
+ * usuario lleva su número (d1…09 → d4…09, `04:A1:00:00:00:09`), así que el hueco de Elena
+ * (`…08`) queda libre.
+ */
 export const DEMO_NFC_TAGS: DemoNfcTag[] = [
-  ...DEMO_USERS.map((user, index) => ({
-    id: uuid('d4', index + 1),
-    uid: nfcUid('A1', index + 1),
+  ...DEMO_USERS.map((user) => ({
+    id: uuid('d4', numeroDemo(user.id)),
+    uid: nfcUid('A1', numeroDemo(user.id)),
     type: 'USER_WRISTBAND' as const,
     user_id: user.id,
     stand_id: null,
@@ -121,3 +132,26 @@ export const DEMO_NFC_TAGS: DemoNfcTag[] = [
     zone_id: zone.id,
   })),
 ];
+
+/**
+ * Entradas a cada zona para que la demo muestre los tres niveles de aforo
+ * (`calculateZoneOccupancy`): Pabellón General 60/300 = 20 % (verde), Zona VIP 40/50 = 80 %
+ * (naranja) y Backstage 19/20 = 95 % (rojo). Son entradas de público sin pulsera
+ * (`user_id` NULL), así que el control de puertas no bloquea a los usuarios de la demo.
+ */
+export const DEMO_ACCESS_LOG_COUNTS: readonly (readonly [zoneId: string, entries: number])[] = [
+  [DEMO_ZONES[0].id, 60],
+  [DEMO_ZONES[1].id, 40],
+  [DEMO_ZONES[2].id, 19],
+];
+
+export const DEMO_ACCESS_LOGS: AccessLog[] = DEMO_ACCESS_LOG_COUNTS.flatMap(([zoneId, entries], zoneIndex) =>
+  Array.from({ length: entries }, (_, index) => ({
+    id: uuid('d6', (zoneIndex + 1) * 1000 + index + 1),
+    user_id: null,
+    zone_id: zoneId,
+    action: 'ENTRY' as const,
+    // Durante el evento demo (10:00-11:30 UTC), una entrada por minuto.
+    timestamp: new Date(Date.UTC(2026, 10, 15, 10, index)).toISOString(),
+  })),
+);

@@ -1,46 +1,86 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { Tabs } from 'expo-router';
-import { esStaff } from '../../domain/auth/roles';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import BotonAbandonarEvento from '../../components/BotonAbandonarEvento';
+import { pestanasPorPerfil } from '../../domain/auth/roles';
 import { useAuth } from '../../providers/AuthProvider';
 
 /**
- * Pestañas por rol (Spec 08, US-08.4). `Tabs.Protected` impide además abrir por URL una ruta de
- * otro rol: se redirige a la pestaña inicial del rol (Resumen o Pasaporte). Es solo UX; la autorización real es RLS.
- * STAFF: Resumen, Mapa y Puertas. ATTENDEE, VIP y EXHIBITOR: Pasaporte, Escáner y Mapa.
- * El orden de declaración es el orden de la barra (ver `pestanasPorRol`).
+ * Pestañas según el perfil (Spec 08, US-08.4; Spec 09). `Tabs.Protected` impide además abrir por
+ * URL una ruta de otro perfil: se redirige a la pestaña inicial (Resumen o Pasaporte). Es solo
+ * UX; la autorización real es RLS.
+ * ADMIN y STAFF del evento: Resumen, Mapa y Puertas. ATTENDEE, VIP y EXHIBITOR: Pasaporte,
+ * Escáner y Mapa. El orden de declaración es el orden de la barra (ver `pestanasPorPerfil`).
  */
 export default function TabsLayout() {
-  const { rol } = useAuth();
-  const staff = rol !== null && esStaff(rol);
+  const { perfil } = useAuth();
+  const pestanas = perfil ? pestanasPorPerfil(perfil) : [];
+  const gestion = pestanas.includes('index');
 
   return (
     <Tabs
       screenOptions={{
         headerShown: true,
-        headerRight: () => <BotonCerrarSesion />,
+        headerRight: () => (
+          <View style={styles.cabecera}>
+            <BotonAbandonarEvento />
+            <BotonCerrarSesion />
+          </View>
+        ),
         tabBarActiveTintColor: '#13695F',
         tabBarInactiveTintColor: '#5A6A64',
       }}
     >
       {/* Sin redirectTo, Expo Router llevaría a otra pestaña cualquiera (p. ej. NFC). */}
-      <Tabs.Protected guard={staff} redirectTo="/pasaporte">
-        <Tabs.Screen name="index" options={{ title: 'Resumen', tabBarLabel: 'Resumen' }} />
+      <Tabs.Protected guard={gestion} redirectTo="/pasaporte">
+        <Tabs.Screen
+          name="index"
+          options={{ title: 'Resumen', tabBarLabel: 'Resumen', tabBarIcon: icono({ ios: 'square.grid.2x2', android: 'dashboard', web: 'dashboard' }) }}
+        />
       </Tabs.Protected>
-      <Tabs.Protected guard={!staff} redirectTo="/">
-        <Tabs.Screen name="pasaporte" options={{ title: 'Pasaporte', tabBarLabel: 'Pasaporte' }} />
-        <Tabs.Screen name="escaner" options={{ title: 'Escáner', tabBarLabel: 'Escáner' }} />
+      <Tabs.Protected guard={pestanas.includes('pasaporte')} redirectTo="/">
+        <Tabs.Screen
+          name="pasaporte"
+          options={{ title: 'Pasaporte', tabBarLabel: 'Pasaporte', tabBarIcon: icono({ ios: 'person.text.rectangle', android: 'badge', web: 'badge' }) }}
+        />
+        <Tabs.Screen
+          name="escaner"
+          options={{ title: 'Escáner', tabBarLabel: 'Escáner', tabBarIcon: icono({ ios: 'wave.3.right', android: 'contactless', web: 'contactless' }) }}
+        />
       </Tabs.Protected>
-      <Tabs.Screen name="mapa" options={{ title: 'Mapa', tabBarLabel: 'Mapa' }} />
-      <Tabs.Protected guard={staff} redirectTo="/pasaporte">
-        <Tabs.Screen name="puertas" options={{ title: 'Puertas', tabBarLabel: 'Puertas' }} />
+      <Tabs.Screen
+          name="mapa"
+          options={{ title: 'Mapa', tabBarLabel: 'Mapa', tabBarIcon: icono({ ios: 'map', android: 'map', web: 'map' }) }}
+        />
+      <Tabs.Protected guard={pestanas.includes('puertas')} redirectTo="/pasaporte">
+        <Tabs.Screen
+          name="puertas"
+          options={{ title: 'Puertas', tabBarLabel: 'Puertas', tabBarIcon: icono({ ios: 'door.left.hand.open', android: 'door_front', web: 'door_front' }) }}
+        />
       </Tabs.Protected>
       {/* Prueba de concepto NFC (Spec 02): solo visible en desarrollo. */}
       <Tabs.Screen
         name="nfc"
-        options={{ title: 'NFC', tabBarLabel: 'NFC', href: __DEV__ ? undefined : null }}
+        options={{
+          title: 'NFC',
+          tabBarLabel: 'NFC',
+          tabBarIcon: icono({ ios: 'sensor.tag.radiowaves.forward', android: 'nfc', web: 'nfc' }),
+          href: __DEV__ ? undefined : null,
+        }}
       />
     </Tabs>
   );
+}
+
+/**
+ * Icono de pestaña con `expo-symbols`: SF Symbols en iOS y Material Symbols en Android y web.
+ * Sin `tabBarIcon`, React Navigation pinta un marcador «⏷».
+ */
+function icono(name: SymbolViewProps['name']) {
+  function TabBarIcon({ color, size }: { color: ColorValue; size: number }) {
+    return <SymbolView name={name} tintColor={color} size={size} />;
+  }
+  return TabBarIcon;
 }
 
 function BotonCerrarSesion() {
@@ -59,6 +99,7 @@ function BotonCerrarSesion() {
 }
 
 const styles = StyleSheet.create({
+  cabecera: { flexDirection: 'row', alignItems: 'center' },
   boton: { paddingHorizontal: 16, paddingVertical: 8 },
   texto: { color: '#13695F', fontSize: 15, fontWeight: '600' },
 });

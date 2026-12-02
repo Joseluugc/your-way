@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { NfcTagRepository, type UserWithoutWristband } from '../database/NfcTagRepository';
-import type { NfcAvailability } from '../domain/nfc/nfcReaderPort';
+import type { NfcAvailability } from '../domain/nfc/nfcReader';
 import { scanTag, type NfcScanRecord, type ScanOutcome } from '../domain/nfc/scanTag';
 import { generateUuidV4 } from '../domain/map/manageStand';
 import { systemClock } from '../lib/systemAdapters';
-import { createNfcManagerReader } from '../nfc/NfcManagerReader';
+import { useNfcReader } from '../providers/NfcReaderProvider';
 
 export interface NfcPocState {
   availability: NfcAvailability | 'CHECKING';
@@ -17,11 +17,11 @@ export interface NfcPocState {
   error: string | null;
 }
 
-/** Prueba de concepto de la Spec 02: lector NFC + resolución en SQLite. */
+/** Prueba de concepto de la Spec 02: lector NFC (real o simulado) + resolución en SQLite. */
 export function useNfcPoc() {
   const database = useSQLiteContext();
   const repository = useMemo(() => new NfcTagRepository(database), [database]);
-  const reader = useMemo(() => createNfcManagerReader(), []);
+  const { reader, kind, simulationAvailable, forceSimulated, setForceSimulated } = useNfcReader();
   const mounted = useRef(true);
   const [state, setState] = useState<NfcPocState>({
     availability: 'CHECKING',
@@ -70,7 +70,7 @@ export function useNfcPoc() {
       subscription.remove();
       void reader.cancel();
     };
-  }, [reader, refreshAvailability, refreshData]);
+  }, [reader, kind, refreshAvailability, refreshData]);
 
   const scan = useCallback(async () => {
     setState((previous) => ({ ...previous, scanning: true, error: null }));
@@ -111,6 +111,10 @@ export function useNfcPoc() {
 
   return {
     ...state,
+    kind,
+    simulationAvailable,
+    forceSimulated,
+    setForceSimulated,
     scan,
     cancel: () => reader.cancel(),
     openSettings: () => reader.openSettings(),

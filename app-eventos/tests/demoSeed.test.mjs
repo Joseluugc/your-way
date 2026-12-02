@@ -65,6 +65,16 @@ function parseTuple(line) {
   return values;
 }
 
+/** Miembros del evento demo en seed.sql: `[evento_id, user_id, rol]` (Spec 09). */
+function seedMiembros() {
+  const bloque =
+    /INSERT INTO evento_miembros \(evento_id, user_id, rol\) VALUES\n([\s\S]*?)\nON CONFLICT \(evento_id, user_id\) DO NOTHING;/.exec(
+      SEED_SQL,
+    );
+  assert.ok(bloque, 'falta el INSERT de evento_miembros en seed.sql');
+  return bloque[1].split('\n').map(parseTuple);
+}
+
 /** Filas de `INSERT INTO <table> (...) VALUES ... ON CONFLICT` en seed.sql, como objetos. */
 function seedRows(table) {
   const block = new RegExp(
@@ -180,13 +190,20 @@ test('[US-06.1] el seed local carga exactamente los mismos datos que supabase/se
     await runInitialize(temp.database, true);
     const local = (sql) => byId(temp.sqlite.prepare(sql).all());
 
+    // Spec 09: en local solo están los miembros del evento demo, y `users.role` local guarda
+    // su rol en el evento (`evento_miembros.rol` de seed.sql), no el rol global.
+    const rolEnEvento = new Map(seedMiembros().map(([, userId, rol]) => [userId, rol]));
     assert.deepEqual(
-      local('SELECT id, name, email, role, company FROM users WHERE id LIKE \'d1%\''),
-      byId(seedRows('users')),
+      local("SELECT id, name, email, role, company FROM users WHERE id LIKE 'd1%'"),
+      byId(
+        seedRows('users')
+          .filter((user) => rolEnEvento.has(user.id))
+          .map((user) => ({ ...user, role: rolEnEvento.get(user.id) })),
+      ),
     );
     assert.deepEqual(
       local(
-        "SELECT id, name, max_capacity, current_capacity, required_role FROM zones WHERE id LIKE 'd2%'",
+        "SELECT id, name, max_capacity, current_capacity, required_role, evento_id FROM zones WHERE id LIKE 'd2%'",
       ),
       byId(seedRows('zones')),
     );
@@ -199,6 +216,13 @@ test('[US-06.1] el seed local carga exactamente los mismos datos que supabase/se
     assert.deepEqual(
       local('SELECT id, uid, type, user_id, stand_id, zone_id FROM nfc_tags'),
       byId(seedRows('nfc_tags')),
+    );
+
+    assert.deepEqual(
+      local(
+        "SELECT id, user_id, zone_id, action, timestamp FROM access_logs WHERE id LIKE 'd6%'",
+      ),
+      byId(seedRows('access_logs')),
     );
 
     const [seedEvento] = seedRows('eventos');
@@ -214,7 +238,7 @@ test('[US-06.1] el seed tiene la composición de la demo y UUID v4 válidos', ()
     count[user.role] = (count[user.role] ?? 0) + 1;
     return count;
   }, {});
-  assert.deepEqual(roles, { ATTENDEE: 5, VIP: 2, STAFF: 2, EXHIBITOR: 1 });
+  assert.deepEqual(roles, { ATTENDEE: 5, VIP: 2, STAFF: 1, EXHIBITOR: 1 });
   assert.deepEqual(
     DEMO_ZONES.map((zone) => zone.required_role).sort(),
     ['ATTENDEE', 'STAFF', 'VIP'],
@@ -240,7 +264,8 @@ test('[US-06.1] el seed tiene la composición de la demo y UUID v4 válidos', ()
     tagsOfType('ZONE_CHECKPOINT').map((tag) => tag.zone_id),
     DEMO_ZONES.map((zone) => zone.id),
   );
-  assert.equal(tagsOfType('USER_WRISTBAND')[9].uid, '04:A1:00:00:00:0A');
+  assert.equal(tagsOfType('USER_WRISTBAND')[8].uid, '04:A1:00:00:00:0A');
+  assert.equal(tagsOfType('USER_WRISTBAND')[7].uid, '04:A1:00:00:00:09');
   assert.equal(tagsOfType('STAND_POINT')[0].uid, '04:B1:00:00:00:01');
   assert.equal(tagsOfType('ZONE_CHECKPOINT')[2].uid, '04:C1:00:00:00:03');
 
@@ -267,28 +292,42 @@ test('[US-06.1] cargar el seed local dos veces no duplica filas', async () => {
 test('[US-06.1] [US-08.1] seed.sql es idempotente: cada INSERT usa ON CONFLICT (...) DO NOTHING', () => {
   const inserts = SEED_SQL.match(/^INSERT INTO /gm) ?? [];
   const guarded = SEED_SQL.match(/^ON CONFLICT \([^)]+\) DO NOTHING;$/gm) ?? [];
-  assert.equal(inserts.length, 6);
+  assert.equal(inserts.length, 7);
   assert.equal(guarded.length, inserts.length);
 });
 
-test('[US-08.1] el evento demo tiene código YWDEMO y Elena (STAFF) y Ana (ATTENDEE) son miembros', () => {
+test('[US-09.1] el evento demo es de Elena (ADMIN) y tiene los códigos YWDEMO y YWSTAF', () => {
   assert.match(
     SEED_SQL,
-    new RegExp(`^UPDATE eventos SET codigo = 'YWDEMO' WHERE id = '${DEMO_EVENTO.id}';$`, 'm'),
+    new RegExp(
+      `^UPDATE eventos\\nSET codigo = 'YWDEMO',\\n    codigo_staff = 'YWSTAF',\\n` +
+        `    organizador_id = 'd1000000-0000-4000-8000-000000000008'\\nWHERE id = '${DEMO_EVENTO.id}';$`,
+      'm',
+    ),
   );
+  const elena = seedRows('users').find((user) => user.name === 'Elena Navarro');
+  assert.equal(elena.role, 'ADMIN');
+  assert.equal(DEMO_USERS.some((user) => user.id === elena.id), false);
+});
 
-  const bloque = /INSERT INTO evento_miembros \(evento_id, user_id\) VALUES\n([\s\S]*?)\nON CONFLICT/.exec(
-    SEED_SQL,
-  );
-  assert.ok(bloque, 'falta el INSERT de evento_miembros en seed.sql');
-  const miembros = bloque[1].split('\n').map(parseTuple);
-  const usuario = (id) => DEMO_USERS.find((user) => user.id === id);
+test('[US-09.1] los demás usuarios del seed son USER, salvo Irene (ADMIN sin evento)', () => {
+  const roles = Object.fromEntries(seedRows('users').map((user) => [user.name, user.role]));
+  assert.equal(roles['Irene Vargas'], 'ADMIN');
+  const users = Object.entries(roles).filter(([nombre]) => !['Elena Navarro', 'Irene Vargas'].includes(nombre));
+  assert.equal(users.length, 11);
+  assert.ok(users.every(([, rol]) => rol === 'USER'));
+});
 
+test('[US-09.2] los miembros del evento demo son los usuarios locales con su rol en el evento', () => {
+  const miembros = seedMiembros();
+  assert.ok(miembros.every(([eventoId]) => eventoId === DEMO_EVENTO.id));
   assert.deepEqual(
-    miembros.map(([eventoId, userId]) => [eventoId, usuario(userId)?.name, usuario(userId)?.role]),
-    [
-      [DEMO_EVENTO.id, 'Elena Navarro', 'STAFF'],
-      [DEMO_EVENTO.id, 'Ana Gómez', 'ATTENDEE'],
-    ],
+    miembros.map(([, userId, rol]) => [userId, rol]),
+    DEMO_USERS.map((user) => [user.id, user.role]),
   );
+
+  const sinEvento = seedRows('users')
+    .filter((user) => !miembros.some(([, userId]) => userId === user.id))
+    .map((user) => user.name);
+  assert.deepEqual(sinEvento, ['Elena Navarro', 'Irene Vargas', 'Hugo Prieto', 'Nora Sánchez']);
 });

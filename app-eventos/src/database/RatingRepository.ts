@@ -66,9 +66,13 @@ function toStamp(row: StampRow): PassportStamp {
   };
 }
 
-/** `UNIQUE (user_id, stand_id)` de `stand_ratings` (mismo texto en expo-sqlite y node:sqlite). */
+/**
+ * `UNIQUE (user_id, stand_id)` de `stand_ratings` (mismo texto en expo-sqlite y node:sqlite).
+ * No usa `instanceof Error`: el error puede venir de otro contexto (p. ej. node:sqlite bajo Jest).
+ */
 function isUniqueViolation(error: unknown): boolean {
-  return error instanceof Error && error.message.includes('UNIQUE constraint failed');
+  if (typeof error !== 'object' || error === null || !('message' in error)) return false;
+  return String(error.message).includes('UNIQUE constraint failed');
 }
 
 export class RatingRepository {

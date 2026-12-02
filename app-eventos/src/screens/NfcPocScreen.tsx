@@ -1,7 +1,7 @@
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NfcScanRecord, ScanOutcome } from '../domain/nfc/scanTag';
-import type { TagResolution } from '../domain/nfc/nfcTag';
+import type { ResolvedNfcTag } from '../domain/nfc/nfcTag';
 import { useNfcPoc } from '../hooks/useNfcPoc';
 
 const COLORS = {
@@ -16,18 +16,14 @@ const COLORS = {
   danger: '#B3261E',
 };
 
-function describeResolution(resolution: TagResolution): string {
-  switch (resolution.kind) {
+function describeTag(tag: ResolvedNfcTag): string {
+  switch (tag.type) {
     case 'USER_WRISTBAND':
-      return `Pulsera de asistente · usuario ${resolution.userId}`;
+      return `Pulsera de asistente · usuario ${tag.userId}`;
     case 'STAND_POINT':
-      return `Punto NFC de estand · ${resolution.standId}`;
+      return `Punto NFC de estand · ${tag.standId}`;
     case 'ZONE_CHECKPOINT':
-      return `Control de zona · ${resolution.zoneId}`;
-    case 'UNKNOWN':
-      return 'Tag no reconocido: no está en nfc_tags';
-    case 'INCONSISTENT':
-      return 'Tag registrado con datos incompletos';
+      return `Control de zona · ${tag.zoneId}`;
   }
 }
 
@@ -43,13 +39,19 @@ function describeFailure(outcome: Extract<ScanOutcome, { ok: false }>): string {
       return 'Se ha leído un tag, pero sin UID válido ni registro de Your Way.';
     case 'FAILED':
       return 'No se ha podido leer, vuelve a acercarlo.';
+    case 'INVALID_UID':
+      return 'El UID leído no tiene un formato válido.';
+    case 'UNKNOWN_TAG':
+      return 'Tag no reconocido: no está en nfc_tags.';
+    case 'INCONSISTENT_TAG':
+      return 'Tag registrado con datos incompletos.';
   }
 }
 
 function ScanDetails({ record }: { record: NfcScanRecord }) {
   return (
     <View style={styles.details}>
-      <Text style={styles.detailLine}>UID: {record.uid ?? '—'} ({record.uidSource ?? 'sin UID'})</Text>
+      <Text style={styles.detailLine}>UID: {record.uid} ({record.uidSource})</Text>
       <Text style={styles.detailLine}>Tecnologías: {record.techTypes.join(', ') || '—'}</Text>
       <Text style={styles.detailLine}>NDEF: {record.ndefTexts.join(' | ') || '—'}</Text>
       <Text style={styles.detailLine}>Resolución local: {record.durationMs} ms</Text>
@@ -61,7 +63,7 @@ export default function NfcPocScreen() {
   const nfc = useNfcPoc();
   const outcome = nfc.lastOutcome;
   const unknownUid =
-    outcome?.ok && outcome.resolution.kind === 'UNKNOWN' ? outcome.resolution.uid : null;
+    outcome && !outcome.ok && outcome.reason === 'UNKNOWN_TAG' ? outcome.uid : null;
   const canScan = nfc.availability === 'READY' && !nfc.scanning;
 
   return (
@@ -69,11 +71,15 @@ export default function NfcPocScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>Prueba de concepto NFC</Text>
         <Text style={styles.subtitle}>
-          Lee un tag físico y lo resuelve contra la base de datos local, sin usar la red.
+          Lee un tag y lo resuelve contra la base de datos local, sin usar la red.
         </Text>
 
         <View style={styles.card} accessibilityRole="summary">
           <Text style={styles.cardTitle}>Estado del lector</Text>
+          <Text style={styles.caption}>
+            Adaptador:{' '}
+            {nfc.kind === null ? 'comprobando…' : nfc.kind === 'REAL' ? 'NFC real' : 'simulado'}
+          </Text>
           {nfc.availability === 'CHECKING' && <Text style={styles.body}>Comprobando…</Text>}
           {nfc.availability === 'READY' && (
             <Text style={[styles.body, { color: COLORS.success }]}>NFC listo</Text>
@@ -102,6 +108,19 @@ export default function NfcPocScreen() {
           )}
         </View>
 
+        {nfc.simulationAvailable && (
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: nfc.forceSimulated }}
+            style={styles.secondaryButton}
+            onPress={() => nfc.setForceSimulated(!nfc.forceSimulated)}
+          >
+            <Text style={styles.secondaryButtonText}>
+              {nfc.forceSimulated ? 'Usar NFC real si está disponible' : 'Forzar NFC simulado'}
+            </Text>
+          </Pressable>
+        )}
+
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ disabled: !canScan }}
@@ -127,7 +146,7 @@ export default function NfcPocScreen() {
           <View style={styles.card} accessibilityLiveRegion="polite">
             <Text style={styles.cardTitle}>Última lectura</Text>
             <Text style={styles.body}>
-              {outcome.ok ? describeResolution(outcome.resolution) : describeFailure(outcome)}
+              {outcome.ok ? describeTag(outcome.tag) : describeFailure(outcome)}
             </Text>
             {'record' in outcome && <ScanDetails record={outcome.record} />}
           </View>
@@ -161,7 +180,7 @@ export default function NfcPocScreen() {
           nfc.history.map((record) => (
             <View key={record.id} style={styles.historyItem}>
               <Text style={styles.historyTitle}>
-                {record.resolution} · {record.uid ?? 'sin UID'}
+                {record.resolution} · {record.uid}
               </Text>
               <Text style={styles.caption}>
                 {new Date(record.scannedAt).toLocaleString('es-ES')} · {record.durationMs} ms

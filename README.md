@@ -12,6 +12,7 @@ La pulsera NFC es el identificador único de cada asistente. A partir de ella el
 - **Control de acceso y aforo:** zonas restringidas por rol (VIP, Staff…) y ocupación por sala en tiempo real.
 - **Feedback de estands:** valoración de 1 a 5 estrellas y ranking público.
 - **Mapa, aforo y notificaciones:** plano 2D interactivo con semáforo de ocupación y avisos de la organización.
+- **Eventos con QR:** un administrador crea su evento (también sin conexión) con un QR y un código para asistentes y otro para staff; cada persona entra con el rol del código que usa y el administrador asigna VIP y expositores.
 - **Dashboard del organizador:** estadísticas locales (usuarios por rol, sellos y valoraciones por estand, leads, ocupación por zona).
 
 Todas las lecturas y cambios se guardan primero en SQLite local y se sincronizan con **Supabase** cuando hay conexión.
@@ -25,54 +26,66 @@ Todas las lecturas y cambios se guardan primero en SQLite local y se sincronizan
 | Sincronización de `eventos` con Supabase (Spec 07) | ✅ |
 | Plano 2D, aforo por zona con semáforo, alertas y gestión de estands STAFF (Spec 03) | ✅ |
 | Sincronización de plano, estands y logs de aforo con Supabase | ✅ |
-| Lectura NFC, leads B2B y control de accesos (Spec 05) | 🔵 Pendiente (solo `domain/b2b/accessValidator.ts`) |
+| Auditoría, UUID y datos de demo comunes local/Supabase (Spec 06) | ✅ |
+| Login con email y contraseña, roles y pestañas por rol (Spec 08) | ✅ (pendiente de validar en dispositivo) |
+| Unión a eventos por código y QR, roles por evento, abandonar y finalizar (Spec 09) | ✅ (pendiente de validar en dispositivo) |
+| Lectura NFC (Spec 02) | 🟡 Prueba de concepto (pestaña *NFC* solo en desarrollo) |
+| Gamificación y pasaporte (Spec 04) | 🟡 Base: tablas, bus de eventos y módulo registrado; sin casos de uso |
+| Leads B2B y control de accesos (Spec 05) | 🟡 Dominio y repositorio de accesos; pantallas pendientes |
 
 ## Stack
 
 | Capa | Tecnología |
 |---|---|
 | App móvil | React Native 0.88, Expo 58, Expo Router, TypeScript estricto |
-| Navegación | Expo Router (pestañas *Resumen* y *Mapa*) |
+| Navegación | Expo Router: `login`; `unirse` y `unirse-qr` para un `USER` sin evento; pestañas según el perfil (`ADMIN` y `STAFF` del evento: *Resumen*, *Mapa*, *Puertas*; `ATTENDEE`, `VIP` y `EXHIBITOR`: *Pasaporte*, *Escáner*, *Mapa*) |
 | Almacenamiento local | SQLite (`expo-sqlite`, BD `your-way-v2.db`) |
-| Backend | Supabase (PostgreSQL + RLS, sesión anónima) vía `@supabase/supabase-js` |
+| Backend | Supabase (PostgreSQL + RLS, Auth con email y contraseña) vía `@supabase/supabase-js` |
 | Conectividad | `expo-network` (resincroniza al recuperar conexión) |
 | Mapa | `react-native-svg` |
 | Notificaciones | `expo-notifications` |
-| NFC (previsto) | `react-native-nfc-manager` — aún no instalado |
+| NFC | `react-native-nfc-manager` (requiere development build) |
+| QR y códigos de evento | `react-native-qrcode-svg` (mostrar), `expo-camera` (escanear, requiere development build), `expo-crypto` (generar códigos sin conexión) |
 
 ## Estructura del repositorio
 
 ```
 your-way/
 ├── app-eventos/        # App móvil (Expo)
-│   ├── src/app/        # Rutas (Expo Router): `index` (Resumen) y `mapa`
-│   ├── src/screens/    # Pantallas: dashboard del organizador, crear evento, mapa
+│   ├── src/app/        # Rutas (Expo Router): `login`, `unirse`, `unirse-qr` y `(tabs)/` (index, mapa, puertas, pasaporte, escaner, nfc)
+│   ├── src/screens/    # Pantallas: login, unirse (código y QR), dashboard del organizador, crear evento, mapa, PoC NFC
 │   ├── src/components/ # Componentes de UI (plano SVG, centro de notificaciones…)
 │   ├── src/hooks/      # Hooks que conectan UI y persistencia
-│   ├── src/domain/     # Lógica de negocio sin React Native (mapa/aforo, alertas, sync, b2b)
+│   ├── src/domain/     # Lógica sin React Native (auth, eventos, map, nfc, b2b, gamification, events, sync…)
 │   ├── src/database/   # Esquema SQLite y repositorios
-│   ├── src/sync/       # Adaptadores de sincronización con Supabase
-│   ├── src/lib/        # Cliente Supabase
-│   ├── src/providers/  # SyncProvider y NotificationProvider
-│   └── tests/          # Tests del dominio (node:test)
-├── supabase/migrations/ # Migraciones SQL de Supabase
-├── specs/              # Especificaciones (Spec 01, 03, 05, 07)
+│   ├── src/sync/       # Adaptadores Supabase (eventos, mapa, auth, membresía)
+│   ├── src/nfc/        # Adaptador de `react-native-nfc-manager`
+│   ├── src/lib/        # Cliente Supabase y adaptadores de sistema
+│   ├── src/providers/  # AuthProvider, SyncProvider, GamificationProvider, NotificationProvider
+│   ├── tests/          # Tests del dominio (node:test)
+│   └── __tests__/      # Tests con Jest (componentes, navegación, sync)
+├── supabase/           # Migraciones, seeds y README de la base central
+├── specs/              # Especificaciones (Spec 01–09)
 ├── spec.md             # Especificación general del sistema
 ├── plan.md             # Hoja de ruta por fases
 ├── tasks.md            # Product backlog de la Fase 1
 ├── constitution.md     # Reglas, stack y acuerdos del equipo
 ├── schema.sql          # Esquema PostgreSQL base del backend
-├── .github/skills/     # Skills de Spec Kit / Copilot
+├── .github/            # CI (`workflows/ci.yml`) y skills de Spec Kit / Copilot
 └── .specify/           # Plantillas y scripts de Spec Kit
 ```
 
 ## Arquitectura
 
-Arquitectura hexagonal con DDD: la lógica de negocio (`src/domain`) no depende de React Native; la UI y los hooks de persistencia están separados siguiendo un patrón Presenter/MVC. Cada cambio local se marca `pending` y se sube a Supabase en la siguiente sincronización; la bajada es incremental por `updated_at` (fijado por el servidor). Un fallo de red nunca bloquea la app: los datos quedan pendientes y se reintentan al volver la conexión.
+Arquitectura hexagonal con DDD: la lógica de negocio (`src/domain`) no depende de React Native; la UI y los hooks de persistencia están separados siguiendo un patrón Presenter/MVC. Cada cambio local se marca `pending` y se sube a Supabase en la siguiente sincronización; la bajada es incremental por `updated_at` (fijado por el servidor). Un fallo de red (o no tener sesión iniciada) nunca bloquea la app: los datos quedan pendientes y se reintentan al volver la conexión.
 
 ## Base de datos
 
-Vista rápida del modelo (mismo modelo en SQLite local y en Supabase; esquema completo en [`schema.sql`](schema.sql)):
+Mismo modelo en SQLite local y en Supabase; esquema completo en [`schema.sql`](schema.sql) (equivale a aplicar `supabase/migrations/0001` a `0005`).
+
+### Núcleo, accesos y autenticación
+
+Las 8 tablas principales (`users`, `stands`, `zones`, `nfc_tags`, `stamps`, `ratings`, `leads`, `access_logs`) usan UUID v4 y llevan columnas de auditoría `created_at`, `updated_at` (cursor de sincronización, lo fija un trigger del servidor) y `deleted_at` (borrado lógico); se omiten en el diagrama.
 
 ```mermaid
 erDiagram
@@ -82,7 +95,11 @@ erDiagram
     users ||--o{ ratings : "valora"
     users ||--o{ leads : "escanea / es escaneado"
     users ||--o{ access_logs : "entra / sale"
+    users ||--o{ evento_miembros : "pertenece a"
+    users |o--o{ eventos : "organiza"
+    eventos ||--o{ evento_miembros : "tiene miembros"
     eventos |o--o{ stands : "agrupa"
+    zones |o--o{ stands : "contiene"
     stands ||--o{ nfc_tags : "punto NFC"
     stands ||--o{ stamps : "otorga"
     stands ||--o{ ratings : "recibe"
@@ -90,10 +107,10 @@ erDiagram
     zones ||--o{ access_logs : "registra"
 
     users {
-        uuid id PK
+        uuid id PK "= auth.uid()"
         string name
         string email UK
-        enum role "ATTENDEE | VIP | STAFF | EXHIBITOR"
+        enum role "ADMIN | USER (rol global)"
         string company
         string linkedin_url
     }
@@ -103,14 +120,25 @@ erDiagram
         timestamptz fecha_inicio
         timestamptz fecha_fin
         string ubicacion
+        string descripcion
+        string codigo UK "código de asistentes"
+        string codigo_staff UK "código de staff"
+        uuid organizador_id FK "ADMIN; un evento activo por ADMIN"
+        timestamptz finalizado_at "NULL = activo"
         timestamptz updated_at "cursor de sync"
         timestamptz deleted_at "borrado lógico"
+    }
+    evento_miembros {
+        uuid evento_id PK, FK
+        uuid user_id PK, FK "un evento activo a la vez"
+        enum rol "STAFF | ATTENDEE | VIP | EXHIBITOR"
     }
     stands {
         uuid id PK
         string name
         uuid owner_id FK
         uuid evento_id FK
+        uuid zone_id FK
         float map_x
         float map_y
     }
@@ -122,7 +150,8 @@ erDiagram
         enum required_role
     }
     nfc_tags {
-        string uid PK
+        uuid id PK
+        string uid UK "UID físico"
         enum type "USER_WRISTBAND | STAND_POINT | ZONE_CHECKPOINT"
         uuid user_id FK
         uuid stand_id FK
@@ -155,18 +184,122 @@ erDiagram
     }
 ```
 
-Solo en local (SQLite) existen además: `sync_status` en `eventos` y `stands` (cola de subida), `local_sync_state` (cursores de bajada), `local_map_metadata` y `cached_notifications`.
+Autenticación y roles (Spec 08 y 09): cada cuenta de Supabase Auth tiene su fila en `users` (trigger `handle_new_user`, siempre como `USER`); solo un `ADMIN` puede cambiar `role` (`proteger_role`). El rol en cada evento está en `evento_miembros.rol`: se entra con `codigo` (`ATTENDEE`) o `codigo_staff` (`STAFF`) mediante la RPC `unirse_a_evento`, se sale con `abandonar_evento` y el organizador cierra el evento con `finalizar_evento`. RLS: `eventos`, `stands` y `evento_miembros` solo visibles para el organizador y los miembros activos; sin `INSERT` en `evento_miembros` desde el cliente; el resto de tablas, `SELECT`/`INSERT`/`UPDATE` para `authenticated`. Nunca `DELETE`.
+
+### Gamificación y pasaporte (Spec 04)
+
+```mermaid
+erDiagram
+    eventos ||--o{ factions : "tiene"
+    eventos ||--o| gamification_config : "configura"
+    factions ||--o{ attendee_factions : "agrupa"
+    factions |o--o{ xp_transactions : "suma a"
+    stands ||--o| stand_trivia : "pregunta"
+    stands ||--o{ user_stamps : "sella"
+    stands ||--o{ stand_ratings : "recibe"
+    eventos ||--o{ user_stamps : ""
+    eventos ||--o{ xp_transactions : ""
+    eventos ||--o{ user_achievements : ""
+    eventos ||--o{ roulette_spins : ""
+
+    factions {
+        uuid id PK
+        uuid evento_id FK
+        string name
+        string color_hex
+    }
+    attendee_factions {
+        uuid id PK
+        uuid user_id "UK con evento_id"
+        uuid evento_id FK
+        uuid faction_id FK
+    }
+    stand_trivia {
+        uuid id PK
+        uuid stand_id FK, UK
+        string question
+        json options_json "3 opciones"
+        int correct_option_index
+        int bonus_xp
+    }
+    user_stamps {
+        uuid id PK
+        uuid user_id "UK con stand_id"
+        uuid stand_id FK
+        uuid evento_id FK
+        string zone_level_at_scan
+        numeric applied_multiplier
+        enum trivia_result "PENDING | CORRECT | WRONG | TIMEOUT | SKIPPED"
+    }
+    stand_ratings {
+        uuid id PK
+        uuid user_id "UK con stand_id"
+        uuid stand_id FK
+        int stars "1-5"
+    }
+    xp_transactions {
+        uuid id PK
+        uuid user_id
+        uuid faction_id FK
+        uuid evento_id FK
+        enum source_type "STAMP | TRIVIA | RATING | ACHIEVEMENT | ROULETTE"
+        uuid reference_id "UK con source_type"
+        int final_xp
+    }
+    user_achievements {
+        uuid id PK
+        uuid user_id
+        uuid evento_id FK
+        enum code "EARLY_BIRD | EXPERT_CRITIC | SECTOR_EXPLORER | SPEEDRUNNER"
+    }
+    roulette_spins {
+        uuid id PK
+        uuid user_id
+        uuid evento_id FK
+        int trigger_stamp_count
+        enum status "PENDING | SPUN | CONSUMED | CLAIMED"
+        enum reward_type
+    }
+    gamification_config {
+        uuid evento_id PK, FK
+        int spin_every_n_stamps
+        json roulette_weights_json
+    }
+```
+
+`xp_transactions` es un libro mayor append-only (sin `UPDATE` ni `DELETE`).
+
+### Solo en local (SQLite, `your-way-v2.db`)
+
+- `sync_status` en `eventos` (`'pending' | 'synced'`) y `stands` (`'PENDING' | 'SYNCED'`); `synced` en las tablas de gamificación (cola de subida).
+- `local_sync_state` (cursores de bajada), `local_map_metadata` y `cached_notifications`.
+- Cachés de gamificación: `zone_occupancy_cache`, `flash_mission_alerts`, `ranking_cache` y `faction_score_cache`.
+- Migraciones versionadas con `PRAGMA user_version` en `src/database/initializeDatabase.ts`.
 
 ## Puesta en marcha
 
 Requisitos: Node.js y npm; Expo Go o un emulador Android/iOS; un proyecto Supabase.
 
-1. Aplica en Supabase `schema.sql` y después las migraciones de `supabase/migrations/`, y habilita el inicio de sesión anónimo.
-2. Configura las credenciales:
+1. Prepara Supabase siguiendo [`supabase/README.md`](supabase/README.md): migraciones `0001`–`0005` (o `schema.sql`), `seed.sql` y, en desarrollo, `seed_auth.sql`. Desactiva *Allow anonymous sign-ins* y *Confirm email*. Para que alguien pueda crear eventos, ponle `role = 'ADMIN'` en *Table Editor → users* (quien se registra es `USER`).
+2. Configura las credenciales en `app-eventos/.env.local`, a partir de la plantilla `.env.example`:
 
 ```bash
 cd app-eventos
-cp .env.example .env.local   # rellena EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_KEY
+cp .env.example .env.local
+```
+
+   Abre `.env.local` y rellena los dos valores. Están en Supabase, en **Project Settings → API** (o en el botón **Connect** del panel):
+
+   | Variable | Valor |
+   | --- | --- |
+   | `EXPO_PUBLIC_SUPABASE_URL` | *Project URL*, p. ej. `https://abcdefghijklmnop.supabase.co` |
+   | `EXPO_PUBLIC_SUPABASE_KEY` | Clave pública *publishable* (`sb_publishable_…`) o *anon*. **Nunca** la *secret* ni la *service_role*. |
+
+   `.env.local` está en `.gitignore`: cada miembro del equipo tiene el suyo y nunca se sube a git. Si falta algún valor, la app lo avisa al arrancar.
+
+3. Instala y arranca:
+
+```bash
 npm install
 npm start          # Expo dev server
 npm run android    # o: npm run ios / npm run web
@@ -175,12 +308,27 @@ npm run android    # o: npm run ios / npm run web
 Otros comandos:
 
 ```bash
-npm run lint         # ESLint (expo lint)
-npm run test:domain  # tests de la lógica de dominio
+npm test             # tests de componentes, pantallas y sincronización (Jest)
+npm run test:domain  # tests de la lógica de dominio (node:test)
 npx tsc --noEmit     # comprobación de tipos
+npm run lint         # ESLint (expo lint)
 ```
 
-> La lectura NFC requiere un dispositivo físico con NFC; no funciona en emuladores ni en web.
+## Integración continua
+
+Cada Pull Request a `main` y cada push a `main` ejecutan en GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), dentro de `app-eventos/`:
+
+1. `npm ci`
+2. `npm run test:domain`
+3. `npx tsc --noEmit`
+4. `npx expo lint`
+5. `npm test` (Jest)
+
+La CI no necesita las claves de Supabase: los tests no se conectan a la red. El resultado aparece en la propia Pull Request; si algún paso falla, la PR se marca en rojo con el detalle del error.
+
+**Propuesta:** exigir la CI en verde para fusionar en `main`. Un administrador del repositorio la activa en *Settings → Branches → Add branch ruleset* (o *Add rule*) para la rama `main`, marcando **Require status checks to pass** y eligiendo el check **Tests, tipos y lint**. El check solo aparece en la lista después de que la CI se haya ejecutado al menos una vez.
+
+> La lectura NFC requiere un dispositivo físico con NFC; no funciona en emuladores ni en web. Escanear el QR del evento también requiere dispositivo físico y development build (`expo-camera`); sin cámara, se puede escribir el código que aparece debajo de cada QR.
 
 ## Hoja de ruta
 

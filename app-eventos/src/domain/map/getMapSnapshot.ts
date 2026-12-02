@@ -3,7 +3,7 @@ import type { AccessLog, MapSnapshot, Stand, Zone } from './mapTypes';
 
 export interface MapRepositoryPort {
   getStands(eventId?: string | null): Promise<Stand[]>;
-  getZones(): Promise<Zone[]>;
+  getZones(eventId?: string | null): Promise<Zone[]>;
   getAccessLogs(): Promise<AccessLog[]>;
   getLastSyncedAt(): Promise<string | null>;
 }
@@ -14,7 +14,7 @@ export async function getMapSnapshot(
 ): Promise<MapSnapshot> {
   const [stands, zones, accessLogs, lastSyncedAt] = await Promise.all([
     repository.getStands(eventId),
-    repository.getZones(),
+    repository.getZones(eventId),
     repository.getAccessLogs(),
     repository.getLastSyncedAt(),
   ]);

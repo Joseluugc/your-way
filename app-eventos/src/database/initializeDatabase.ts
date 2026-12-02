@@ -710,6 +710,28 @@ const MIGRATIONS: string[] = [
 ];
 
 /**
+ * La Spec 09 (#73) se publicó como `user_version` 9 y al mergear TASK-26 (#74) pasó a ser la 10,
+ * con la de salas en la 9. Una BD en versión 9 que ya tiene `eventos.codigo` aplicó la Spec 09:
+ * le falta la de salas y no debe repetir la 10 (fallaría con «duplicate column name: codigo»).
+ * Aplica la de salas, la deja en versión 10 y devuelve la versión resultante.
+ */
+async function repararOrdenSpec09(
+  database: SQLiteDatabase,
+  current: number,
+  target: number,
+): Promise<number> {
+  if (current !== 9 || target < 10) return current;
+  const columnas = await database.getAllAsync<{ name: string }>('PRAGMA table_info(eventos)');
+  if (!columnas.some((columna) => columna.name === 'codigo')) return current;
+
+  await database.withTransactionAsync(async () => {
+    await database.execAsync(MIGRATIONS[8]);
+    await database.execAsync('PRAGMA user_version = 10');
+  });
+  return 10;
+}
+
+/**
  * Aplica las migraciones pendientes hasta `targetVersion` (por defecto, la última).
  * Cada migración y su `user_version` van en la misma transacción.
  */
@@ -718,8 +740,8 @@ export async function runMigrations(
   targetVersion: number = MIGRATIONS.length,
 ): Promise<void> {
   const row = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  const current = row?.user_version ?? 0;
   const target = Math.min(targetVersion, MIGRATIONS.length);
+  const current = await repararOrdenSpec09(database, row?.user_version ?? 0, target);
 
   for (let version = current; version < target; version += 1) {
     await database.withTransactionAsync(async () => {

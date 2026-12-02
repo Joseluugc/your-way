@@ -56,8 +56,8 @@ export function useDoorAccess() {
         void repository
             .getEvents()
             .then((eventos) => eventosDelPerfil(eventos, perfil)[0]?.id ?? null)
-            .then((eventId) => (eventId ? repository.getZones(eventId) : []))
-            .then((loaded) => {
+            // Igual que el mapa: sin evento del perfil, se usan las zonas guardadas en el móvil.
+            .then((eventId) => repository.getZones(eventId)).then((loaded) => {
                 if (!active) return;
                 const doorZones = loaded.map(({ id, name, required_role }) => ({ id, name, required_role }));
                 setZones(doorZones);

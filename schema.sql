@@ -534,7 +534,7 @@ FOR EACH ROW EXECUTE FUNCTION proteger_role();
 
 -- RPC de pertenencia (Spec 09b). Únicas vías para escribir en evento_miembros desde un USER.
 -- Resultados de la unión, en este orden: es_admin, no_existe, finalizado, ya_miembro,
--- en_otro_evento, unido.
+-- aforo_completo, en_otro_evento, unido (aforo_completo se añade en Spec 11 / 0008).
 CREATE FUNCTION unirse_a_evento(p_codigo text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
@@ -543,6 +543,7 @@ DECLARE
   v_evento eventos%ROWTYPE;
   v_rol    user_role;
   v_actual user_role;
+  v_ocupacion bigint;
 BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'Necesitas iniciar sesión para unirte a un evento' USING ERRCODE = '42501';
@@ -554,7 +555,8 @@ BEGIN
 
   SELECT * INTO v_evento FROM eventos
   WHERE deleted_at IS NULL AND (codigo = v_codigo OR codigo_staff = v_codigo)
-  LIMIT 1;
+  LIMIT 1
+  FOR UPDATE;
   IF NOT FOUND THEN
     RETURN jsonb_build_object('resultado', 'no_existe');
   END IF;
@@ -568,6 +570,16 @@ BEGIN
   IF FOUND THEN
     RETURN jsonb_build_object(
       'resultado', 'ya_miembro', 'evento_id', v_evento.id, 'titulo', v_evento.titulo, 'rol', v_actual
+    );
+  END IF;
+
+  SELECT COUNT(*) INTO v_ocupacion
+  FROM evento_miembros
+  WHERE evento_id = v_evento.id AND deleted_at IS NULL;
+  IF v_ocupacion >= v_evento.aforo_global THEN
+    RETURN jsonb_build_object(
+      'resultado', 'aforo_completo',
+      'codigo', 'EVENTO_AFORO_COMPLETO'
     );
   END IF;
 
@@ -729,3 +741,88 @@ CREATE POLICY device_push_tokens_update ON device_push_tokens FOR UPDATE TO auth
   USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
 CREATE POLICY device_push_tokens_delete ON device_push_tokens FOR DELETE TO authenticated
   USING (user_id = auth.uid());
+
+-- Storage privado de mapas de evento (Spec 11 / migration 0008).
+INSERT INTO storage.buckets (
+  id, name, public, file_size_limit, allowed_mime_types
+)
+VALUES (
+  'event-maps', 'event-maps', false, 5242880,
+  ARRAY['image/jpeg', 'image/png', 'image/webp']::text[]
+)
+ON CONFLICT (id) DO UPDATE SET
+  name = EXCLUDED.name,
+  public = EXCLUDED.public,
+  file_size_limit = EXCLUDED.file_size_limit,
+  allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+CREATE POLICY event_maps_select ON storage.objects
+FOR SELECT TO authenticated
+USING (
+  bucket_id = 'event-maps'
+  AND name ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|png|webp)$'
+  AND EXISTS (
+    SELECT 1 FROM public.eventos AS evento
+    WHERE evento.id::text = split_part(storage.objects.name, '/', 1)
+      AND evento.deleted_at IS NULL
+      AND (
+        (evento.organizador_id = auth.uid() AND public.is_admin())
+        OR public.es_miembro(evento.id)
+      )
+  )
+);
+CREATE POLICY event_maps_insert ON storage.objects
+FOR INSERT TO authenticated
+WITH CHECK (
+  bucket_id = 'event-maps'
+  AND name ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|png|webp)$'
+  AND EXISTS (
+    SELECT 1 FROM public.eventos AS evento
+    WHERE evento.id::text = split_part(storage.objects.name, '/', 1)
+      AND evento.organizador_id = auth.uid()
+      AND evento.deleted_at IS NULL AND evento.finalizado_at IS NULL
+      AND public.is_admin()
+  )
+);
+CREATE POLICY event_maps_update ON storage.objects
+FOR UPDATE TO authenticated
+USING (
+  bucket_id = 'event-maps'
+  AND name ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|png|webp)$'
+  AND EXISTS (
+    SELECT 1 FROM public.eventos AS evento
+    WHERE evento.id::text = split_part(storage.objects.name, '/', 1)
+      AND evento.organizador_id = auth.uid()
+      AND evento.deleted_at IS NULL AND evento.finalizado_at IS NULL
+      AND public.is_admin()
+  )
+)
+WITH CHECK (
+  bucket_id = 'event-maps'
+  AND name ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|png|webp)$'
+  AND EXISTS (
+    SELECT 1 FROM public.eventos AS evento
+    WHERE evento.id::text = split_part(storage.objects.name, '/', 1)
+      AND evento.organizador_id = auth.uid()
+      AND evento.deleted_at IS NULL AND evento.finalizado_at IS NULL
+      AND public.is_admin()
+  )
+);
+CREATE POLICY event_maps_delete ON storage.objects
+FOR DELETE TO authenticated
+USING (
+  bucket_id = 'event-maps'
+  AND name ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|png|webp)$'
+  AND EXISTS (
+    SELECT 1 FROM public.eventos AS evento
+    WHERE evento.id::text = split_part(storage.objects.name, '/', 1)
+      AND evento.organizador_id = auth.uid()
+      AND evento.deleted_at IS NULL AND evento.finalizado_at IS NULL
+      AND public.is_admin()
+  )
+);
+
+DROP POLICY eventos_update ON eventos;
+CREATE POLICY eventos_update ON eventos FOR UPDATE TO authenticated
+  USING (is_admin() AND organizador_id = auth.uid())
+  WITH CHECK (is_admin() AND organizador_id = auth.uid());

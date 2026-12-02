@@ -287,7 +287,7 @@ y' = ty + z * y
 - [x] La falta de red no impide guardar el evento en SQLite ni consultar los datos que esta capa persiste.
 - [ ] Una vez recuperada la red, el evento y su plano se sincronizan automáticamente sin intervención manual.
 
-**Estado del Bloque 1:** validación, selector, vista previa, copia persistente y creación offline están implementados. Siguen abiertos la presentación del plano guardado en la pantalla de mapa y la sincronización del binario con Supabase Storage; se abordan en el bloque de integración posterior.
+**Estado del Bloque 1:** validación, selector, vista previa, copia persistente y creación offline quedaron implementados. En aquel corte estaban pendientes la presentación del plano en el mapa y la sincronización de Storage; esta última se cubre en el Bloque 2, mientras la presentación visual permanece pendiente.
 
 ### [US-11.4] Subir el plano privado y recuperarlo en dispositivos miembros
 - **Como** miembro autenticado del evento
@@ -301,6 +301,8 @@ y' = ty + z * y
 - [ ] Los miembros autenticados activos y el organizador pueden leer/descargar el objeto de su evento; un usuario ajeno no puede hacerlo.
 - [ ] Solo el `ADMIN` organizador puede insertar, actualizar o borrar el objeto; `STAFF` y los demás roles reciben denegación.
 - [ ] El archivo descargado se guarda en almacenamiento persistente para uso offline; las signed URLs se renuevan y no son el identificador almacenado.
+
+**Estado del Bloque 2 (US-11.4):** implementados el bucket privado y sus policies en `0008_event_maps_capacity.sql`, la subida idempotente tras asegurar el evento, la actualización posterior de `mapa_path`, el reintento conservando el archivo local y la descarga a documentos usando signed URLs efímeras. La sincronización tiene pruebas con dobles deterministas; queda por aplicar la migración y ejecutar `verificacion/04_storage_aforo_global.sql` contra el proyecto Supabase.
 
 ### [US-11.5] Ver el plano con stands y zonas correctamente anclados
 - **Como** miembro del evento
@@ -327,6 +329,8 @@ y' = ty + z * y
 - [ ] Una llamada `ya_miembro` no cambia su rol ni falla solo porque el evento se haya llenado después de su unión.
 - [ ] Un miembro con baja lógica que intenta reingresar vuelve a contar como nueva alta y la reactivación se rechaza cuando el evento está completo.
 - [ ] La RPC bloquea carreras: dos altas simultáneas no pueden dejar el total por encima del límite.
+
+**Estado del Bloque 2 (US-11.6):** implementados el bloqueo de la fila con `FOR UPDATE`, el conteo transaccional de miembros activos y el resultado `EVENTO_AFORO_COMPLETO`. Código y QR comparten el mensaje contractual; las reglas de miembro existente, STAFF y reingreso se cubren en `verificacion/04_storage_aforo_global.sql`. Su ejecución real requiere la migración `0008_event_maps_capacity.sql` aplicada en Supabase.
 
 ### [US-11.7] Editar aforo y plano después de crear
 - **Como** `ADMIN` organizador

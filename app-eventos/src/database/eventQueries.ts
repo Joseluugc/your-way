@@ -208,6 +208,95 @@ export async function getPendingEventos(db: SQLiteDatabase): Promise<Evento[]> {
   );
 }
 
+/** Planos locales que aún deben subirse al bucket privado. */
+export async function getPendingMapUploads(db: SQLiteDatabase): Promise<Evento[]> {
+  return db.getAllAsync<Evento>(
+    `SELECT ${EVENTO_COLUMNS}
+     FROM eventos
+     WHERE deleted_at IS NULL
+       AND mapa_sync_status = 'pending'
+       AND mapa_local_uri IS NOT NULL
+     ORDER BY updated_at ASC`,
+  );
+}
+
+/** Eventos descargados que declaran una ruta remota de plano. */
+export async function getRemoteMapEvents(db: SQLiteDatabase): Promise<Evento[]> {
+  return db.getAllAsync<Evento>(
+    `SELECT ${EVENTO_COLUMNS}
+     FROM eventos
+     WHERE deleted_at IS NULL AND mapa_path IS NOT NULL
+     ORDER BY updated_at ASC`,
+  );
+}
+
+/** Marca una descarga pendiente si la ruta remota aún coincide con la observada. */
+export async function markMapDownloadPending(
+  db: SQLiteDatabase,
+  id: string,
+  remotePath: string,
+): Promise<void> {
+  await db.runAsync(
+    `UPDATE eventos
+     SET mapa_local_uri = NULL, mapa_sync_status = 'pending'
+     WHERE id = ? AND mapa_path = ?`,
+    id,
+    remotePath,
+  );
+}
+
+/** Confirma una subida solo si el evento y el archivo local no cambiaron durante la transferencia. */
+export async function markMapUploaded(
+  db: SQLiteDatabase,
+  id: string,
+  updatedAtLeido: string,
+  localUri: string,
+  remotePath: string,
+): Promise<boolean> {
+  const result = await db.runAsync(
+    `UPDATE eventos
+     SET mapa_path = ?, mapa_sync_status = 'synced',
+         sync_status = CASE WHEN updated_at = ? THEN 'synced' ELSE sync_status END
+     WHERE id = ? AND updated_at = ? AND mapa_local_uri = ? AND mapa_sync_status = 'pending'`,
+    remotePath,
+    updatedAtLeido,
+    id,
+    updatedAtLeido,
+    localUri,
+  );
+  return result.changes > 0;
+}
+
+/** Confirma la copia local solo si el servidor sigue declarando la misma ruta. */
+export async function markMapDownloaded(
+  db: SQLiteDatabase,
+  id: string,
+  remotePath: string,
+  localUri: string,
+): Promise<boolean> {
+  const result = await db.runAsync(
+    `UPDATE eventos
+     SET mapa_local_uri = ?, mapa_sync_status = 'synced'
+     WHERE id = ? AND mapa_path = ?`,
+    localUri,
+    id,
+    remotePath,
+  );
+  return result.changes > 0;
+}
+
+/** Payload de sincronización remoto: los estados de SQLite y updated_at nunca se envían. */
+export function toRemoteEventoPayload(evento: Evento) {
+  const {
+    id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
+    codigo, codigo_staff, organizador_id, aforo_global, mapa_path, deleted_at,
+  } = evento;
+  return {
+    id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
+    codigo, codigo_staff, organizador_id, aforo_global, mapa_path, deleted_at,
+  };
+}
+
 /**
  * Marca un evento como sincronizado solo si no ha cambiado desde que se leyó
  * (mismo `updated_at`) y no hay un plano pendiente. Si cambió durante la subida,

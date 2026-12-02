@@ -6,12 +6,13 @@ import {
   markEventoSynced,
   reasignarCodigos,
   setEventosCursor,
-  type Evento,
+  toRemoteEventoPayload,
   type RemoteEvento,
 } from '../database/eventQueries';
 import { generarCodigosEvento } from '../domain/eventos/codigoEvento';
 import { bytesAleatorios } from '../lib/bytesAleatorios';
 import { ensureSession, supabase } from '../lib/supabase';
+import { syncEventMaps, type EventMapSyncPorts } from './eventMapsSync';
 
 const PAGE_SIZE = 1000;
 // Un solo literal: supabase-js infiere el tipo de las filas a partir de él.
@@ -37,7 +38,10 @@ let rerun = false;
  * Solo hay una ejecución a la vez; si se pide otra mientras corre, se repite al terminar.
  * Sin sesión se omite sin error. Si falla, las filas locales siguen `pending` y el error se propaga.
  */
-export function syncEventos(db: SQLiteDatabase): Promise<ResultadoSyncEventos> {
+export function syncEventos(
+  db: SQLiteDatabase,
+  mapSyncPorts?: EventMapSyncPorts,
+): Promise<ResultadoSyncEventos> {
   if (running) {
     rerun = true;
     return running;
@@ -52,6 +56,7 @@ export function syncEventos(db: SQLiteDatabase): Promise<ResultadoSyncEventos> {
         if (!(await ensureSession())) return resultado;
         resultado = await uploadPending(db);
         await downloadChanges(db);
+        await syncEventMaps(db, mapSyncPorts);
       } while (rerun);
       return resultado;
     } finally {
@@ -74,7 +79,9 @@ async function uploadPending(db: SQLiteDatabase): Promise<ResultadoSyncEventos> 
   let conflictoEventoActivo = false;
 
   for (const evento of await getPendingEventos(db)) {
-    const { error } = await supabase.from('eventos').upsert([aFilaRemota(evento)], { onConflict: 'id' });
+    const { error } = await supabase
+      .from('eventos')
+      .upsert([toRemoteEventoPayload(evento)], { onConflict: 'id' });
 
     if (!error) {
       await markEventoSynced(db, evento.id, evento.updated_at);
@@ -88,21 +95,6 @@ async function uploadPending(db: SQLiteDatabase): Promise<ResultadoSyncEventos> 
   }
 
   return { conflictoEventoActivo };
-}
-
-/**
- * Columnas que se suben. `updated_at` lo asigna el trigger del servidor, `sync_status` es solo
- * local y `finalizado_at` solo lo cambia la RPC `finalizar_evento`.
- */
-function aFilaRemota(evento: Evento) {
-  const {
-    id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
-    codigo, codigo_staff, organizador_id, aforo_global, mapa_path, deleted_at,
-  } = evento;
-  return {
-    id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
-    codigo, codigo_staff, organizador_id, aforo_global, mapa_path, deleted_at,
-  };
 }
 
 function esClaveDuplicada(error: { code?: string }): boolean {

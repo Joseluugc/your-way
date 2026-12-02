@@ -4,6 +4,7 @@ import { esRolEvento } from '../auth/sesion.ts';
 /** Resultado de la RPC `unirse_a_evento` (Spec 09b). */
 export type ResultadoUnion =
   | { resultado: 'unido' | 'ya_miembro'; eventoId: string; titulo: string; rol: RolEvento }
+  | { resultado: 'aforo_completo'; codigo: 'EVENTO_AFORO_COMPLETO' }
   | { resultado: 'no_existe' | 'finalizado' | 'en_otro_evento' | 'es_admin' };
 
 export interface MiembroEvento {
@@ -32,7 +33,7 @@ const RESULTADOS_SIN_EVENTO = ['no_existe', 'finalizado', 'en_otro_evento', 'es_
  */
 export function parsearResultadoUnion(valor: unknown): ResultadoUnion {
   if (typeof valor === 'object' && valor !== null) {
-    const { resultado, evento_id, titulo, rol } = valor as Record<string, unknown>;
+    const { resultado, evento_id, titulo, rol, codigo } = valor as Record<string, unknown>;
     if (
       (resultado === 'unido' || resultado === 'ya_miembro') &&
       typeof evento_id === 'string' &&
@@ -40,6 +41,9 @@ export function parsearResultadoUnion(valor: unknown): ResultadoUnion {
       esRolEvento(rol)
     ) {
       return { resultado, eventoId: evento_id, titulo, rol };
+    }
+    if (resultado === 'aforo_completo' && codigo === 'EVENTO_AFORO_COMPLETO') {
+      return { resultado, codigo: 'EVENTO_AFORO_COMPLETO' };
     }
     const sinEvento = RESULTADOS_SIN_EVENTO.find((posible) => posible === resultado);
     if (sinEvento) return { resultado: sinEvento };
@@ -64,6 +68,8 @@ export function mensajeResultadoUnion(resultado: ResultadoUnion): string {
       return 'Este evento ha finalizado';
     case 'no_existe':
       return 'No existe ningún evento con ese código';
+    case 'aforo_completo':
+      return MENSAJE_EVENTO_AFORO_COMPLETO;
   }
 }
 
@@ -75,4 +81,6 @@ export const MENSAJE_SIN_RED_UNIRSE = 'Necesitas conexión para unirte a un even
 export const MENSAJE_SIN_RED_MIEMBROS = 'Necesitas conexión para gestionar miembros';
 export const MENSAJE_SIN_RED_FINALIZAR = 'Necesitas conexión para finalizar el evento';
 export const MENSAJE_SIN_RED_ABANDONAR = 'Necesitas conexión para abandonar el evento';
+export const MENSAJE_EVENTO_AFORO_COMPLETO =
+  'Este evento ha alcanzado su aforo máximo y no admite nuevas incorporaciones';
 export const MENSAJE_ERROR_MEMBRESIA = 'No se pudo completar la operación. Inténtalo de nuevo.';

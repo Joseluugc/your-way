@@ -8,6 +8,7 @@ import type { PerfilActivo } from '../../src/domain/auth/authTypes';
 import { membresiaRemota } from '../../src/sync/supabaseMembresia';
 import { confirmAction, showMessage } from '../../src/utils/dialogs';
 import { createAppDatabase } from '../helpers/appDatabase';
+import { cacheActiveMemberCount } from '../../src/database/eventMemberCountCache';
 
 /**
  * Integración del dashboard del organizador: hooks y repositorios reales sobre SQLite de
@@ -18,6 +19,8 @@ type ChangeListener = (event: { tableName: string }) => void;
 let mockDatabase: unknown = null;
 const mockListeners = new Set<ChangeListener>();
 const mockRequestSync = jest.fn();
+const mockRequestMediaLibraryPermissionsAsync = jest.fn<() => Promise<{ granted: boolean }>>();
+const mockLaunchImageLibraryAsync = jest.fn();
 let mockLastSyncedAt: Date | null = null;
 let mockConflictoEventoActivo = false;
 const ADMIN: PerfilActivo = { id: 'admin-1', nombre: 'Irene', email: 'i@t.com', rol: 'ADMIN', evento: null };
@@ -47,6 +50,10 @@ jest.mock('../../src/providers/SyncProvider', () => ({
 }));
 jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
 jest.mock('expo-network', () => ({ useNetworkState: () => mockNetwork }));
+jest.mock('expo-image-picker', () => ({
+  requestMediaLibraryPermissionsAsync: () => mockRequestMediaLibraryPermissionsAsync(),
+  launchImageLibraryAsync: (...args: unknown[]) => mockLaunchImageLibraryAsync(...args),
+}));
 // Sin Supabase: la membresía remota se simula.
 jest.mock('../../src/sync/supabaseMembresia', () => ({
   membresiaRemota: {
@@ -83,6 +90,7 @@ describe('[US-01.3] dashboard del organizador', () => {
     mockConflictoEventoActivo = false;
     mockPerfil = ADMIN;
     mockNetwork = { isConnected: true, isInternetReachable: true };
+    mockRequestMediaLibraryPermissionsAsync.mockResolvedValue({ granted: true });
     temp = await createAppDatabase();
     temp.sqlite.exec(`
       INSERT INTO users (id, name, email, role) VALUES
@@ -232,10 +240,10 @@ describe('[US-01.3] dashboard del organizador', () => {
       temp.sqlite.exec(`
         INSERT INTO eventos (
           id, titulo, fecha_inicio, fecha_fin, ubicacion, codigo, codigo_staff, organizador_id,
-          updated_at, sync_status
+          aforo_global, updated_at, sync_status
         ) VALUES (
           'evento-irene', 'Feria Irene', '2026-12-01T10:00:00.000Z', '2026-12-01T12:00:00.000Z',
-          'Sala', 'ABC234', 'XYZ789', 'admin-1', '2026-11-30T10:00:00.000Z', 'synced'
+          'Sala', 'ABC234', 'XYZ789', 'admin-1', 500, '2026-11-30T10:00:00.000Z', 'synced'
         );
       `);
 
@@ -271,6 +279,8 @@ describe('[US-01.3] dashboard del organizador', () => {
         temp.sqlite.prepare("SELECT aforo_global, sync_status FROM eventos WHERE id = 'evento-irene'").get(),
       ).toEqual({ aforo_global: 275, sync_status: 'pending' });
       await waitFor(() => expect(screen.queryByLabelText('Guardar cambios del evento')).toBeNull());
+      await emitChange('eventos');
+      expect(await screen.findByText('2 / 275 miembros')).toBeOnTheScreen();
     });
 
     it('lista los miembros con su rol y cambia el rol de uno', async () => {
@@ -279,6 +289,7 @@ describe('[US-01.3] dashboard del organizador', () => {
 
       expect(await screen.findByText('Nora Sánchez')).toBeOnTheScreen();
       expect(jest.mocked(membresiaRemota.listarMiembros)).toHaveBeenCalledWith('evento-irene');
+      expect(await screen.findByText('2 / 500 miembros')).toBeOnTheScreen();
 
       const [vipDeNora] = screen.getAllByRole('radio', { name: 'VIP' });
       await fireEvent.press(vipDeNora);
@@ -292,10 +303,49 @@ describe('[US-01.3] dashboard del organizador', () => {
     it('sin red, la lista muestra "Necesitas conexión para gestionar miembros"', async () => {
       mockNetwork = { isConnected: false, isInternetReachable: false };
       crearEventoDeIrene();
+      await cacheActiveMemberCount(temp.database, 'evento-irene', 3);
       await renderLoaded();
 
       expect(await screen.findByText('Necesitas conexión para gestionar miembros')).toBeOnTheScreen();
+      expect(screen.getByText('3 / 500 miembros')).toBeOnTheScreen();
       expect(jest.mocked(membresiaRemota.listarMiembros)).not.toHaveBeenCalled();
+    });
+
+    it('refresca el recuento local de miembros después de una sincronización', async () => {
+      crearEventoDeIrene();
+      const listarMiembros = jest.mocked(membresiaRemota.listarMiembros);
+      listarMiembros
+        .mockResolvedValueOnce([
+          { userId: 'nora', nombre: 'Nora Sánchez', rol: 'ATTENDEE' },
+          { userId: 'hugo', nombre: 'Hugo Prieto', rol: 'STAFF' },
+        ])
+        .mockResolvedValueOnce([
+          { userId: 'nora', nombre: 'Nora Sánchez', rol: 'ATTENDEE' },
+          { userId: 'hugo', nombre: 'Hugo Prieto', rol: 'STAFF' },
+          { userId: 'luis', nombre: 'Luis Martín', rol: 'VIP' },
+        ]);
+      const view = await render(<OrganizerDashboardScreen />);
+      expect(await screen.findByText('2 / 500 miembros')).toBeOnTheScreen();
+
+      mockLastSyncedAt = new Date(2026, 11, 3, 10, 0);
+      await view.rerender(<OrganizerDashboardScreen />);
+
+      expect(await screen.findByText('3 / 500 miembros')).toBeOnTheScreen();
+      expect(listarMiembros).toHaveBeenCalledTimes(2);
+    });
+
+    it('muestra en español el permiso de galería denegado al editar el plano', async () => {
+      crearEventoDeIrene();
+      mockRequestMediaLibraryPermissionsAsync.mockResolvedValueOnce({ granted: false });
+      await renderLoaded();
+
+      await fireEvent.press(await screen.findByLabelText('Editar aforo y plano del evento'));
+      await fireEvent.press(screen.getByLabelText('Seleccionar plano nuevo'));
+
+      expect(await screen.findByText(
+        'Se necesita permiso para acceder a la galería y seleccionar el plano del recinto.',
+      )).toBeOnTheScreen();
+      expect(mockLaunchImageLibraryAsync).not.toHaveBeenCalled();
     });
 
     it('"Finalizar evento" pide "Sí, estoy seguro", finaliza y deja al ADMIN sin evento activo', async () => {

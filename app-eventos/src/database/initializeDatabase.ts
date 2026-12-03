@@ -725,6 +725,14 @@ const MIGRATIONS: string[] = [
     ALTER TABLE eventos ADD COLUMN mapa_eliminar_pendiente INTEGER NOT NULL DEFAULT 0
       CHECK (mapa_eliminar_pendiente IN (0, 1));
   `,
+  // 14 (Spec 11 / TASK-37): snapshot local del recuento activo de miembros del evento.
+  `
+    CREATE TABLE evento_miembros_resumen_local (
+      evento_id TEXT PRIMARY KEY NOT NULL REFERENCES eventos(id) ON DELETE CASCADE,
+      miembros_activos INTEGER NOT NULL CHECK (miembros_activos >= 0),
+      actualizado_at TEXT NOT NULL
+    );
+  `,
 ];
 
 /**

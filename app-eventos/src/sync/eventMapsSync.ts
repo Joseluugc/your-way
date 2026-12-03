@@ -1,4 +1,5 @@
 import { File } from 'expo-file-system';
+import { Platform } from 'react-native';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import {
   getPendingMapUploads,
@@ -42,12 +43,24 @@ const remotePort: EventMapRemotePort = {
     if (error) throw error;
   },
   async upload(path, localUri, mimeType) {
-    const file = new File(localUri);
-    if (!file.exists || file.size === null || file.size <= 0 || file.size > MAX_MAPA_IMAGE_BYTES) {
-      throw new Error('El plano local no existe o supera el tamaño permitido.');
+    let body: ArrayBuffer;
+    if (Platform.OS === 'web' && localUri.startsWith('data:')) {
+      const response = await fetch(localUri);
+      if (!response.ok) throw new Error(`No se pudo leer el plano local (estado ${response.status}).`);
+      const blob = await response.blob();
+      if (blob.type !== mimeType || blob.size <= 0 || blob.size > MAX_MAPA_IMAGE_BYTES) {
+        throw new Error('El plano local no existe o supera el tamaño permitido.');
+      }
+      body = await blob.arrayBuffer();
+    } else {
+      const file = new File(localUri);
+      if (!file.exists || file.size === null || file.size <= 0 || file.size > MAX_MAPA_IMAGE_BYTES) {
+        throw new Error('El plano local no existe o supera el tamaño permitido.');
+      }
+      body = await file.arrayBuffer();
     }
 
-    const { error } = await supabase.storage.from('event-maps').upload(path, await file.arrayBuffer(), {
+    const { error } = await supabase.storage.from('event-maps').upload(path, body, {
       contentType: mimeType,
       upsert: true,
     });

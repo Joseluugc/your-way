@@ -133,6 +133,7 @@ export default function OrganizerDashboardScreen() {
         {eventoActivo ? (
           <EventoActivoAdmin
             evento={eventoActivo}
+            syncUpdatedAt={lastSyncedAt?.toISOString() ?? null}
             finalizando={finalizando}
             onFinalizar={() => confirmarFinalizar(eventoActivo)}
           />

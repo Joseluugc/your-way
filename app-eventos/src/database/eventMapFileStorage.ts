@@ -1,4 +1,5 @@
 import { File, Paths } from 'expo-file-system';
+import { Platform } from 'react-native';
 import {
   MAX_MAPA_IMAGE_BYTES,
   validarImagenMapa,
@@ -31,6 +32,10 @@ function extensionForMimeType(mimeType: string): string {
 }
 
 export function mimeTypeForMapUri(uri: string): string {
+  if (uri.startsWith('data:')) {
+    const mimeType = /^data:(image\/(?:jpeg|png|webp));/i.exec(uri)?.[1]?.toLowerCase();
+    if (mimeType) return mimeType;
+  }
   const extension = uri.split(/[?#]/, 1)[0].split('.').pop()?.toLowerCase();
   switch (extension) {
     case 'jpg':
@@ -47,7 +52,10 @@ export function mimeTypeForMapUri(uri: string): string {
 
 export function remoteMapPathForEvent(eventId: string, mimeType: string, localUri?: string): string {
   const extension = extensionForMimeType(mimeType);
-  const fileName = localUri?.split(/[?#]/, 1)[0].split('/').pop() ?? '';
+  const fileName =
+    localUri?.startsWith('data:')
+      ? /;name=([^;,]+);base64,/i.exec(localUri)?.[1] ?? ''
+      : localUri?.split(/[?#]/, 1)[0].split('/').pop() ?? '';
   const prefix = `mapa-${eventId}-`;
   const fileId = fileName.startsWith(prefix)
     ? new RegExp(
@@ -78,10 +86,17 @@ export const eventMapFileStorage: EventMapFilePort = {
       throw new Error('El plano debe estar en formato JPEG, PNG o WebP.');
     }
 
-    const destination = new File(
-      Paths.document,
-      `mapa-${eventId}-${generarUuidV4(bytesAleatorios)}.${extensionForMimeType(image.mimeType)}`,
-    );
+    const destinationName =
+      `mapa-${eventId}-${generarUuidV4(bytesAleatorios)}.${extensionForMimeType(image.mimeType)}`;
+    if (Platform.OS === 'web') {
+      try {
+        return await copyWebImageToPersistentUri(image, destinationName);
+      } catch (error) {
+        throw new Error(`No se pudo copiar el plano al almacenamiento local (${messageFor(error)}).`);
+      }
+    }
+
+    const destination = new File(Paths.document, destinationName);
     try {
       await new File(image.uri).copy(destination);
       if (!destination.exists) {
@@ -100,10 +115,14 @@ export const eventMapFileStorage: EventMapFilePort = {
     }
   },
   async delete(uri) {
+    if (Platform.OS === 'web' && uri.startsWith('data:')) return;
     const file = new File(uri);
     if (file.exists) await file.delete();
   },
   exists(uri) {
+    if (Platform.OS === 'web' && uri.startsWith('data:')) {
+      return /^data:image\/(?:jpeg|png|webp);name=[^;,]+;base64,.+$/i.test(uri);
+    }
     return new File(uri).exists;
   },
   async downloadToDocuments(signedUrl, eventId, remotePath) {
@@ -113,6 +132,23 @@ export const eventMapFileStorage: EventMapFilePort = {
     const extension = fileName.split('.').pop()?.toLowerCase();
     if (!extension) throw new Error('La ruta remota del plano no tiene el formato esperado.');
 
+    if (Platform.OS === 'web') {
+      const response = await fetch(signedUrl);
+      if (!response.ok) {
+        throw new Error(`La descarga del plano respondió con estado ${response.status}.`);
+      }
+      const blob = await response.blob();
+      if (blob.size <= 0 || blob.size > MAX_MAPA_IMAGE_BYTES) {
+        throw new Error('El archivo descargado no tiene un tamaño válido.');
+      }
+      const mimeType = mimeTypeForMapUri(remotePath);
+      const fileName = remotePath.split('/')[1];
+      if (!fileName) throw new Error('La ruta remota del plano no tiene el formato esperado.');
+      if (blob.type && blob.type !== mimeType) {
+        throw new Error('El tipo MIME del plano descargado no coincide con su extensión.');
+      }
+      return blobToPersistentDataUri(blob, mimeType, fileName);
+    }
     const destination = new File(Paths.document, `mapa-${eventId}-remoto.${extension}`);
     if (
       destination.exists &&
@@ -147,6 +183,38 @@ export const eventMapFileStorage: EventMapFilePort = {
     }
   },
 };
+
+async function copyWebImageToPersistentUri(
+  image: ImagenMapaSeleccionada,
+  localFileName: string,
+): Promise<string> {
+  const response = await fetch(image.uri);
+  if (!response.ok) {
+    throw new Error(`No se pudo leer la imagen seleccionada (estado ${response.status}).`);
+  }
+  const blob = await response.blob();
+  if (blob.size <= 0 || blob.size > MAX_MAPA_IMAGE_BYTES) {
+    throw new Error('El plano no puede superar los 5 MB y debe contener datos.');
+  }
+  if (blob.type && blob.type !== image.mimeType) {
+    throw new Error('El formato real de la imagen no coincide con su tipo MIME.');
+  }
+  return blobToPersistentDataUri(
+    blob,
+    image.mimeType!,
+    localFileName.split('/').pop() ?? 'plano',
+  );
+}
+
+async function blobToPersistentDataUri(blob: Blob, mimeType: string, fileName: string): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return `data:${mimeType};name=${fileName};base64,${btoa(binary)}`;
+}
 
 function messageFor(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

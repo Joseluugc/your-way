@@ -12,6 +12,9 @@ const mockLaunchImageLibraryAsync = jest.fn<
     assets: Array<{ uri: string; mimeType: string; fileSize: number }>;
   }>
 >();
+const mockRequestMediaLibraryPermissionsAsync = jest.fn<
+  () => Promise<{ granted: boolean }>
+>();
 const IRENE: PerfilActivo = {
   id: 'd1000000-0000-4000-8000-000000000011',
   nombre: 'Irene Vargas',
@@ -23,6 +26,7 @@ let mockPerfil: PerfilActivo | null = IRENE;
 
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => ({}) }));
 jest.mock('expo-image-picker', () => ({
+  requestMediaLibraryPermissionsAsync: () => mockRequestMediaLibraryPermissionsAsync(),
   launchImageLibraryAsync: (...args: unknown[]) => mockLaunchImageLibraryAsync(...args),
 }));
 jest.mock('../../src/database/eventMapFileStorage', () => ({
@@ -83,6 +87,7 @@ describe('[US-07.1] CreateEventScreen: validación del formulario', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockPerfil = IRENE;
+    mockRequestMediaLibraryPermissionsAsync.mockResolvedValue({ granted: true });
   });
 
   it('[US-07.1] sin título ni ubicación no guarda y avisa de campos incompletos', async () => {
@@ -217,6 +222,18 @@ describe('[US-07.1] CreateEventScreen: validación del formulario', () => {
     await fireEvent.press(screen.getByLabelText('Quitar plano seleccionado'));
     expect(screen.queryByLabelText('Vista previa del plano del recinto')).toBeNull();
     expect(screen.getByLabelText('Seleccionar plano del recinto')).toBeTruthy();
+    expect(mockRequestMediaLibraryPermissionsAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('informa si se deniega el permiso de galería y no abre el selector', async () => {
+    mockRequestMediaLibraryPermissionsAsync.mockResolvedValueOnce({ granted: false });
+    await render(<CreateEventScreen />);
+    await fireEvent.press(screen.getByLabelText('Seleccionar plano del recinto'));
+
+    expect(await screen.findByText(
+      'Se necesita permiso para acceder a la galería y seleccionar el plano del recinto.',
+    )).toBeTruthy();
+    expect(mockLaunchImageLibraryAsync).not.toHaveBeenCalled();
   });
 
   it('incluye la imagen elegida y el aforo en la creación local', async () => {

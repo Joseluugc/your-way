@@ -4,6 +4,7 @@ import {
   Image,
   Modal,
   PanResponder,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -119,6 +120,17 @@ interface Point {
   y: number;
 }
 
+function getImageSize(uri: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    Image.getSize(
+      uri,
+      (width, height) => resolve({ width, height }),
+      (error: unknown) =>
+        reject(error instanceof Error ? error : new Error('No se pudieron leer las dimensiones del plano.')),
+    );
+  });
+}
+
 export default function EventMapCanvas({
   stands,
   zones,
@@ -160,7 +172,7 @@ export default function EventMapCanvas({
   useEffect(() => {
     if (!mapImageUri) return;
     let active = true;
-    void Image.getSize(mapImageUri)
+    void getImageSize(mapImageUri)
       .then(({ width, height }) => {
         if (active && Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
           setImageDimensions({ uri: mapImageUri, width, height });
@@ -372,10 +384,12 @@ export default function EventMapCanvas({
               >
                 {imageReady && imageFrame && mapImageUri ? (
                   <SvgImage
+                    accessible={Platform.OS === 'web' ? undefined : true}
                     accessibilityLabel="Plano del recinto"
                     href={mapImageUri}
                     height={imageFrame.height}
                     preserveAspectRatio="none"
+                    pointerEvents="none"
                     testID="event-map-image"
                     width={imageFrame.width}
                     x={imageFrame.offsetX}

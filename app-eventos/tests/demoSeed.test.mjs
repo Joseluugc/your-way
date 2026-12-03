@@ -130,7 +130,10 @@ test('[US-06.1] una base en versión 4 migra a la versión actual sin perder fil
     await runInitialize(temp.database, false);
 
     assert.ok(userVersion(temp.sqlite) >= 6);
-    assert.deepEqual(tableCounts(temp.sqlite), before);
+    assert.deepEqual(tableCounts(temp.sqlite), {
+      ...before,
+      evento_miembros_resumen_local: 0,
+    });
 
     const tagsAfter = temp.sqlite
       .prepare('SELECT id, uid, type, user_id, stand_id, zone_id FROM nfc_tags ORDER BY uid')

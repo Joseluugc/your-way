@@ -20,8 +20,8 @@ export type UnregisterGamificationModule = () => void;
 
 /**
  * Suscribe los casos de uso del módulo a los eventos de entrada del bus.
- * De momento solo guarda las dependencias: cada historia (US1…US5) añade aquí sus
- * suscripciones (`StandNfcScanned`, `AttendeeWristbandWritten`, `ZoneOccupancyChanged`).
+ * De momento solo guarda las dependencias: cada historia añade aquí sus suscripciones
+ * (`StandNfcScanned`, `AttendeeWristbandWritten`).
  */
 export function registerGamificationModule(
   deps: GamificationModuleDeps,

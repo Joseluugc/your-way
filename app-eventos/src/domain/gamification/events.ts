@@ -3,10 +3,6 @@
  * Otros módulos pueden importar SOLO estos tipos.
  * Todos los payloads llevan `v: 1` y las fechas son strings ISO 8601 en UTC.
  */
-import type { OccupancyLevel } from '../map/mapTypes.ts';
-
-export type { OccupancyLevel };
-
 // --- Eventos de entrada (los consume Gamificación) ---
 
 /** Productor: NFC Puerta (Hugo). Efecto: `assignFaction`. */
@@ -31,28 +27,7 @@ export interface StandNfcScanned {
   scannedAt: string;
 }
 
-/** Productor: Mapa/Aforo (Rafa). Efecto: `handleZoneOccupancyChanged`. */
-export interface ZoneOccupancyChanged {
-  v: 1;
-  zoneId: string;
-  zoneName: string;
-  previousLevel: OccupancyLevel | null;
-  level: OccupancyLevel;
-  occurredAt: string;
-}
-
 // --- Eventos de salida (los publica Gamificación) ---
-
-/** Consumidor: Notificaciones (Rafa). */
-export interface FlashMissionAlertRequested {
-  v: 1;
-  /** UUID; sirve para deduplicar en el consumidor. */
-  alertId: string;
-  zoneId: string;
-  zoneName: string;
-  multiplier: 2;
-  requestedAt: string;
-}
 
 export type HapticFeedbackKind = 'STAMP_SUCCESS' | 'ACHIEVEMENT_UNLOCKED' | 'ROULETTE_WIN';
 
@@ -80,8 +55,6 @@ export interface StandRatingSubmitted {
 export interface GamificationEventMap {
   AttendeeWristbandWritten: AttendeeWristbandWritten;
   StandNfcScanned: StandNfcScanned;
-  ZoneOccupancyChanged: ZoneOccupancyChanged;
-  FlashMissionAlertRequested: FlashMissionAlertRequested;
   HapticFeedbackRequested: HapticFeedbackRequested;
   StandRatingSubmitted: StandRatingSubmitted;
 }

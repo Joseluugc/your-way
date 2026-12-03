@@ -3,7 +3,7 @@
  * `src/sync/` (Supabase), `src/lib/` (reloj, aleatoriedad, ids) y el bus de eventos.
  */
 import type { EventBus } from '../events/eventBus.ts';
-import type { GamificationEventMap, OccupancyLevel } from './events.ts';
+import type { GamificationEventMap } from './events.ts';
 import type {
   AttendeeFaction,
   Faction,
@@ -46,8 +46,7 @@ export interface GamificationStand {
   name: string;
   /** `null` en estands antiguos sin evento asociado. */
   evento_id: UUID | null;
-  /** `null` si el estand no está asignado a ninguna zona (nunca recibe ×2). */
-  zone_id: UUID | null;
+  deleted_at?: string | null;
 }
 
 /** Vista mínima de un evento que necesita la gamificación. */
@@ -96,9 +95,6 @@ export interface GamificationRepositoryPort {
 
   /** Configuración del evento o los valores por defecto si no hay fila (o es inválida). */
   getConfig(eventoId: UUID): Promise<GamificationConfig>;
-  /** Último nivel de aforo conocido de la zona; `null` si no hay ninguno en caché. */
-  getZoneLevel(zoneId: UUID): Promise<OccupancyLevel | null>;
-
   listPendingAttendeeFactions(): Promise<AttendeeFaction[]>;
   listPendingStamps(): Promise<PassportStamp[]>;
   listPendingRatings(): Promise<StandRating[]>;

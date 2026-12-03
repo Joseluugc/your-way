@@ -5,7 +5,7 @@ import type {
   GamificationStand,
   SyncableGamificationTable,
 } from '../domain/gamification/ports.ts';
-import type { OccupancyLevel, StarRating } from '../domain/gamification/events.ts';
+import type { StarRating } from '../domain/gamification/events.ts';
 import {
   DEFAULT_ROULETTE_WEIGHTS,
   DEFAULT_SPIN_EVERY_N_STAMPS,
@@ -49,7 +49,7 @@ interface StampRow {
   stand_id: string;
   evento_id: string;
   scanned_at: string;
-  zone_level_at_scan: OccupancyLevel | null;
+  zone_level_at_scan: string | null;
   applied_multiplier: number;
   trivia_result: TriviaResult;
   trivia_answered_at: string | null;
@@ -145,7 +145,7 @@ export class GamificationRepository implements GamificationRepositoryPort {
 
   getStand(standId: UUID): Promise<GamificationStand | null> {
     return this.database.getFirstAsync<GamificationStand>(
-      'SELECT id, name, evento_id, zone_id FROM stands WHERE id = ?',
+      'SELECT id, name, evento_id FROM stands WHERE id = ? AND deleted_at IS NULL',
       standId,
     );
   }
@@ -191,6 +191,9 @@ export class GamificationRepository implements GamificationRepositoryPort {
   }
 
   async insertStamp(stamp: PassportStamp): Promise<void> {
+    if (stamp.applied_multiplier !== 1 && stamp.applied_multiplier !== 1.5) {
+      throw new Error('Un sello solo admite el multiplicador personal de 1.5.');
+    }
     await this.database.runAsync(
       `INSERT INTO user_stamps (
          id, user_id, stand_id, evento_id, scanned_at, zone_level_at_scan,
@@ -201,7 +204,7 @@ export class GamificationRepository implements GamificationRepositoryPort {
       stamp.stand_id,
       stamp.evento_id,
       stamp.scanned_at,
-      stamp.zone_level_at_scan,
+      null,
       stamp.applied_multiplier,
       stamp.trivia_result,
       stamp.trivia_answered_at,
@@ -281,14 +284,6 @@ export class GamificationRepository implements GamificationRepositoryPort {
     };
   }
 
-  async getZoneLevel(zoneId: UUID): Promise<OccupancyLevel | null> {
-    const row = await this.database.getFirstAsync<{ level: OccupancyLevel }>(
-      'SELECT level FROM zone_occupancy_cache WHERE zone_id = ?',
-      zoneId,
-    );
-    return row?.level ?? null;
-  }
-
   listPendingAttendeeFactions(): Promise<AttendeeFaction[]> {
     return this.database.getAllAsync<AttendeeFaction>(
       `SELECT ${ATTENDEE_FACTION_COLUMNS} FROM attendee_factions
@@ -352,7 +347,7 @@ function toStamp(row: StampRow): PassportStamp {
     stand_id: row.stand_id,
     evento_id: row.evento_id,
     scanned_at: row.scanned_at,
-    zone_level_at_scan: row.zone_level_at_scan,
+    zone_level_at_scan: null,
     applied_multiplier: row.applied_multiplier,
     trivia_result: row.trivia_result,
     trivia_answered_at: row.trivia_answered_at,

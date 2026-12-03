@@ -221,19 +221,21 @@ interface ProgresoPasaporte { sellados: number; total: number; porcentaje: numbe
 - [x] La sala se guarda en SQLite como `PENDING`, se ve sin conexión y se sube al recuperar la red.
 
 ### [US-12.3] Stands dentro o fuera de una sala y borrado (TASK-40)
+- **Estado:** ✅ Implementada (geometría, asignación transaccional, borrado protegido por RPC, UI y tests locales)
+- **TASK-40:** ✅ Completada
 - **Como** `STAFF` del evento
 - **Quiero** colocar stands dentro de una sala o sueltos, y borrar lo que creé por error mientras preparo el evento
 - **Para** que el mapa refleje dónde están los juegos
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] Al guardar un stand, `zone_id` es la sala que lo contiene, o `NULL` si no está en ninguna. Un stand justo en el borde queda dentro.
-- [ ] Al mover una sala o cambiar su forma, los stands que entran o salen de ella cambian de `zone_id` y quedan `PENDING`.
-- [ ] Ya no existe el ×2 por zona en verde, el ×3, `SECTOR_EXPLORER` ni la «Misión Relámpago»; un sello en una sala verde da 100 XP. La Spec 04 está actualizada.
-- [ ] En preparación, un `STAFF` puede borrar los stands y salas que creó, tras confirmarlo, y no ve «Borrar» en los de otro `STAFF`; el `ADMIN` organizador puede borrar cualquiera.
-- [ ] Con el evento abierto nadie ve «Borrar», y `borrar_stand`/`borrar_sala` devuelven `evento_abierto`.
-- [ ] Un `UPDATE` directo de `deleted_at` o `creado_por` por REST es rechazado.
-- [ ] Al borrar una sala, sus stands pasan a `zone_id = NULL` y siguen en el mapa; sus logros y los del stand borrado desaparecen.
-- [ ] Sin conexión, «Borrar» muestra «Necesitas conexión para borrar» y no cambia nada.
+- [x] Al guardar un stand, `zone_id` es la sala que lo contiene, o `NULL` si no está en ninguna. Un stand justo en el borde queda dentro.
+- [x] Al mover una sala o cambiar su forma, los stands que entran o salen de ella cambian de `zone_id` y quedan `PENDING`.
+- [x] Ya no existe el ×2 por zona en verde, el ×3, `SECTOR_EXPLORER` ni la «Misión Relámpago»; un sello en una sala verde da 100 XP. La Spec 04 está actualizada.
+- [x] En preparación, un `STAFF` puede borrar los stands y salas que creó, tras confirmarlo, y no ve «Borrar» en los de otro `STAFF`; el `ADMIN` organizador puede borrar cualquiera.
+- [x] Con el evento abierto nadie ve «Borrar», y `borrar_stand`/`borrar_sala` devuelven `evento_abierto`.
+- [x] Un `UPDATE` directo de `deleted_at` o `creado_por` por REST es rechazado mediante privilegios de columna y triggers.
+- [x] Al borrar una sala, sus stands pasan a `zone_id = NULL` y siguen en el mapa; sus logros y los del stand borrado desaparecen.
+- [x] Sin conexión, «Borrar» muestra «Necesitas conexión para borrar» y no cambia nada.
 
 ### [US-12.4] Configurar los logros de stands y salas (TASK-41)
 - **Como** `STAFF` del evento

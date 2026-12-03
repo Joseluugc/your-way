@@ -88,7 +88,10 @@ const validInput = {
 
 test('rejects stand create and update unless the active role is STAFF', async () => {
   let saved = false;
-  const repository = { saveStand: async () => { saved = true; } };
+  const repository = {
+    getZones: async () => [],
+    saveStand: async () => { saved = true; },
+  };
 
   await assert.rejects(
     createOrUpdateStand('ATTENDEE', validInput, repository),
@@ -102,7 +105,7 @@ test('rejects stand create and update unless the active role is STAFF', async ()
 });
 
 test('validates stand names, positions, event IDs, and optional owner IDs', async () => {
-  const repository = { saveStand: async () => {} };
+  const repository = { getZones: async () => [], saveStand: async () => {} };
 
   await assert.rejects(
     createOrUpdateStand('STAFF', { ...validInput, name: '  ' }, repository),
@@ -118,6 +121,148 @@ test('validates stand names, positions, event IDs, and optional owner IDs', asyn
     createOrUpdateStand('STAFF', { ...validInput, owner_id: 'not-a-uuid' }, repository),
     /propietario no es válido/i,
   );
+});
+
+test('asigna stands al área que los contiene y recalcula sus salas al editar la geometría', async () => {
+  const opened = await createInitializedDatabase();
+  try {
+    const repository = new MapRepository(opened.database);
+    const firstArea = [
+      { x: 10, y: 10 },
+      { x: 40, y: 10 },
+      { x: 25, y: 40 },
+    ];
+    const secondArea = [
+      { x: 50, y: 50 },
+      { x: 90, y: 50 },
+      { x: 70, y: 90 },
+    ];
+    const zoneInput = {
+      id: '650e8400-e29b-41d4-a716-999999999995',
+      name: 'Sala de asignación',
+      max_capacity: 40,
+      required_role: 'ATTENDEE',
+      evento_id: MAP_SEED_EVENT_IDS[0],
+      area: firstArea,
+    };
+    const actor = {
+      ...STAFF_ACTOR,
+      userId: 'd1000000-0000-4000-8000-000000000001',
+    };
+    await createOrUpdateZone(actor, zoneInput, repository);
+
+    const firstStandId = '650e8400-e29b-41d4-a716-999999999996';
+    const secondStandId = '650e8400-e29b-41d4-a716-999999999997';
+    const firstStand = await createOrUpdateStand('STAFF', {
+      ...validInput,
+      id: firstStandId,
+      name: 'En primera sala',
+      map_x: 25,
+      map_y: 20,
+      creado_por: actor.userId,
+    }, repository);
+    const secondStand = await createOrUpdateStand('STAFF', {
+      ...validInput,
+      id: secondStandId,
+      name: 'Fuera de sala',
+      map_x: 70,
+      map_y: 70,
+      creado_por: actor.userId,
+    }, repository);
+
+    assert.equal(firstStand.zone_id, zoneInput.id);
+    assert.equal(secondStand.zone_id, null);
+    assert.equal(firstStand.sync_status, 'PENDING');
+
+    await createOrUpdateZone(actor, { ...zoneInput, area: secondArea }, repository);
+    const assigned = await repository.getStands(MAP_SEED_EVENT_IDS[0]);
+    const firstAfterMove = assigned.find((stand) => stand.id === firstStandId);
+    const secondAfterMove = assigned.find((stand) => stand.id === secondStandId);
+    assert.equal(firstAfterMove.zone_id, null);
+    assert.equal(secondAfterMove.zone_id, zoneInput.id);
+    assert.equal(firstAfterMove.sync_status, 'PENDING');
+    assert.equal(secondAfterMove.sync_status, 'PENDING');
+
+    const movedStand = await createOrUpdateStand('STAFF', {
+      ...validInput,
+      id: firstStandId,
+      name: 'En segunda sala',
+      map_x: 70,
+      map_y: 70,
+      creado_por: actor.userId,
+    }, repository);
+    assert.equal(movedStand.zone_id, zoneInput.id);
+    assert.equal(movedStand.sync_status, 'PENDING');
+
+    await repository.markZoneDeleted(zoneInput.id, '2026-12-03T10:00:00.000Z');
+    const afterDelete = await repository.getStands(MAP_SEED_EVENT_IDS[0]);
+    assert.equal(afterDelete.find((stand) => stand.id === secondStandId).zone_id, null);
+    assert.equal(afterDelete.some((stand) => stand.id === secondStandId), true);
+    assert.equal(afterDelete.find((stand) => stand.id === secondStandId).sync_status, 'PENDING');
+  } finally {
+    cleanup(opened);
+  }
+});
+
+test('revierte la forma de una sala si falla el recálculo de sus stands', async () => {
+  const opened = await createInitializedDatabase();
+  try {
+    const repository = new MapRepository(opened.database);
+    const zoneId = '650e8400-e29b-41d4-a716-999999999998';
+    const standId = '650e8400-e29b-41d4-a716-999999999999';
+    const firstArea = [
+      { x: 10, y: 10 },
+      { x: 40, y: 10 },
+      { x: 25, y: 40 },
+    ];
+    const actor = { ...STAFF_ACTOR, userId: 'd1000000-0000-4000-8000-000000000001' };
+    const zone = {
+      id: zoneId,
+      name: 'Sala transaccional',
+      max_capacity: 40,
+      required_role: 'ATTENDEE',
+      evento_id: MAP_SEED_EVENT_IDS[0],
+      area: firstArea,
+    };
+    await createOrUpdateZone(actor, zone, repository);
+    await createOrUpdateStand('STAFF', {
+      ...validInput,
+      id: standId,
+      map_x: 25,
+      map_y: 20,
+      creado_por: actor.userId,
+    }, repository);
+    opened.sqlite.exec(`
+      CREATE TRIGGER fail_stand_reassignment
+      BEFORE UPDATE OF zone_id ON stands
+      WHEN OLD.id = '${standId}'
+      BEGIN
+        SELECT RAISE(ABORT, 'forced assignment failure');
+      END;
+    `);
+
+    await assert.rejects(
+      createOrUpdateZone(actor, {
+        ...zone,
+        area: [
+          { x: 60, y: 60 },
+          { x: 90, y: 60 },
+          { x: 75, y: 90 },
+        ],
+      }, repository),
+      /forced assignment failure/,
+    );
+    const [savedZone] = opened.sqlite
+      .prepare('SELECT area_json FROM zones WHERE id = ?')
+      .all(zoneId);
+    const [savedStand] = opened.sqlite
+      .prepare('SELECT zone_id FROM stands WHERE id = ?')
+      .all(standId);
+    assert.deepEqual(JSON.parse(savedZone.area_json), firstArea);
+    assert.equal(savedStand.zone_id, zoneId);
+  } finally {
+    cleanup(opened);
+  }
 });
 
 test('allows zone management only to active STAFF or the ADMIN organizer', async () => {

@@ -756,6 +756,33 @@ const MIGRATIONS: string[] = [
     UPDATE zones
     SET updated_at = COALESCE(updated_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
   `,
+  // 17 (Spec 12 / TASK-40): autoría y borrado lógico de stands; elimina persistencia de bonos por zona.
+  `
+    ALTER TABLE stands ADD COLUMN creado_por TEXT;
+    ALTER TABLE stands ADD COLUMN deleted_at TEXT;
+
+    DROP TABLE IF EXISTS zone_occupancy_cache;
+    DROP TABLE IF EXISTS flash_mission_alerts;
+
+    DROP INDEX IF EXISTS idx_user_achievements_synced;
+    ALTER TABLE user_achievements RENAME TO user_achievements_v16;
+    CREATE TABLE user_achievements (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL,
+      evento_id TEXT NOT NULL,
+      code TEXT NOT NULL
+        CHECK (code IN ('EARLY_BIRD', 'EXPERT_CRITIC', 'SPEEDRUNNER')),
+      unlocked_at TEXT NOT NULL,
+      synced INTEGER NOT NULL DEFAULT 0 CHECK (synced IN (0, 1)),
+      UNIQUE (user_id, evento_id, code)
+    );
+    INSERT INTO user_achievements (id, user_id, evento_id, code, unlocked_at, synced)
+    SELECT id, user_id, evento_id, code, unlocked_at, synced
+    FROM user_achievements_v16
+    WHERE code <> 'SECTOR_EXPLORER';
+    DROP TABLE user_achievements_v16;
+    CREATE INDEX idx_user_achievements_synced ON user_achievements(synced);
+  `,
 ];
 
 /**

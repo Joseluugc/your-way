@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { AccessLog, MapAreaPoint, Stand, Zone } from '../domain/map/mapTypes';
 import { validarAreaSala } from '../domain/map/areaSala.ts';
+import { asignarSalaDeStand } from '../domain/map/standZoneAssignment.ts';
 import type {
   MapSyncRepositoryPort,
   RemoteMapSnapshot,
@@ -26,16 +27,17 @@ export class MapRepository implements MapSyncRepositoryPort {
   getStands(eventId?: string | null): Promise<Stand[]> {
     if (!eventId) {
       return this.database.getAllAsync<Stand>(`
-        SELECT id, name, owner_id, map_x, map_y, evento_id, zone_id, sync_status
+        SELECT id, name, owner_id, map_x, map_y, evento_id, zone_id, creado_por, deleted_at, sync_status
         FROM stands
+        WHERE deleted_at IS NULL
         ORDER BY name COLLATE NOCASE
       `);
     }
 
     return this.database.getAllAsync<Stand>(
-      `SELECT id, name, owner_id, map_x, map_y, evento_id, zone_id, sync_status
+      `SELECT id, name, owner_id, map_x, map_y, evento_id, zone_id, creado_por, deleted_at, sync_status
        FROM stands
-       WHERE evento_id = ?
+       WHERE evento_id = ? AND deleted_at IS NULL
        ORDER BY name COLLATE NOCASE`,
       eventId,
     );
@@ -48,18 +50,18 @@ export class MapRepository implements MapSyncRepositoryPort {
   getPendingStands(eventId?: string | null): Promise<Stand[]> {
     if (eventId) {
       return this.database.getAllAsync<Stand>(
-        `SELECT id, name, owner_id, map_x, map_y, evento_id, zone_id, sync_status
+        `SELECT id, name, owner_id, map_x, map_y, evento_id, zone_id, creado_por, deleted_at, sync_status
          FROM stands
-         WHERE sync_status = 'PENDING' AND evento_id = ?
+         WHERE sync_status = 'PENDING' AND evento_id = ? AND deleted_at IS NULL
          ORDER BY name COLLATE NOCASE`,
         eventId,
       );
     }
 
     return this.database.getAllAsync<Stand>(`
-      SELECT id, name, owner_id, map_x, map_y, evento_id, zone_id, sync_status
+      SELECT id, name, owner_id, map_x, map_y, evento_id, zone_id, creado_por, deleted_at, sync_status
       FROM stands
-      WHERE sync_status = 'PENDING'
+      WHERE sync_status = 'PENDING' AND deleted_at IS NULL
       ORDER BY name COLLATE NOCASE
     `);
   }
@@ -77,19 +79,18 @@ export class MapRepository implements MapSyncRepositoryPort {
       }
     }
 
-    // Un `zone_id` nulo conserva la zona guardada: todavía no hay UI para asignarla
-    // (Spec 04, research.md R14), y editar un estand no debe quitársela.
     await this.database.runAsync(
       `INSERT INTO stands (
-         id, name, owner_id, map_x, map_y, evento_id, zone_id, sync_status
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING')
+         id, name, owner_id, map_x, map_y, evento_id, zone_id, creado_por, deleted_at, sync_status
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, 'PENDING')
        ON CONFLICT(id) DO UPDATE SET
          name = excluded.name,
          owner_id = excluded.owner_id,
          map_x = excluded.map_x,
          map_y = excluded.map_y,
          evento_id = excluded.evento_id,
-         zone_id = COALESCE(excluded.zone_id, stands.zone_id),
+         zone_id = excluded.zone_id,
+         deleted_at = NULL,
          sync_status = 'PENDING'`,
       stand.id,
       stand.name,
@@ -98,6 +99,7 @@ export class MapRepository implements MapSyncRepositoryPort {
       stand.map_y,
       stand.evento_id,
       stand.zone_id,
+      stand.creado_por ?? null,
     );
   }
 
@@ -105,14 +107,45 @@ export class MapRepository implements MapSyncRepositoryPort {
     await this.database.runAsync(
       `UPDATE stands SET sync_status = 'SYNCED'
        WHERE id = ? AND name = ? AND owner_id IS ? AND map_x = ? AND map_y = ?
-         AND evento_id = ? AND sync_status = 'PENDING'`,
+         AND evento_id = ? AND zone_id IS ? AND creado_por IS ? AND deleted_at IS NULL
+         AND sync_status = 'PENDING'`,
       stand.id,
       stand.name,
       stand.owner_id,
       stand.map_x,
       stand.map_y,
       stand.evento_id,
+      stand.zone_id,
+      stand.creado_por ?? null,
     );
+  }
+
+  async markStandDeleted(standId: string, deletedAt: string): Promise<void> {
+    await this.database.runAsync(
+      `UPDATE stands SET deleted_at = ?, sync_status = 'SYNCED'
+       WHERE id = ? AND deleted_at IS NULL`,
+      deletedAt,
+      standId,
+    );
+  }
+
+  async markZoneDeleted(zoneId: string, deletedAt: string): Promise<void> {
+    await this.database.withTransactionAsync(async () => {
+      await this.database.runAsync(
+        `UPDATE zones SET deleted_at = ?, updated_at = ?, sync_status = 'SYNCED'
+         WHERE id = ? AND deleted_at IS NULL`,
+        deletedAt,
+        deletedAt,
+        zoneId,
+      );
+      await this.database.runAsync(
+        `UPDATE stands
+         SET zone_id = NULL,
+             sync_status = CASE WHEN sync_status = 'PENDING' THEN 'PENDING' ELSE 'SYNCED' END
+         WHERE zone_id = ? AND deleted_at IS NULL`,
+        zoneId,
+      );
+    });
   }
 
   async getZones(eventId?: string | null): Promise<Zone[]> {
@@ -138,38 +171,65 @@ export class MapRepository implements MapSyncRepositoryPort {
   }
 
   async saveZone(zone: Zone): Promise<void> {
-    const now = new Date().toISOString();
-    const result = await this.database.runAsync(
-      `INSERT INTO zones (
-         id, name, max_capacity, current_capacity, required_role,
-         evento_id, map_x, map_y, area_json, creado_por, updated_at, deleted_at, sync_status
-       ) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, NULL, 'PENDING')
-       ON CONFLICT(id) DO UPDATE SET
-         name = excluded.name,
-         max_capacity = excluded.max_capacity,
-         required_role = excluded.required_role,
-         evento_id = excluded.evento_id,
-         map_x = excluded.map_x,
-         map_y = excluded.map_y,
-         area_json = excluded.area_json,
-         updated_at = excluded.updated_at,
-         deleted_at = NULL,
-         sync_status = 'PENDING'
-       WHERE zones.evento_id IS excluded.evento_id`,
-      zone.id,
-      zone.name,
-      zone.max_capacity,
-      zone.required_role ?? null,
-      zone.evento_id ?? null,
-      zone.map_x ?? null,
-      zone.map_y ?? null,
-      serializeArea(zone.area ?? null),
-      zone.creado_por ?? null,
-      now,
-    );
-    if (result.changes === 0) {
-      throw new Error('No se puede mover una sala existente a otro evento.');
+    if (!zone.evento_id) {
+      throw new Error('La sala debe pertenecer a un evento.');
     }
+    const eventId = zone.evento_id;
+    const now = new Date().toISOString();
+    await this.database.withTransactionAsync(async () => {
+      const result = await this.database.runAsync(
+        `INSERT INTO zones (
+           id, name, max_capacity, current_capacity, required_role,
+           evento_id, map_x, map_y, area_json, creado_por, updated_at, deleted_at, sync_status
+         ) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, NULL, 'PENDING')
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           max_capacity = excluded.max_capacity,
+           required_role = excluded.required_role,
+           evento_id = excluded.evento_id,
+           map_x = excluded.map_x,
+           map_y = excluded.map_y,
+           area_json = excluded.area_json,
+           updated_at = excluded.updated_at,
+           deleted_at = NULL,
+           sync_status = 'PENDING'
+         WHERE zones.evento_id IS excluded.evento_id`,
+        zone.id,
+        zone.name,
+        zone.max_capacity,
+        zone.required_role ?? null,
+        eventId,
+        zone.map_x ?? null,
+        zone.map_y ?? null,
+        serializeArea(zone.area ?? null),
+        zone.creado_por ?? null,
+        now,
+      );
+      if (result.changes === 0) {
+        throw new Error('No se puede mover una sala existente a otro evento.');
+      }
+
+      const activeZones = await this.getZones(eventId);
+      const stands = await this.database.getAllAsync<
+        Pick<Stand, 'id' | 'evento_id' | 'map_x' | 'map_y' | 'zone_id'>
+      >(
+        `SELECT id, evento_id, map_x, map_y, zone_id
+         FROM stands
+         WHERE evento_id = ? AND deleted_at IS NULL`,
+        eventId,
+      );
+      for (const stand of stands) {
+        const zoneId = asignarSalaDeStand(stand, activeZones);
+        if (zoneId !== stand.zone_id) {
+          await this.database.runAsync(
+            `UPDATE stands SET zone_id = ?, sync_status = 'PENDING'
+             WHERE id = ? AND deleted_at IS NULL`,
+            zoneId,
+            stand.id,
+          );
+        }
+      }
+    });
   }
 
   async getPendingZones(eventId?: string | null): Promise<Zone[]> {
@@ -319,15 +379,17 @@ export class MapRepository implements MapSyncRepositoryPort {
       for (const stand of snapshot.stands) {
         await this.database.runAsync(
           `INSERT INTO stands (
-             id, name, owner_id, map_x, map_y, evento_id, zone_id, sync_status
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, 'SYNCED')
+             id, name, owner_id, map_x, map_y, evento_id, zone_id, creado_por, deleted_at, sync_status
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
              owner_id = excluded.owner_id,
              map_x = excluded.map_x,
              map_y = excluded.map_y,
              evento_id = excluded.evento_id,
-             zone_id = COALESCE(excluded.zone_id, stands.zone_id),
+             zone_id = excluded.zone_id,
+             creado_por = excluded.creado_por,
+             deleted_at = excluded.deleted_at,
              sync_status = 'SYNCED'
            WHERE stands.sync_status != 'PENDING'`,
           stand.id,
@@ -337,6 +399,8 @@ export class MapRepository implements MapSyncRepositoryPort {
           stand.map_y,
           stand.evento_id,
           stand.zone_id,
+          stand.creado_por ?? null,
+          stand.deleted_at ?? null,
         );
       }
 

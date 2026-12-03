@@ -64,13 +64,13 @@ export function useMapData() {
   });
 
   const refresh = useCallback(() => {
+    setReloadVersion((version) => version + 1);
     if (!isOnline) {
       setState((current) => ({
         ...current,
         syncError: 'Sin conexión. Se conservan y muestran los datos guardados en este dispositivo.',
         syncStatus: 'offline',
       }));
-      setReloadVersion((version) => version + 1);
       return;
     }
 

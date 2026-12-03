@@ -1,5 +1,5 @@
 -- Esquema base de la base central (Supabase / PostgreSQL).
--- Refleja el resultado de aplicar supabase/migrations/0001 a 0010 sobre el esquema inicial.
+-- Refleja el resultado de aplicar supabase/migrations/0001 a 0011 sobre el esquema inicial.
 -- Datos de la demo: supabase/seed.sql.
 
 -- Extensión usada por el valor por defecto de `eventos.id`.
@@ -42,6 +42,7 @@ CREATE TABLE stands (
     owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
     map_x FLOAT NOT NULL,
     map_y FLOAT NOT NULL,
+    creado_por UUID REFERENCES users(id) DEFAULT auth.uid(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at TIMESTAMPTZ
@@ -270,7 +271,7 @@ END $$;
 
 -- 11. Gamificación, pasaporte digital y valoración (Spec 04)
 -- Migración: supabase/migrations/0002_gamification.sql (allí también se copian stamps/ratings).
--- Estand → zona (×2 por aforo y SECTOR_EXPLORER). Nullable: un estand sin zona no recibe bono.
+-- Estand → sala que contiene su coordenada; NULL cuando está suelto.
 ALTER TABLE stands ADD COLUMN zone_id UUID REFERENCES zones(id) ON DELETE SET NULL;
 CREATE INDEX idx_stands_zone_id ON stands(zone_id);
 
@@ -353,7 +354,7 @@ CREATE TABLE user_achievements (
     user_id UUID NOT NULL,
     evento_id UUID NOT NULL REFERENCES eventos(id),
     code TEXT NOT NULL
-        CHECK (code IN ('EARLY_BIRD', 'EXPERT_CRITIC', 'SECTOR_EXPLORER', 'SPEEDRUNNER')),
+        CHECK (code IN ('EARLY_BIRD', 'EXPERT_CRITIC', 'SPEEDRUNNER')),
     unlocked_at TIMESTAMPTZ NOT NULL,
     CONSTRAINT user_achievements_user_evento_code_key UNIQUE (user_id, evento_id, code)
 );
@@ -722,7 +723,12 @@ CREATE POLICY stands_select ON stands FOR SELECT TO authenticated
 DROP POLICY stands_insert ON stands;
 DROP POLICY stands_update ON stands;
 CREATE POLICY stands_insert ON stands FOR INSERT TO authenticated
-  WITH CHECK (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id));
+  WITH CHECK (
+    evento_id IS NOT NULL
+    AND deleted_at IS NULL
+    AND creado_por IS NOT DISTINCT FROM auth.uid()
+    AND puede_gestionar_evento(evento_id)
+  );
 CREATE POLICY stands_update ON stands FOR UPDATE TO authenticated
   USING (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id))
   WITH CHECK (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id));
@@ -744,7 +750,12 @@ DROP POLICY IF EXISTS zones_update ON zones;
 CREATE POLICY zones_select ON zones FOR SELECT TO authenticated
   USING (evento_id IS NOT NULL AND (es_organizador(evento_id) OR es_miembro(evento_id)));
 CREATE POLICY zones_insert ON zones FOR INSERT TO authenticated
-  WITH CHECK (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id));
+  WITH CHECK (
+    evento_id IS NOT NULL
+    AND deleted_at IS NULL
+    AND creado_por IS NOT DISTINCT FROM auth.uid()
+    AND puede_gestionar_evento(evento_id)
+  );
 CREATE POLICY zones_update ON zones FOR UPDATE TO authenticated
   USING (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id))
   WITH CHECK (evento_id IS NOT NULL AND puede_gestionar_evento(evento_id));
@@ -895,3 +906,157 @@ CREATE POLICY eventos_update ON eventos FOR UPDATE TO authenticated
     AND organizador_id = auth.uid()
     AND (deleted_at IS NOT NULL OR finalizado_at IS NULL)
   );
+
+-- TASK-40 / US-12.3: el cliente no puede alterar creador o borrado lógico por REST.
+CREATE FUNCTION proteger_borrado_mapa() RETURNS trigger
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = public AS $$
+BEGIN
+  IF (NEW.deleted_at IS DISTINCT FROM OLD.deleted_at
+      OR NEW.creado_por IS DISTINCT FROM OLD.creado_por)
+     AND current_user <> pg_get_userbyid(
+       (SELECT relowner FROM pg_class WHERE oid = TG_RELID)
+     )
+     AND current_user <> 'service_role' THEN
+    RAISE EXCEPTION 'deleted_at y creado_por solo se modifican mediante las RPC de borrado'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_stands_proteger_borrado_mapa
+BEFORE UPDATE ON stands
+FOR EACH ROW EXECUTE FUNCTION proteger_borrado_mapa();
+CREATE TRIGGER trg_zones_proteger_borrado_mapa
+BEFORE UPDATE ON zones
+FOR EACH ROW EXECUTE FUNCTION proteger_borrado_mapa();
+
+REVOKE UPDATE ON TABLE stands, zones FROM PUBLIC, anon, authenticated;
+GRANT UPDATE (id, name, owner_id, map_x, map_y, evento_id, zone_id, creado_por)
+  ON stands TO authenticated;
+GRANT UPDATE (id, name, max_capacity, current_capacity, required_role, evento_id, map_x, map_y, area_json, creado_por)
+  ON zones TO authenticated;
+
+CREATE OR REPLACE FUNCTION borrar_stand(p_stand_id UUID) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_stand stands%ROWTYPE;
+  v_evento eventos%ROWTYPE;
+  v_deleted_at TIMESTAMPTZ;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RETURN jsonb_build_object('resultado', 'no_autorizado');
+  END IF;
+
+  SELECT * INTO v_stand
+  FROM stands
+  WHERE id = p_stand_id AND deleted_at IS NULL
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('resultado', 'no_existe');
+  END IF;
+
+  SELECT * INTO v_evento FROM eventos WHERE id = v_stand.evento_id FOR UPDATE;
+  IF NOT FOUND OR v_evento.deleted_at IS NOT NULL THEN
+    RETURN jsonb_build_object('resultado', 'no_existe');
+  END IF;
+  IF v_evento.abierto_at IS NOT NULL THEN
+    RETURN jsonb_build_object('resultado', 'evento_abierto');
+  END IF;
+  IF v_evento.finalizado_at IS NOT NULL THEN
+    RETURN jsonb_build_object('resultado', 'finalizado');
+  END IF;
+
+  IF NOT (
+    (is_admin() AND v_evento.organizador_id = auth.uid())
+    OR (
+      v_stand.creado_por = auth.uid()
+      AND EXISTS (
+        SELECT 1 FROM evento_miembros m
+        WHERE m.evento_id = v_evento.id
+          AND m.user_id = auth.uid()
+          AND m.rol = 'STAFF'
+          AND m.deleted_at IS NULL
+      )
+    )
+  ) THEN
+    RETURN jsonb_build_object('resultado', 'no_autorizado');
+  END IF;
+
+  v_deleted_at := now();
+  UPDATE stands SET deleted_at = v_deleted_at WHERE id = p_stand_id;
+  IF to_regclass('public.event_achievements') IS NOT NULL THEN
+    EXECUTE
+      'UPDATE public.event_achievements
+       SET deleted_at = $1 WHERE stand_id = $2 AND deleted_at IS NULL'
+      USING v_deleted_at, p_stand_id;
+  END IF;
+
+  RETURN jsonb_build_object('resultado', 'borrado', 'deleted_at', v_deleted_at);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION borrar_sala(p_zone_id UUID) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_zone zones%ROWTYPE;
+  v_evento eventos%ROWTYPE;
+  v_deleted_at TIMESTAMPTZ;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RETURN jsonb_build_object('resultado', 'no_autorizado');
+  END IF;
+
+  SELECT * INTO v_zone
+  FROM zones
+  WHERE id = p_zone_id AND deleted_at IS NULL
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('resultado', 'no_existe');
+  END IF;
+
+  SELECT * INTO v_evento FROM eventos WHERE id = v_zone.evento_id FOR UPDATE;
+  IF NOT FOUND OR v_evento.deleted_at IS NOT NULL THEN
+    RETURN jsonb_build_object('resultado', 'no_existe');
+  END IF;
+  IF v_evento.abierto_at IS NOT NULL THEN
+    RETURN jsonb_build_object('resultado', 'evento_abierto');
+  END IF;
+  IF v_evento.finalizado_at IS NOT NULL THEN
+    RETURN jsonb_build_object('resultado', 'finalizado');
+  END IF;
+
+  IF NOT (
+    (is_admin() AND v_evento.organizador_id = auth.uid())
+    OR (
+      v_zone.creado_por = auth.uid()
+      AND EXISTS (
+        SELECT 1 FROM evento_miembros m
+        WHERE m.evento_id = v_evento.id
+          AND m.user_id = auth.uid()
+          AND m.rol = 'STAFF'
+          AND m.deleted_at IS NULL
+      )
+    )
+  ) THEN
+    RETURN jsonb_build_object('resultado', 'no_autorizado');
+  END IF;
+
+  v_deleted_at := now();
+  UPDATE zones SET deleted_at = v_deleted_at WHERE id = p_zone_id;
+  UPDATE stands SET zone_id = NULL WHERE zone_id = p_zone_id AND deleted_at IS NULL;
+  IF to_regclass('public.event_achievements') IS NOT NULL THEN
+    EXECUTE
+      'UPDATE public.event_achievements
+       SET deleted_at = $1 WHERE zone_id = $2 AND deleted_at IS NULL'
+      USING v_deleted_at, p_zone_id;
+  END IF;
+
+  RETURN jsonb_build_object('resultado', 'borrado', 'deleted_at', v_deleted_at);
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION borrar_stand(UUID) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION borrar_sala(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION borrar_stand(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION borrar_sala(UUID) TO authenticated;

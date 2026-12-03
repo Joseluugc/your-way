@@ -44,7 +44,9 @@ export function computePassport(input: PassportInput): PassportSummary {
     throw new RangeError(`spinEveryN debe ser un entero ≥ 1 (recibido: ${spinEveryN}).`);
   }
 
-  const standsEvento = input.stands.filter((stand) => stand.evento_id === input.eventoId);
+  const standsEvento = input.stands.filter(
+    (stand) => stand.evento_id === input.eventoId && stand.deleted_at == null,
+  );
   // Con un Set, un sello duplicado del mismo estand cuenta una vez. Los sellos y las
   // valoraciones de estands de otro evento no casan con `standsEvento` y se ignoran.
   const standsSellados = new Set(input.stamps.map((stamp) => stamp.stand_id));

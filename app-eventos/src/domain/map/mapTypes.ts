@@ -16,6 +16,8 @@ export interface Stand {
   evento_id: UUID;
   /** Zona del recinto que contiene el estand, si la hubiera. */
   zone_id: UUID | null;
+  creado_por?: UUID | null;
+  deleted_at?: string | null;
   sync_status: StandSyncStatus;
 }
 

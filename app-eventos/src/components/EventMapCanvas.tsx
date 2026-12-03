@@ -70,6 +70,10 @@ interface EventMapCanvasProps {
   onMapCoordinateSelect?: (coordinates: MapCoordinates) => void;
   onEditStand?: (stand: Stand) => void;
   onEditZone?: (zone: Zone) => void;
+  canDeleteStand?: (stand: Stand) => boolean;
+  canDeleteZone?: (zone: Zone) => boolean;
+  onDeleteStand?: (stand: Stand) => void;
+  onDeleteZone?: (zone: Zone) => void;
 }
 
 /**
@@ -156,6 +160,10 @@ export default function EventMapCanvas({
   onMapCoordinateSelect,
   onEditStand,
   onEditZone,
+  canDeleteStand,
+  canDeleteZone,
+  onDeleteStand,
+  onDeleteZone,
 }: EventMapCanvasProps) {
   const [selectedItem, setSelectedItem] = useState<SelectedMapItem | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -827,6 +835,36 @@ export default function EventMapCanvas({
                 <Text style={styles.sheetEditText}>Editar ubicación y datos</Text>
               </Pressable>
             ) : null}
+            {selectedItem?.kind === 'stand' &&
+            onDeleteStand &&
+            canDeleteStand?.(selectedItem.value) ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Borrar estand ${selectedItem.value.name}`}
+                onPress={() => {
+                  onDeleteStand(selectedItem.value);
+                  setSelectedItem(null);
+                }}
+                style={styles.sheetDeleteButton}
+              >
+                <Text style={styles.sheetDeleteText}>Borrar</Text>
+              </Pressable>
+            ) : null}
+            {selectedItem?.kind === 'zone' &&
+            onDeleteZone &&
+            canDeleteZone?.(selectedItem.value.zone) ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Borrar sala ${selectedItem.value.zone.name}`}
+                onPress={() => {
+                  onDeleteZone(selectedItem.value.zone);
+                  setSelectedItem(null);
+                }}
+                style={styles.sheetDeleteButton}
+              >
+                <Text style={styles.sheetDeleteText}>Borrar</Text>
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Cerrar ficha"
@@ -1046,5 +1084,13 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   sheetEditText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  sheetDeleteButton: {
+    alignItems: 'center',
+    paddingVertical: 13,
+    borderRadius: 10,
+    backgroundColor: '#913C32',
+    marginTop: 10,
+  },
+  sheetDeleteText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   sheetCloseText: { color: '#13695F', fontSize: 14, fontWeight: '700' },
 });

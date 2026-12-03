@@ -18,6 +18,7 @@ import { MapRepository } from '../database/MapRepository';
 import { createOrUpdateStand } from '../domain/map/manageStand';
 import type { MapAreaPoint, Stand, Zone } from '../domain/map/mapTypes';
 import { createOrUpdateZone, type ZoneManagementActor } from '../domain/map/manageZone';
+import { SupabaseMapDataSource } from '../sync/supabaseMapDataSource';
 import NotificationCenter from '../components/NotificationCenter';
 import { useMapData } from '../hooks/useMapData';
 import { useAuth } from '../providers/AuthProvider';
@@ -38,6 +39,10 @@ interface ZoneDraft {
   requiredRole: 'ATTENDEE' | 'VIP' | 'STAFF' | 'EXHIBITOR';
   area: MapAreaPoint[];
 }
+
+type PendingMapDelete =
+  | { kind: 'stand'; item: Stand }
+  | { kind: 'zone'; item: Zone };
 
 export default function MapScreen() {
   const database = useSQLiteContext();
@@ -80,6 +85,9 @@ export default function MapScreen() {
   const [zoneFormError, setZoneFormError] = useState<string | null>(null);
   const [savingZone, setSavingZone] = useState(false);
   const [savingStand, setSavingStand] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<PendingMapDelete | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const lastUpdatedAt = snapshot?.last_synced_at ?? null;
   const mapStands = snapshot?.stands ?? [];
   const mapZones = snapshot?.zones ?? [];
@@ -93,6 +101,15 @@ export default function MapScreen() {
         (perfil.rol === 'USER' &&
           perfil.evento?.rol === 'STAFF' &&
           perfil.evento.id === activeEvent.id)),
+  );
+  const organizer = Boolean(
+    activeEvent && perfil?.rol === 'ADMIN' && activeEvent.organizador_id === perfil.id,
+  );
+  const eventInPreparation = Boolean(
+    activeEvent &&
+      activeEvent.abierto_at === null &&
+      activeEvent.finalizado_at === null &&
+      activeEvent.deleted_at === null,
   );
   const notificationZones = mapZones.map((occupancy) => occupancy.zone);
   const occupancyDataSource =
@@ -141,6 +158,7 @@ export default function MapScreen() {
           map_x: standDraft.map_x ?? Number.NaN,
           map_y: standDraft.map_y ?? Number.NaN,
           evento_id: activeEventId,
+          creado_por: perfil?.id ?? null,
         },
         new MapRepository(database),
       );
@@ -221,6 +239,46 @@ export default function MapScreen() {
       );
     } finally {
       setSavingZone(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    if (isOffline) {
+      setDeleteError('Necesitas conexión para borrar');
+      return;
+    }
+
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const source = new SupabaseMapDataSource();
+      const repository = new MapRepository(database);
+      if (pendingDelete.kind === 'stand') {
+        if (pendingDelete.item.sync_status === 'PENDING') {
+          await source.upsertStands([pendingDelete.item]);
+          await repository.markStandSynced(pendingDelete.item);
+        }
+        const deletedAt = await source.deleteStand(pendingDelete.item.id);
+        await repository.markStandDeleted(pendingDelete.item.id, deletedAt);
+      } else {
+        if (pendingDelete.item.sync_status === 'PENDING') {
+          await source.upsertZones([pendingDelete.item]);
+          await repository.markZoneSynced(pendingDelete.item);
+        }
+        const deletedAt = await source.deleteZone(pendingDelete.item.id);
+        await repository.markZoneDeleted(pendingDelete.item.id, deletedAt);
+      }
+      setPendingDelete(null);
+      refresh();
+    } catch (deleteFailure: unknown) {
+      setDeleteError(
+        deleteFailure instanceof Error
+          ? deleteFailure.message
+          : 'No se pudo borrar el elemento del mapa.',
+      );
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -585,6 +643,22 @@ export default function MapScreen() {
           }
           onEditStand={startEditingStand}
           onEditZone={startEditingZone}
+          canDeleteStand={(stand) =>
+            eventInPreparation &&
+            (organizer || (staff && stand.creado_por === perfil?.id))
+          }
+          canDeleteZone={(zone) =>
+            eventInPreparation &&
+            (organizer || (staff && zone.creado_por === perfil?.id))
+          }
+          onDeleteStand={(stand) => {
+            setDeleteError(null);
+            setPendingDelete({ kind: 'stand', item: stand });
+          }}
+          onDeleteZone={(zone) => {
+            setDeleteError(null);
+            setPendingDelete({ kind: 'zone', item: zone });
+          }}
           onMapCoordinateSelect={(coordinates) => {
             if (placingZoneArea) {
               if (movingZoneVertexIndex !== null) {
@@ -750,6 +824,60 @@ export default function MapScreen() {
         onMarkAllRead={markAllRead}
         onSimulate={simulateNotification}
       />
+
+      <Modal
+        animationType="fade"
+        onRequestClose={() => {
+          if (!deleting) {
+            setPendingDelete(null);
+            setDeleteError(null);
+          }
+        }}
+        transparent
+        visible={pendingDelete !== null}
+      >
+        <View style={styles.rationaleBackdrop}>
+          <View style={styles.rationaleCard}>
+            <Text style={styles.rationaleTitle}>¿Borrar este elemento?</Text>
+            <Text style={styles.rationaleText}>
+              {pendingDelete?.kind === 'stand'
+                ? `Se borrará el estand «${pendingDelete.item.name}».`
+                : pendingDelete
+                  ? `Se borrará la sala «${pendingDelete.item.name}» y sus stands quedarán sueltos.`
+                  : ''}
+            </Text>
+            {deleteError ? (
+              <Text accessibilityRole="alert" style={styles.standFormError}>
+                {deleteError}
+              </Text>
+            ) : null}
+            <View style={styles.rationaleActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancelar el borrado"
+                disabled={deleting}
+                onPress={() => {
+                  setPendingDelete(null);
+                  setDeleteError(null);
+                }}
+                style={styles.cancelButton}
+              >
+                <Text style={styles.cancelButtonText}>Cancelar</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Confirmar borrado"
+                accessibilityState={{ disabled: deleting, busy: deleting }}
+                disabled={deleting}
+                onPress={() => void confirmDelete()}
+                style={styles.enableButton}
+              >
+                <Text style={styles.enableButtonText}>{deleting ? 'Borrando…' : 'Borrar'}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <Modal
         animationType="fade"

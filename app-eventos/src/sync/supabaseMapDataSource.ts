@@ -16,7 +16,10 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
   async fetchSnapshot(): Promise<RemoteMapSnapshot> {
     await requireSession();
     const [standRows, zoneRows, accessLogRows] = await Promise.all([
-      fetchTableRows('stands', 'id, name, owner_id, map_x, map_y, evento_id, zone_id'),
+      fetchTableRows(
+        'stands',
+        'id, name, owner_id, map_x, map_y, evento_id, zone_id, creado_por, deleted_at',
+      ),
       fetchTableRows(
         'zones',
         'id, name, max_capacity, current_capacity, required_role, evento_id, map_x, map_y, area_json, creado_por, deleted_at',
@@ -45,18 +48,54 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
       return;
     }
     await requireSession();
-    const rows = stands.map(({ id, name, owner_id, map_x, map_y, evento_id, zone_id }) => ({
-      id,
-      name,
-      owner_id,
-      map_x,
-      map_y,
-      evento_id,
-      zone_id,
-    }));
-    const { error } = await supabase.from('stands').upsert(rows, { onConflict: 'id' });
-    if (error) {
-      throw new Error(`No se pudieron sincronizar los estands pendientes: ${error.message}`);
+    const { data: existingRows, error: lookupError } = await supabase
+      .from('stands')
+      .select('id')
+      .in('id', stands.map(({ id }) => id));
+    if (lookupError) {
+      throw new Error(`No se pudieron consultar los estands pendientes: ${lookupError.message}`);
+    }
+
+    const existingIds = new Set((existingRows ?? []).map(({ id }) => id));
+    const existingStands = stands.filter(({ id }) => existingIds.has(id));
+    const newStands = stands.filter(({ id }) => !existingIds.has(id));
+
+    for (const stand of existingStands) {
+      const { error, data } = await supabase
+        .from('stands')
+        .update({
+          name: stand.name,
+          owner_id: stand.owner_id,
+          map_x: stand.map_x,
+          map_y: stand.map_y,
+          evento_id: stand.evento_id,
+          zone_id: stand.zone_id,
+        })
+        .eq('id', stand.id)
+        .select('id');
+      if (error) {
+        throw new Error(`No se pudieron sincronizar los estands pendientes: ${error.message}`);
+      }
+      if (!data?.some(({ id }) => id === stand.id)) {
+        throw new Error(`No se pudo actualizar el estand ${stand.id}: no existe o no tienes permiso.`);
+      }
+    }
+
+    if (newStands.length > 0) {
+      const rows = newStands.map(({ id, name, owner_id, map_x, map_y, evento_id, zone_id, creado_por }) => ({
+        id,
+        name,
+        owner_id,
+        map_x,
+        map_y,
+        evento_id,
+        zone_id,
+        ...(creado_por ? { creado_por } : {}),
+      }));
+      const { error } = await supabase.from('stands').insert(rows);
+      if (error) {
+        throw new Error(`No se pudieron sincronizar los estands pendientes: ${error.message}`);
+      }
     }
   }
 
@@ -85,6 +124,43 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
     if (error) {
       throw new Error(`No se pudieron sincronizar las salas pendientes: ${error.message}`);
     }
+  }
+
+  deleteStand(standId: string): Promise<string> {
+    return this.callDeleteRpc('borrar_stand', { p_stand_id: standId });
+  }
+
+  deleteZone(zoneId: string): Promise<string> {
+    return this.callDeleteRpc('borrar_sala', { p_zone_id: zoneId });
+  }
+
+  private async callDeleteRpc(
+    functionName: 'borrar_stand' | 'borrar_sala',
+    parameters: { p_stand_id: string } | { p_zone_id: string },
+  ): Promise<string> {
+    await requireSession();
+    const { data, error } = await supabase.rpc(functionName, parameters);
+    if (error) {
+      throw new Error(`No se pudo borrar el elemento del mapa: ${error.message}`);
+    }
+    if (!isRecord(data) || typeof data.resultado !== 'string') {
+      throw new Error('La respuesta de borrado del mapa no tiene el formato esperado.');
+    }
+    if (data.resultado !== 'borrado') {
+      const message =
+        data.resultado === 'evento_abierto'
+          ? 'No se puede borrar con el evento abierto.'
+          : data.resultado === 'no_autorizado'
+            ? 'No tienes permiso para borrar este elemento.'
+            : data.resultado === 'no_existe'
+              ? 'El elemento del mapa ya no existe.'
+              : `No se pudo borrar el elemento del mapa (${data.resultado}).`;
+      throw new Error(message);
+    }
+    if (typeof data.deleted_at !== 'string' || !Number.isFinite(Date.parse(data.deleted_at))) {
+      throw new Error('La respuesta de borrado no incluye una fecha válida.');
+    }
+    return data.deleted_at;
   }
 }
 
@@ -166,7 +242,9 @@ function parseStand(value: unknown): Stand {
     typeof value.map_y !== 'number' ||
     !Number.isFinite(value.map_y) ||
     !isUuid(value.evento_id) ||
-    !isNullableUuid(value.zone_id)
+    !isNullableUuid(value.zone_id) ||
+    (value.creado_por !== undefined && !isNullableUuid(value.creado_por)) ||
+    (value.deleted_at !== undefined && !isNullableTimestamp(value.deleted_at))
   ) {
     throw new Error('La respuesta remota contiene un estand con datos inválidos.');
   }
@@ -179,6 +257,8 @@ function parseStand(value: unknown): Stand {
     map_y: value.map_y,
     evento_id: value.evento_id,
     zone_id: value.zone_id,
+    creado_por: typeof value.creado_por === 'string' ? value.creado_por : null,
+    deleted_at: typeof value.deleted_at === 'string' ? value.deleted_at : null,
     sync_status: 'SYNCED',
   };
 }

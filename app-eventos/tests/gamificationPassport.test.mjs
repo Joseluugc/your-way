@@ -144,6 +144,20 @@ test('computePassport ignora el sello de un estand de otro evento', () => {
   assert.deepEqual(resumen.progreso, { conseguidos: 1, total: 2, porcentaje: 50 });
 });
 
+test('computePassport excluye del progreso los estands borrados lógicamente', () => {
+  const resumen = computePassport({
+    eventoId: EVENTO,
+    stands: [
+      stand(1),
+      { ...stand(2), deleted_at: '2026-12-01T10:00:00.000Z' },
+    ],
+    stamps: [stamp(1), stamp(2)],
+    ratings: [],
+  });
+  assert.deepEqual(ids(resumen.sellados), ['stand-1']);
+  assert.deepEqual(resumen.progreso, { conseguidos: 1, total: 1, porcentaje: 100 });
+});
+
 test('computePassport cuenta una vez un sello duplicado del mismo estand', () => {
   const resumen = computePassport({
     eventoId: EVENTO,

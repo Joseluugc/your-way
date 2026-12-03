@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import type { OccupancyLevel, StarRating } from '../domain/gamification/events.ts';
+import type { StarRating } from '../domain/gamification/events.ts';
 import type { ClockPort, IdGeneratorPort } from '../domain/gamification/ports.ts';
 import { RatingError, assertCanRate } from '../domain/gamification/rating.ts';
 import type {
@@ -31,7 +31,7 @@ interface StampRow {
   stand_id: string;
   evento_id: string;
   scanned_at: string;
-  zone_level_at_scan: OccupancyLevel | null;
+  zone_level_at_scan: string | null;
   applied_multiplier: number;
   trivia_result: TriviaResult;
   trivia_answered_at: string | null;
@@ -59,7 +59,7 @@ function toStamp(row: StampRow): PassportStamp {
     stand_id: row.stand_id,
     evento_id: row.evento_id,
     scanned_at: row.scanned_at,
-    zone_level_at_scan: row.zone_level_at_scan,
+    zone_level_at_scan: null,
     applied_multiplier: row.applied_multiplier,
     trivia_result: row.trivia_result,
     trivia_answered_at: row.trivia_answered_at,
@@ -143,7 +143,7 @@ export class RatingRepository {
       `SELECT rating.id, rating.user_id, rating.stand_id, rating.stars, rating.created_at
        FROM stand_ratings AS rating
        JOIN stands AS stand ON stand.id = rating.stand_id
-       WHERE rating.user_id = ? AND stand.evento_id = ?
+       WHERE rating.user_id = ? AND stand.evento_id = ? AND stand.deleted_at IS NULL
        ORDER BY rating.created_at, rating.id`,
       userId,
       eventoId,

@@ -5,6 +5,7 @@ import type { PerfilActivo, RolEvento } from '../../src/domain/auth/authTypes';
 import { MAP_SEED_EVENT_IDS } from '../../src/domain/map/mapMockData';
 import { syncEventos } from '../../src/sync/eventosSync';
 import { createAppDatabase } from '../helpers/appDatabase';
+import { mockEventosRemote } from '../helpers/fakeSupabase';
 import { plain } from '../helpers/sqliteHarness';
 
 /**
@@ -16,13 +17,19 @@ let mockNetwork = { isConnected: false, isInternetReachable: false };
 const mockPublishAlert = jest.fn(async () => undefined);
 // Spec 09b: el mapa depende del perfil (evento y rol en el evento).
 const miembro = (rol: RolEvento, eventoId: string = MAP_SEED_EVENT_IDS[0]): PerfilActivo => ({
-  id: 'u1',
+  id: 'd1000000-0000-4000-8000-000000000001',
   nombre: 'Prueba',
   email: 'p@t.com',
   rol: 'USER',
   evento: { id: eventoId, titulo: 'Evento', rol },
 });
-const ADMIN: PerfilActivo = { id: 'admin-1', nombre: 'Elena', email: 'e@t.com', rol: 'ADMIN', evento: null };
+const ADMIN: PerfilActivo = {
+  id: 'd1000000-0000-4000-8000-000000000011',
+  nombre: 'Elena',
+  email: 'e@t.com',
+  rol: 'ADMIN',
+  evento: null,
+};
 let mockPerfil: PerfilActivo = miembro('ATTENDEE');
 
 jest.mock('expo-sqlite', () => ({
@@ -58,6 +65,7 @@ describe('[US-03.1] [US-03.2] [US-03.4] pantalla del mapa', () => {
   beforeEach(async () => {
     mockNetwork = { isConnected: false, isInternetReachable: false };
     mockPerfil = miembro('ATTENDEE');
+    mockEventosRemote.reset();
     temp = await createAppDatabase();
     mockDatabase = temp.database;
   });
@@ -105,20 +113,22 @@ describe('[US-03.1] [US-03.2] [US-03.4] pantalla del mapa', () => {
     expect(screen.getByLabelText('Evento Taller de Networking')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Evento Presentación Your Way')).toBeNull();
     expect(screen.queryByLabelText('Estand: Innovación Digital. Pulsa para ver su ficha.')).toBeNull();
+    expect(screen.queryByLabelText('Añadir sala')).toBeNull();
   });
 
   it('[US-09b.2] el ADMIN organizador ve su evento activo y la edición de estands', async () => {
-    temp.sqlite.exec(`UPDATE eventos SET organizador_id = 'admin-1' WHERE id = '${MAP_SEED_EVENT_IDS[0]}'`);
+    temp.sqlite.exec(`UPDATE eventos SET organizador_id = '${ADMIN.id}' WHERE id = '${MAP_SEED_EVENT_IDS[0]}'`);
     mockPerfil = ADMIN;
     await renderLoaded();
 
     expect(screen.getByLabelText('Evento Presentación Your Way')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Evento Taller de Networking')).toBeNull();
     expect(screen.getByText('＋ Añadir estand')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Añadir sala')).toBeOnTheScreen();
   });
 
   it('[US-09b.2] el ADMIN organizador guarda un estand como lo haría el STAFF', async () => {
-    temp.sqlite.exec(`UPDATE eventos SET organizador_id = 'admin-1' WHERE id = '${MAP_SEED_EVENT_IDS[0]}'`);
+    temp.sqlite.exec(`UPDATE eventos SET organizador_id = '${ADMIN.id}' WHERE id = '${MAP_SEED_EVENT_IDS[0]}'`);
     mockPerfil = ADMIN;
     await renderLoaded();
     await fireEvent.press(screen.getByLabelText('Estand: Innovación Digital. Pulsa para ver su ficha.'));
@@ -196,6 +206,78 @@ describe('[US-03.1] [US-03.2] [US-03.4] pantalla del mapa', () => {
     expect(screen.queryByText('Editar ubicación y datos')).toBeNull();
   });
 
+  it('[US-12.3] STAFF solo ve borrar en preparación para los elementos que creó y el bloqueo offline no persiste', async () => {
+    mockPerfil = miembro('STAFF');
+    temp.sqlite.exec(`
+      UPDATE eventos SET abierto_at = NULL WHERE id = '${MAP_SEED_EVENT_IDS[0]}';
+      UPDATE stands SET creado_por = '${mockPerfil.id}'
+      WHERE id = '550e8400-e29b-41d4-a716-446655440001';
+    `);
+    await renderLoaded();
+    await fireEvent.press(screen.getByLabelText('Estand: Innovación Digital. Pulsa para ver su ficha.'));
+    expect(screen.getByLabelText('Borrar estand Innovación Digital')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByLabelText('Borrar estand Innovación Digital'));
+    await fireEvent.press(screen.getByLabelText('Confirmar borrado'));
+
+    expect(await screen.findByText('Necesitas conexión para borrar')).toBeOnTheScreen();
+    expect(mockEventosRemote.rpcCalls).toHaveLength(0);
+    expect(
+      temp.sqlite
+        .prepare("SELECT deleted_at FROM stands WHERE id = '550e8400-e29b-41d4-a716-446655440001'")
+        .get()?.deleted_at,
+    ).toBeNull();
+
+    await fireEvent.press(screen.getByText('Cancelar'));
+    await fireEvent.press(screen.getByLabelText('Estand: Tecnología Verde. Pulsa para ver su ficha.'));
+    expect(screen.queryByLabelText('Borrar estand Tecnología Verde')).toBeNull();
+  });
+
+  it('[US-12.3] nadie ve borrar cuando el evento está abierto', async () => {
+    mockPerfil = miembro('STAFF');
+    temp.sqlite.exec(`
+      UPDATE eventos SET abierto_at = '2026-12-01T10:00:00.000Z' WHERE id = '${MAP_SEED_EVENT_IDS[0]}';
+      UPDATE stands SET creado_por = '${mockPerfil.id}'
+      WHERE id = '550e8400-e29b-41d4-a716-446655440001';
+    `);
+    await renderLoaded();
+    await fireEvent.press(screen.getByLabelText('Estand: Innovación Digital. Pulsa para ver su ficha.'));
+    expect(screen.queryByLabelText('Borrar estand Innovación Digital')).toBeNull();
+  });
+
+  it('[US-12.3] el ADMIN organizador puede borrar cualquier estand en preparación usando la RPC', async () => {
+    mockNetwork = { isConnected: true, isInternetReachable: true };
+    mockPerfil = ADMIN;
+    temp.sqlite.exec(`
+      UPDATE eventos
+      SET organizador_id = '${ADMIN.id}', abierto_at = NULL
+      WHERE id = '${MAP_SEED_EVENT_IDS[0]}';
+    `);
+    await renderLoaded();
+    await fireEvent.press(screen.getByLabelText('Estand: Innovación Digital. Pulsa para ver su ficha.'));
+    await fireEvent.press(screen.getByLabelText('Borrar estand Innovación Digital'));
+    await fireEvent.press(screen.getByLabelText('Confirmar borrado'));
+
+    await waitFor(() =>
+      expect(mockEventosRemote.rpcCalls).toEqual([
+        {
+          functionName: 'borrar_stand',
+          parameters: { p_stand_id: '550e8400-e29b-41d4-a716-446655440001' },
+        },
+      ]),
+    );
+    await waitFor(() =>
+      expect(
+        temp.sqlite
+          .prepare("SELECT deleted_at FROM stands WHERE id = '550e8400-e29b-41d4-a716-446655440001'")
+          .get()?.deleted_at,
+      ).toBe('2026-12-01T10:00:00.000Z'),
+    );
+    await waitFor(() =>
+      expect(screen.queryByLabelText('Estand: Innovación Digital. Pulsa para ver su ficha.')).toBeNull(),
+    );
+  });
+
   it('[US-03.4] STAFF no puede guardar un estand sin nombre', async () => {
     mockPerfil = miembro('STAFF');
     await renderLoaded();
@@ -228,5 +310,56 @@ describe('[US-03.1] [US-03.2] [US-03.4] pantalla del mapa', () => {
         .all(),
     );
     expect(row).toEqual({ name: 'Innovación 2.0', sync_status: 'PENDING' });
+  });
+
+  it('[US-12.2] STAFF dibuja un polígono en el plano y lo persiste pendiente en SQLite', async () => {
+    mockPerfil = miembro('STAFF');
+    await renderLoaded();
+
+    await fireEvent.press(screen.getByLabelText('Añadir sala'));
+    await fireEvent.changeText(screen.getByLabelText('Nombre de la sala'), 'Sala dibujada');
+    await fireEvent.changeText(screen.getByLabelText('Aforo máximo'), '120');
+    await fireEvent.press(screen.getByLabelText('Dibujar área de la sala'));
+
+    let canvas = screen.getByLabelText('Añadir o mover un punto del área de la sala tocando el plano');
+    await fireEvent.press(canvas, { nativeEvent: { locationX: 0.26, locationY: 0.241 } });
+    await fireEvent.press(canvas, { nativeEvent: { locationX: 0.58, locationY: 0.241 } });
+    expect(screen.getByTestId('map-zone-area-preview')).toBeOnTheScreen();
+    await fireEvent.press(canvas, { nativeEvent: { locationX: 0.42, locationY: 0.413 } });
+
+    expect(screen.getByText('Área de la sala: 3 puntos (mínimo 3, máximo 20)')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('Terminar de dibujar el área de la sala'));
+    await fireEvent.press(screen.getByLabelText('Guardar sala'));
+
+    await waitFor(() =>
+      expect(
+        temp.sqlite.prepare("SELECT area_json, sync_status FROM zones WHERE name = 'Sala dibujada'").get(),
+      ).toEqual({
+        area_json: '[{"x":20,"y":20},{"x":60,"y":20},{"x":40,"y":60}]',
+        sync_status: 'PENDING',
+      }),
+    );
+
+    await fireEvent.press(screen.getAllByLabelText(/^Sala Sala dibujada/)[0]);
+    await fireEvent.press(screen.getByLabelText('Editar ubicación y datos de la sala Sala dibujada'));
+    await fireEvent.changeText(screen.getByLabelText('Nombre de la sala'), 'Sala editada');
+    await fireEvent.changeText(screen.getByLabelText('Aforo máximo'), '90');
+    await fireEvent.press(screen.getByLabelText('Eliminar vértice 3 de la sala'));
+    await fireEvent.press(screen.getByLabelText('Añadir vértices al área de la sala'));
+    canvas = screen.getByLabelText('Añadir o mover un punto del área de la sala tocando el plano');
+    await fireEvent.press(canvas, { nativeEvent: { locationX: 0.58, locationY: 0.413 } });
+    await fireEvent.press(screen.getByLabelText('Terminar de dibujar el área de la sala'));
+    await fireEvent.press(screen.getByLabelText('Guardar sala'));
+
+    await waitFor(() =>
+      expect(
+        temp.sqlite.prepare("SELECT name, max_capacity, area_json, sync_status FROM zones WHERE name = 'Sala editada'").get(),
+      ).toEqual({
+        name: 'Sala editada',
+        max_capacity: 90,
+        area_json: '[{"x":20,"y":20},{"x":60,"y":20},{"x":60,"y":60}]',
+        sync_status: 'PENDING',
+      }),
+    );
   });
 });

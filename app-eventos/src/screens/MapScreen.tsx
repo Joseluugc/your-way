@@ -16,9 +16,9 @@ import EventMapCanvas, {
 } from '../components/EventMapCanvas';
 import { MapRepository } from '../database/MapRepository';
 import { createOrUpdateStand } from '../domain/map/manageStand';
-import type { Stand, Zone } from '../domain/map/mapTypes';
-import { createOrUpdateZone } from '../domain/map/manageZone';
-import { puedeEditarEvento } from '../domain/auth/roles';
+import type { MapAreaPoint, Stand, Zone } from '../domain/map/mapTypes';
+import { createOrUpdateZone, type ZoneManagementActor } from '../domain/map/manageZone';
+import { SupabaseMapDataSource } from '../sync/supabaseMapDataSource';
 import NotificationCenter from '../components/NotificationCenter';
 import { useMapData } from '../hooks/useMapData';
 import { useAuth } from '../providers/AuthProvider';
@@ -37,9 +37,12 @@ interface ZoneDraft {
   name: string;
   maxCapacity: string;
   requiredRole: 'ATTENDEE' | 'VIP' | 'STAFF' | 'EXHIBITOR';
-  map_x: number | null;
-  map_y: number | null;
+  area: MapAreaPoint[];
 }
+
+type PendingMapDelete =
+  | { kind: 'stand'; item: Stand }
+  | { kind: 'zone'; item: Zone };
 
 export default function MapScreen() {
   const database = useSQLiteContext();
@@ -68,9 +71,8 @@ export default function MapScreen() {
     markAllRead,
     simulateNotification,
   } = useEventNotifications();
-  // Solo UX: la autorización real de escritura en `stands` la impone RLS en Supabase.
+  // Solo UX: la autorización real de escritura la impone RLS en Supabase.
   const { perfil } = useAuth();
-  const staff = puedeEditarEvento(perfil);
   const [panning, setPanning] = useState(false);
   const [notificationCenterVisible, setNotificationCenterVisible] = useState(false);
   const [permissionRationaleVisible, setPermissionRationaleVisible] = useState(false);
@@ -78,14 +80,37 @@ export default function MapScreen() {
   const [placingStandLocation, setPlacingStandLocation] = useState(false);
   const [standFormError, setStandFormError] = useState<string | null>(null);
   const [zoneDraft, setZoneDraft] = useState<ZoneDraft | null>(null);
-  const [placingZoneLocation, setPlacingZoneLocation] = useState(false);
+  const [placingZoneArea, setPlacingZoneArea] = useState(false);
+  const [movingZoneVertexIndex, setMovingZoneVertexIndex] = useState<number | null>(null);
   const [zoneFormError, setZoneFormError] = useState<string | null>(null);
   const [savingZone, setSavingZone] = useState(false);
   const [savingStand, setSavingStand] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<PendingMapDelete | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const lastUpdatedAt = snapshot?.last_synced_at ?? null;
   const mapStands = snapshot?.stands ?? [];
   const mapZones = snapshot?.zones ?? [];
   const activeEvent = events.find((event) => event.id === activeEventId) ?? null;
+  const staff = Boolean(
+    activeEvent &&
+      activeEvent.finalizado_at === null &&
+      activeEvent.deleted_at === null &&
+      perfil &&
+      ((perfil.rol === 'ADMIN' && activeEvent.organizador_id === perfil.id) ||
+        (perfil.rol === 'USER' &&
+          perfil.evento?.rol === 'STAFF' &&
+          perfil.evento.id === activeEvent.id)),
+  );
+  const organizer = Boolean(
+    activeEvent && perfil?.rol === 'ADMIN' && activeEvent.organizador_id === perfil.id,
+  );
+  const eventInPreparation = Boolean(
+    activeEvent &&
+      activeEvent.abierto_at === null &&
+      activeEvent.finalizado_at === null &&
+      activeEvent.deleted_at === null,
+  );
   const notificationZones = mapZones.map((occupancy) => occupancy.zone);
   const occupancyDataSource =
     syncStatus === 'realtime' && !isOffline ? 'realtime' : 'cache';
@@ -133,6 +158,7 @@ export default function MapScreen() {
           map_x: standDraft.map_x ?? Number.NaN,
           map_y: standDraft.map_y ?? Number.NaN,
           evento_id: activeEventId,
+          creado_por: perfil?.id ?? null,
         },
         new MapRepository(database),
       );
@@ -154,10 +180,10 @@ export default function MapScreen() {
       name: '',
       maxCapacity: '100',
       requiredRole: 'ATTENDEE',
-      map_x: null,
-      map_y: null,
+      area: [],
     });
-    setPlacingZoneLocation(false);
+    setPlacingZoneArea(false);
+    setMovingZoneVertexIndex(null);
   };
 
   const startEditingZone = (zone: Zone) => {
@@ -167,10 +193,10 @@ export default function MapScreen() {
       name: zone.name,
       maxCapacity: String(zone.max_capacity),
       requiredRole: zone.required_role ?? 'ATTENDEE',
-      map_x: zone.map_x ?? null,
-      map_y: zone.map_y ?? null,
+      area: zone.area ?? [],
     });
-    setPlacingZoneLocation(false);
+    setPlacingZoneArea(false);
+    setMovingZoneVertexIndex(null);
   };
 
   const saveZone = async () => {
@@ -182,21 +208,30 @@ export default function MapScreen() {
     setZoneFormError(null);
     try {
       const maxCapacity = Number(zoneDraft.maxCapacity);
+      const actor: ZoneManagementActor = {
+        userId: perfil?.id ?? null,
+        globalRole: perfil?.rol ?? null,
+        eventId: activeEvent?.id ?? null,
+        eventRole: perfil?.evento?.rol ?? null,
+        organizerId: activeEvent?.organizador_id ?? null,
+        eventFinalizadoAt: activeEvent?.finalizado_at ?? null,
+        eventDeletedAt: activeEvent?.deleted_at ?? null,
+      };
       await createOrUpdateZone(
-        staff ? 'STAFF' : (perfil?.evento?.rol ?? 'ATTENDEE'),
+        actor,
         {
           id: zoneDraft.id,
           name: zoneDraft.name,
           max_capacity: maxCapacity,
           required_role: zoneDraft.requiredRole,
           evento_id: activeEventId,
-          map_x: zoneDraft.map_x ?? Number.NaN,
-          map_y: zoneDraft.map_y ?? Number.NaN,
+          area: zoneDraft.area,
         },
         new MapRepository(database),
       );
       setZoneDraft(null);
-      setPlacingZoneLocation(false);
+      setPlacingZoneArea(false);
+      setMovingZoneVertexIndex(null);
       refresh();
     } catch (saveError: unknown) {
       setZoneFormError(
@@ -204,6 +239,46 @@ export default function MapScreen() {
       );
     } finally {
       setSavingZone(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    if (isOffline) {
+      setDeleteError('Necesitas conexión para borrar');
+      return;
+    }
+
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const source = new SupabaseMapDataSource();
+      const repository = new MapRepository(database);
+      if (pendingDelete.kind === 'stand') {
+        if (pendingDelete.item.sync_status === 'PENDING') {
+          await source.upsertStands([pendingDelete.item]);
+          await repository.markStandSynced(pendingDelete.item);
+        }
+        const deletedAt = await source.deleteStand(pendingDelete.item.id);
+        await repository.markStandDeleted(pendingDelete.item.id, deletedAt);
+      } else {
+        if (pendingDelete.item.sync_status === 'PENDING') {
+          await source.upsertZones([pendingDelete.item]);
+          await repository.markZoneSynced(pendingDelete.item);
+        }
+        const deletedAt = await source.deleteZone(pendingDelete.item.id);
+        await repository.markZoneDeleted(pendingDelete.item.id, deletedAt);
+      }
+      setPendingDelete(null);
+      refresh();
+    } catch (deleteFailure: unknown) {
+      setDeleteError(
+        deleteFailure instanceof Error
+          ? deleteFailure.message
+          : 'No se pudo borrar el elemento del mapa.',
+      );
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -419,23 +494,101 @@ export default function MapScreen() {
                 </Pressable>
               ))}
             </View>
-            <Text style={styles.coordinateLabel}>
-              Ubicación:{' '}
-              {zoneDraft.map_x === null || zoneDraft.map_y === null
-                ? 'sin seleccionar'
-                : `${zoneDraft.map_x.toFixed(2)}, ${zoneDraft.map_y.toFixed(2)}`}
-            </Text>
             <View style={styles.standFormActions}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={placingZoneLocation ? 'Cancelar la elección de ubicación de la sala' : 'Elegir ubicación de la sala en el plano'}
-                onPress={() => setPlacingZoneLocation((placing) => !placing)}
-                style={[styles.locationButton, placingZoneLocation && styles.locationButtonActive]}
+                accessibilityLabel={
+                  placingZoneArea
+                    ? 'Terminar de dibujar el área de la sala'
+                    : zoneDraft.area.length === 0
+                      ? 'Dibujar área de la sala'
+                      : 'Añadir vértices al área de la sala'
+                }
+                accessibilityHint="Toca entre 3 y 20 puntos en el plano para definir la forma de la sala"
+                onPress={() => {
+                  setMovingZoneVertexIndex(null);
+                  setPlacingZoneArea((placing) => !placing);
+                }}
+                style={[styles.locationButton, placingZoneArea && styles.locationButtonActive]}
               >
                 <Text style={styles.locationButtonText}>
-                  {placingZoneLocation ? 'Toca el plano…' : 'Elegir ubicación en el plano'}
+                  {placingZoneArea
+                    ? 'Terminar dibujo'
+                    : zoneDraft.area.length === 0
+                      ? 'Dibujar área de la sala'
+                      : 'Añadir vértices'}
                 </Text>
               </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Deshacer último punto del área"
+                disabled={zoneDraft.area.length === 0}
+                onPress={() =>
+                  setZoneDraft((draft) =>
+                    draft ? { ...draft, area: draft.area.slice(0, -1) } : draft,
+                  )
+                }
+                style={styles.locationButton}
+              >
+                <Text style={styles.locationButtonText}>Deshacer punto</Text>
+              </Pressable>
+              {zoneDraft.id ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Redibujar el área de la sala"
+                  onPress={() => {
+                    setZoneDraft((draft) => (draft ? { ...draft, area: [] } : draft));
+                    setPlacingZoneArea(true);
+                  }}
+                  style={styles.locationButton}
+                >
+                  <Text style={styles.locationButtonText}>Redibujar área</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            <Text style={styles.coordinateLabel}>
+              Área de la sala: {zoneDraft.area.length} puntos (mínimo 3, máximo 20)
+            </Text>
+            {placingZoneArea ? (
+              <Text style={styles.coordinateLabel} accessibilityLiveRegion="polite">
+                {movingZoneVertexIndex === null
+                  ? 'Toca el plano para añadir un punto.'
+                  : `Toca el plano para mover el punto ${movingZoneVertexIndex + 1}.`}
+              </Text>
+            ) : null}
+            {zoneDraft.area.map((point, index) => (
+              <View key={`zone-point-${index}`} style={styles.standFormActions}>
+                <Text style={styles.coordinateLabel}>
+                  Punto {index + 1}: {point.x.toFixed(2)}, {point.y.toFixed(2)}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Mover vértice ${index + 1} de la sala`}
+                  onPress={() => {
+                    setMovingZoneVertexIndex(index);
+                    setPlacingZoneArea(true);
+                  }}
+                  style={styles.locationButton}
+                >
+                  <Text style={styles.locationButtonText}>Mover</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Eliminar vértice ${index + 1} de la sala`}
+                  onPress={() =>
+                    setZoneDraft((draft) =>
+                      draft
+                        ? { ...draft, area: draft.area.filter((_item, pointIndex) => pointIndex !== index) }
+                        : draft,
+                    )
+                  }
+                  style={styles.locationButton}
+                >
+                  <Text style={styles.locationButtonText}>Eliminar</Text>
+                </Pressable>
+              </View>
+            ))}
+            <View style={styles.standFormActions}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Guardar sala"
@@ -451,7 +604,8 @@ export default function MapScreen() {
                 accessibilityLabel="Cancelar la edición de la sala"
                 onPress={() => {
                   setZoneDraft(null);
-                  setPlacingZoneLocation(false);
+                  setPlacingZoneArea(false);
+                  setMovingZoneVertexIndex(null);
                   setZoneFormError(null);
                 }}
                 style={styles.cancelStandButton}
@@ -480,22 +634,60 @@ export default function MapScreen() {
           onPanningChange={setPanning}
           managementMode={staff}
           placingStandLocation={placingStandLocation}
-          placingZoneLocation={placingZoneLocation}
+          placingZoneArea={placingZoneArea}
+          previewZoneArea={zoneDraft?.area ?? []}
           previewCoordinates={
-            placingZoneLocation && zoneDraft?.map_x != null && zoneDraft.map_y != null
-              ? { map_x: zoneDraft.map_x, map_y: zoneDraft.map_y }
-              : standDraft?.map_x != null && standDraft.map_y != null
+            standDraft?.map_x != null && standDraft.map_y != null
                 ? { map_x: standDraft.map_x, map_y: standDraft.map_y }
                 : null
           }
           onEditStand={startEditingStand}
           onEditZone={startEditingZone}
+          canDeleteStand={(stand) =>
+            eventInPreparation &&
+            (organizer || (staff && stand.creado_por === perfil?.id))
+          }
+          canDeleteZone={(zone) =>
+            eventInPreparation &&
+            (organizer || (staff && zone.creado_por === perfil?.id))
+          }
+          onDeleteStand={(stand) => {
+            setDeleteError(null);
+            setPendingDelete({ kind: 'stand', item: stand });
+          }}
+          onDeleteZone={(zone) => {
+            setDeleteError(null);
+            setPendingDelete({ kind: 'zone', item: zone });
+          }}
           onMapCoordinateSelect={(coordinates) => {
-            if (placingZoneLocation) {
+            if (placingZoneArea) {
+              if (movingZoneVertexIndex !== null) {
+                setZoneDraft((draft) =>
+                  draft
+                    ? {
+                        ...draft,
+                        area: draft.area.map((point, index) =>
+                          index === movingZoneVertexIndex
+                            ? { x: coordinates.map_x, y: coordinates.map_y }
+                            : point,
+                        ),
+                      }
+                    : draft,
+                );
+                setMovingZoneVertexIndex(null);
+                setPlacingZoneArea(false);
+                return;
+              }
+              if ((zoneDraft?.area.length ?? 20) >= 20) {
+                setZoneFormError('La sala no puede tener más de 20 puntos.');
+                setPlacingZoneArea(false);
+                return;
+              }
               setZoneDraft((draft) =>
-                draft ? { ...draft, map_x: coordinates.map_x, map_y: coordinates.map_y } : draft,
+                draft
+                  ? { ...draft, area: [...draft.area, { x: coordinates.map_x, y: coordinates.map_y }] }
+                  : draft,
               );
-              setPlacingZoneLocation(false);
               return;
             }
             setStandDraft((draft) =>
@@ -632,6 +824,60 @@ export default function MapScreen() {
         onMarkAllRead={markAllRead}
         onSimulate={simulateNotification}
       />
+
+      <Modal
+        animationType="fade"
+        onRequestClose={() => {
+          if (!deleting) {
+            setPendingDelete(null);
+            setDeleteError(null);
+          }
+        }}
+        transparent
+        visible={pendingDelete !== null}
+      >
+        <View style={styles.rationaleBackdrop}>
+          <View style={styles.rationaleCard}>
+            <Text style={styles.rationaleTitle}>¿Borrar este elemento?</Text>
+            <Text style={styles.rationaleText}>
+              {pendingDelete?.kind === 'stand'
+                ? `Se borrará el estand «${pendingDelete.item.name}».`
+                : pendingDelete
+                  ? `Se borrará la sala «${pendingDelete.item.name}» y sus stands quedarán sueltos.`
+                  : ''}
+            </Text>
+            {deleteError ? (
+              <Text accessibilityRole="alert" style={styles.standFormError}>
+                {deleteError}
+              </Text>
+            ) : null}
+            <View style={styles.rationaleActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancelar el borrado"
+                disabled={deleting}
+                onPress={() => {
+                  setPendingDelete(null);
+                  setDeleteError(null);
+                }}
+                style={styles.cancelButton}
+              >
+                <Text style={styles.cancelButtonText}>Cancelar</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Confirmar borrado"
+                accessibilityState={{ disabled: deleting, busy: deleting }}
+                disabled={deleting}
+                onPress={() => void confirmDelete()}
+                style={styles.enableButton}
+              >
+                <Text style={styles.enableButtonText}>{deleting ? 'Borrando…' : 'Borrar'}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <Modal
         animationType="fade"

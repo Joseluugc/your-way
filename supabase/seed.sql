@@ -12,9 +12,13 @@
 BEGIN;
 
 -- Evento al que pertenecen los estands
-INSERT INTO eventos (id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, aforo_global, mapa_path) VALUES
-    ('00000000-0000-4000-8000-000000000001', 'Presentación Your Way', '2026-11-15T10:00:00.000Z', '2026-11-15T11:30:00.000Z', 'Auditorio Principal', 'Evento de ejemplo para validar el mapa y la gestión de estands.', 500, NULL)
+INSERT INTO eventos (id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, aforo_global, mapa_path, abierto_at) VALUES
+    ('00000000-0000-4000-8000-000000000001', 'Presentación Your Way', '2026-11-15T10:00:00.000Z', '2026-11-15T11:30:00.000Z', 'Auditorio Principal', 'Evento de ejemplo para validar el mapa y la gestión de estands.', 500, NULL, '2026-11-15T10:00:00.000Z')
 ON CONFLICT (id) DO UPDATE SET aforo_global = EXCLUDED.aforo_global;
+
+UPDATE eventos
+SET abierto_at = COALESCE(abierto_at, '2026-11-15T10:00:00.000Z')
+WHERE id = '00000000-0000-4000-8000-000000000001';
 
 -- 13 usuarios (Spec 09b): 2 ADMIN (Elena e Irene) y 11 USER. El rol de cada uno en el
 -- evento demo está en evento_miembros, al final.

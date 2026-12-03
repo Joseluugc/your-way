@@ -4,7 +4,7 @@
 **Owner:** @Joselu
 **Rama:** `Joselu`
 **Prioridad:** Alta · 2 puntos
-**Estado:** 📝 Borrador
+**Estado:** 🟡 En desarrollo
 **Depende de:** Spec 03 (mapa y aforo por zona), Spec 04 (gamificación), Spec 09b (roles en `evento_miembros` y unión por código) y Spec 11 (plano del evento y coordenadas 0–100)
 **Desbloquea:** TASK-39 (#57), TASK-40 (#58), TASK-41 (#59), TASK-42 (#60), TASK-43 (#61), TASK-44 (#62)
 **Fecha:** 2026-12-02
@@ -64,7 +64,7 @@ El **progreso** del pasaporte es el porcentaje de stands activos del evento que 
 
 ## 3. Modelo de Datos
 
-**Supabase (`supabase/migrations/0010_salas_logros_premios.sql`, reflejado en `schema.sql`):**
+**Supabase (migraciones correlativas en `supabase/migrations/`, reflejadas en `schema.sql`; TASK-39 añade `0010_task39_preparacion_y_areas.sql`):**
 
 ```sql
 -- Fase de preparación. NULL = en preparación. Los eventos existentes se migran como abiertos.
@@ -178,7 +178,7 @@ interface ProgresoPasaporte { sellados: number; total: number; porcentaje: numbe
 
 ## 4. Plan de Implementación
 
-1. **SQL remoto.** Crear `supabase/migrations/0010_salas_logros_premios.sql` con lo de la sección 3, actualizar `schema.sql`, `supabase/README.md` y los diagramas ER de `README.md`, y aplicarla al proyecto remoto. Comprobación: un script de `supabase/verificacion/` prueba que un `ATTENDEE` no puede unirse a un evento en preparación, que un `STAFF` no borra el stand de otro, que nadie borra con el evento abierto y que dos `entregar_premio` simultáneos dejan una sola fila.
+1. **SQL remoto.** TASK-39 añade `supabase/migrations/0010_task39_preparacion_y_areas.sql` para US-12.1 y US-12.2, actualiza `schema.sql`, `supabase/README.md` y el diagrama ER de `README.md`; las migraciones posteriores cubrirán logros, borrado y premios. Comprobación: `supabase/verificacion/05_task39_preparacion_zones.sql` prueba preparación, apertura y permisos de salas; aplicar las migraciones al proyecto remoto y ejecutar las verificaciones sigue siendo una operación de despliegue.
 2. **Ciclo de vida del evento (TASK-39).** Migración SQLite de `abierto_at`, bajada en `eventosSync.ts`, `estaEnPreparacion(evento)` en `src/domain/eventos/` y el resultado `en_preparacion` en `membresia.ts` y `UnirseEventoScreen` («El evento aún se está preparando»). El organizador ve en Resumen el botón «Abrir evento», con confirmación y aviso sin conexión. Tests en `tests/`.
 3. **Geometría del área (TASK-39 y TASK-40).** `src/domain/map/areaSala.ts`: validar el polígono (rango, 3–20 vértices, sin autointersección), comprobar solapes entre polígonos, calcular el centroide y `puntoEnArea` con el borde incluido. Tests con bordes, vértices, cóncavos y solapes.
 4. **Salas con área (TASK-39).** Ampliar `manageZone.ts`: permiso por `puede gestionar` (STAFF del evento o ADMIN organizador, sustituye a la comprobación de rol actual), `area` obligatoria en salas nuevas, `map_x`/`map_y` como centroide y rechazo de solapes. Migración SQLite, `MapRepository` y `supabaseMapDataSource` con `area_json` y `creado_por`. `EventMapCanvas` pinta cada sala como polígono con el semáforo de aforo y su texto. El `STAFF` dibuja el área tocando puntos («Deshacer punto», «Cerrar sala»).
@@ -194,44 +194,48 @@ interface ProgresoPasaporte { sellados: number; total: number; porcentaje: numbe
 ## 5. Historias de Usuario
 
 ### [US-12.1] Preparar y abrir el evento (TASK-39)
+- **Estado:** ✅ Implementada (migración, dominio, sincronización, UI y tests locales)
 - **Como** `ADMIN` organizador
 - **Quiero** que mi evento no admita asistentes hasta que lo abra
 - **Para** que el `STAFF` prepare el mapa sin que nadie consiga sellos de algo que aún puede cambiar
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] Un evento nuevo tiene `abierto_at = NULL`; los eventos existentes quedan abiertos tras la migración.
-- [ ] Con el evento en preparación, unirse con `codigo` devuelve `en_preparacion` y la app muestra «El evento aún se está preparando»; con `codigo_staff` funciona.
-- [ ] Solo el organizador ve «Abrir evento». Tras confirmar y con conexión, `abierto_at` queda fijado y los asistentes pueden unirse.
-- [ ] Sin conexión, «Abrir evento» muestra «Necesitas conexión para abrir el evento» y no cambia nada.
-- [ ] `abrir_evento` llamado por un `STAFF` devuelve `no_autorizado`. Sobre un evento ya abierto devuelve `ya_abierto`.
+- [x] Un evento nuevo tiene `abierto_at = NULL`; los eventos existentes quedan abiertos tras la migración.
+- [x] Con el evento en preparación, unirse con `codigo` devuelve `en_preparacion` y la app muestra «El evento aún se está preparando»; con `codigo_staff` funciona.
+- [x] Solo el organizador ve «Abrir evento». Tras confirmar y con conexión, `abierto_at` queda fijado y los asistentes pueden unirse.
+- [x] Sin conexión, «Abrir evento» muestra «Necesitas conexión para abrir el evento» y no cambia nada.
+- [x] `abrir_evento` llamado por un `STAFF` devuelve `no_autorizado`. Sobre un evento ya abierto devuelve `ya_abierto`.
 
 ### [US-12.2] Crear y editar salas en el mapa (TASK-39)
+- **Estado:** ✅ Implementada (validación geométrica, edición táctil, SQLite, sincronización y RLS)
 - **Como** `STAFF` del evento
 - **Quiero** dibujar las salas como áreas sobre el mapa
 - **Para** que los asistentes sepan dónde están las charlas y cuánta gente hay
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] Puedo crear una sala tocando de 3 a 20 puntos, con nombre y aforo entero positivo, y editar después el nombre, el aforo y la forma.
-- [ ] Se rechazan con un mensaje claro: nombre vacío, aforo ≤ 0, menos de 3 o más de 20 puntos, puntos fuera de `[0, 100]`, polígono que se corta a sí mismo y solape con otra sala del evento.
-- [ ] Un `ADMIN` organizador también puede; un `ATTENDEE` no ve los controles y la RLS rechaza su escritura.
-- [ ] `EventMapCanvas` pinta cada sala como un polígono sobre el plano con su semáforo de aforo y el porcentaje en texto, sin la cuadrícula automática.
-- [ ] El aforo de la sala sale de `access_logs` (`ENTRY` +1, `EXIT` −1) con `calculateZoneOccupancy`.
-- [ ] La sala se guarda en SQLite como `PENDING`, se ve sin conexión y se sube al recuperar la red.
+- [x] Puedo crear una sala tocando de 3 a 20 puntos, con nombre y aforo entero positivo, y editar después el nombre, el aforo y la forma.
+- [x] Se rechazan con un mensaje claro: nombre vacío, aforo ≤ 0, menos de 3 o más de 20 puntos, puntos fuera de `[0, 100]`, polígono que se corta a sí mismo y solape con otra sala del evento.
+- [x] Un `ADMIN` organizador también puede; un `ATTENDEE` no ve los controles y la RLS rechaza su escritura.
+- [x] `EventMapCanvas` pinta cada sala como un polígono sobre el plano con su semáforo de aforo y el porcentaje en texto, sin la cuadrícula automática.
+- [x] El aforo de la sala sale de `access_logs` (`ENTRY` +1, `EXIT` −1) con `calculateZoneOccupancy`.
+- [x] La sala se guarda en SQLite como `PENDING`, se ve sin conexión y se sube al recuperar la red.
 
 ### [US-12.3] Stands dentro o fuera de una sala y borrado (TASK-40)
+- **Estado:** ✅ Implementada (geometría, asignación transaccional, borrado protegido por RPC, UI y tests locales)
+- **TASK-40:** ✅ Completada
 - **Como** `STAFF` del evento
 - **Quiero** colocar stands dentro de una sala o sueltos, y borrar lo que creé por error mientras preparo el evento
 - **Para** que el mapa refleje dónde están los juegos
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] Al guardar un stand, `zone_id` es la sala que lo contiene, o `NULL` si no está en ninguna. Un stand justo en el borde queda dentro.
-- [ ] Al mover una sala o cambiar su forma, los stands que entran o salen de ella cambian de `zone_id` y quedan `PENDING`.
-- [ ] Ya no existe el ×2 por zona en verde, el ×3, `SECTOR_EXPLORER` ni la «Misión Relámpago»; un sello en una sala verde da 100 XP. La Spec 04 está actualizada.
-- [ ] En preparación, un `STAFF` puede borrar los stands y salas que creó, tras confirmarlo, y no ve «Borrar» en los de otro `STAFF`; el `ADMIN` organizador puede borrar cualquiera.
-- [ ] Con el evento abierto nadie ve «Borrar», y `borrar_stand`/`borrar_sala` devuelven `evento_abierto`.
-- [ ] Un `UPDATE` directo de `deleted_at` o `creado_por` por REST es rechazado.
-- [ ] Al borrar una sala, sus stands pasan a `zone_id = NULL` y siguen en el mapa; sus logros y los del stand borrado desaparecen.
-- [ ] Sin conexión, «Borrar» muestra «Necesitas conexión para borrar» y no cambia nada.
+- [x] Al guardar un stand, `zone_id` es la sala que lo contiene, o `NULL` si no está en ninguna. Un stand justo en el borde queda dentro.
+- [x] Al mover una sala o cambiar su forma, los stands que entran o salen de ella cambian de `zone_id` y quedan `PENDING`.
+- [x] Ya no existe el ×2 por zona en verde, el ×3, `SECTOR_EXPLORER` ni la «Misión Relámpago»; un sello en una sala verde da 100 XP. La Spec 04 está actualizada.
+- [x] En preparación, un `STAFF` puede borrar los stands y salas que creó, tras confirmarlo, y no ve «Borrar» en los de otro `STAFF`; el `ADMIN` organizador puede borrar cualquiera.
+- [x] Con el evento abierto nadie ve «Borrar», y `borrar_stand`/`borrar_sala` devuelven `evento_abierto`.
+- [x] Un `UPDATE` directo de `deleted_at` o `creado_por` por REST es rechazado mediante privilegios de columna y triggers.
+- [x] Al borrar una sala, sus stands pasan a `zone_id = NULL` y siguen en el mapa; sus logros y los del stand borrado desaparecen.
+- [x] Sin conexión, «Borrar» muestra «Necesitas conexión para borrar» y no cambia nada.
 
 ### [US-12.4] Configurar los logros de stands y salas (TASK-41)
 - **Como** `STAFF` del evento

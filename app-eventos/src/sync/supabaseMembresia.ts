@@ -2,8 +2,10 @@ import type { RolEvento } from '../domain/auth/authTypes';
 import { esRolEvento } from '../domain/auth/sesion';
 import {
   parsearResultadoUnion,
+  parsearResultadoAbrirEvento,
   type MembresiaRemotePort,
   type MiembroEvento,
+  type ResultadoAbrirEvento,
   type ResultadoUnion,
 } from '../domain/eventos/membresia';
 import { supabase } from '../lib/supabase';
@@ -18,6 +20,12 @@ export class SupabaseMembresia implements MembresiaRemotePort {
     const { data, error } = await supabase.rpc('unirse_a_evento', { p_codigo: codigo });
     if (error) throw error;
     return parsearResultadoUnion(data);
+  }
+
+  async abrirEvento(eventoId: string): Promise<ResultadoAbrirEvento> {
+    const { data, error } = await supabase.rpc('abrir_evento', { p_evento_id: eventoId });
+    if (error) throw error;
+    return parsearResultadoAbrirEvento(data);
   }
 
   async abandonar(): Promise<void> {

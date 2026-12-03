@@ -4,7 +4,7 @@
  * del repo (`Stand`, `Zone`…). Las columnas `synced` son un detalle local de persistencia
  * y no forman parte de las entidades.
  */
-import type { OccupancyLevel, StarRating } from './events.ts';
+import type { StarRating } from './events.ts';
 
 export type UUID = string;
 /** Fecha ISO 8601 en UTC. */
@@ -14,7 +14,7 @@ export type XpSource = 'STAMP' | 'TRIVIA' | 'RATING' | 'ACHIEVEMENT' | 'ROULETTE
 
 export type TriviaResult = 'PENDING' | 'CORRECT' | 'WRONG' | 'TIMEOUT' | 'SKIPPED';
 
-export type AchievementCode = 'EARLY_BIRD' | 'EXPERT_CRITIC' | 'SECTOR_EXPLORER' | 'SPEEDRUNNER';
+export type AchievementCode = 'EARLY_BIRD' | 'EXPERT_CRITIC' | 'SPEEDRUNNER';
 
 export type RouletteReward = 'XP_200' | 'MULTIPLIER_1_5' | 'RAFFLE_TICKET' | 'PHYSICAL_PRIZE';
 
@@ -31,7 +31,6 @@ export const TRIVIA_RESULTS: readonly TriviaResult[] = [
 export const ACHIEVEMENT_CODES: readonly AchievementCode[] = [
   'EARLY_BIRD',
   'EXPERT_CRITIC',
-  'SECTOR_EXPLORER',
   'SPEEDRUNNER',
 ];
 export const ROULETTE_REWARDS: readonly RouletteReward[] = [
@@ -80,9 +79,9 @@ export interface PassportStamp {
   stand_id: UUID;
   evento_id: UUID;
   scanned_at: IsoDateTime;
-  /** Nivel de aforo de la zona del estand en el instante del escaneo; `null` si no tiene zona. */
-  zone_level_at_scan: OccupancyLevel | null;
-  /** zona × personal ∈ {1.0, 1.5, 2.0, 3.0}. */
+  /** Campo heredado del esquema remoto; los sellos nuevos siempre lo guardan como `null`. */
+  zone_level_at_scan: null;
+  /** Solo puede ser 1 o el ×1.5 de ruleta. */
   applied_multiplier: number;
   trivia_result: TriviaResult;
   trivia_answered_at: IsoDateTime | null;

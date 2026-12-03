@@ -59,8 +59,8 @@ function stamp(overrides = {}) {
     stand_id: STAND.id,
     evento_id: EVENTO_ID,
     scanned_at: '2026-11-15T10:05:00.000Z',
-    zone_level_at_scan: 'available',
-    applied_multiplier: 2,
+    zone_level_at_scan: null,
+    applied_multiplier: 1,
     trivia_result: 'PENDING',
     trivia_answered_at: null,
     ...overrides,
@@ -69,10 +69,11 @@ function stamp(overrides = {}) {
 
 // --- Libro mayor de XP (T009) ---
 
-test('createXpTransaction redondea base × multiplicador y valida sus entradas', () => {
+test('createXpTransaction aplica solo el multiplicador personal de ruleta y valida entradas', () => {
   assert.equal(xp({ multiplier: 1.5, baseXp: 50 }).final_xp, 75);
+  assert.equal(xp({ multiplier: 1, baseXp: 100 }).final_xp, 100);
   assert.equal(xp({ multiplier: 1.5, baseXp: 25, sourceType: 'TRIVIA' }).final_xp, 38);
-  assert.equal(xp({ multiplier: 3 }).final_xp, 300);
+  assert.throws(() => xp({ multiplier: 1.25 }), /multiplicador personal de 1.5/);
   assert.throws(() => xp({ baseXp: 0 }), /mayor que 0/);
   assert.throws(() => xp({ baseXp: 12.5 }), /entero/);
   assert.throws(() => xp({ multiplier: 0.5 }), /mayor o igual que 1/);
@@ -85,14 +86,17 @@ test('RATING, ACHIEVEMENT y ROULETTE nunca se multiplican', () => {
     assert.equal(transaction.multiplier, 1);
     assert.equal(transaction.final_xp, 200);
   }
-  assert.equal(xp({ sourceType: 'TRIVIA', baseXp: 50, multiplier: 2 }).final_xp, 100);
+  assert.throws(
+    () => xp({ sourceType: 'TRIVIA', baseXp: 50, multiplier: 2 }),
+    /multiplicador personal de 1.5/,
+  );
 });
 
 test('constantes de XP de data-model.md y suma del libro mayor', () => {
   assert.deepEqual({ ...BASE_XP }, { STAMP: 100, TRIVIA: 50, RATING: 25, ROULETTE_XP: 200 });
   assert.deepEqual(
     { ...ACHIEVEMENT_XP },
-    { EARLY_BIRD: 150, EXPERT_CRITIC: 200, SECTOR_EXPLORER: 300, SPEEDRUNNER: 250 },
+    { EARLY_BIRD: 150, EXPERT_CRITIC: 200, SPEEDRUNNER: 250 },
   );
   assert.equal(sumFinalXp([{ final_xp: 100 }, { final_xp: 50 }, { final_xp: 25 }]), 175);
   assert.equal(sumFinalXp([]), 0);
@@ -105,7 +109,7 @@ test('el repositorio lee el estand con su zona y el evento', async () => {
   try {
     assert.deepEqual(
       { ...(await repository.getStand(STAND.id)) },
-      { id: STAND.id, name: STAND.name, evento_id: EVENTO_ID, zone_id: STAND.zone_id },
+      { id: STAND.id, name: STAND.name, evento_id: EVENTO_ID },
     );
     assert.equal(await repository.getStand('no-existe'), null);
     assert.equal((await repository.getEvento(EVENTO_ID)).id, EVENTO_ID);
@@ -213,7 +217,7 @@ test('getConfig usa los valores por defecto sin fila o con pesos inválidos', as
   }
 });
 
-test('getTrivia parsea las opciones y getZoneLevel lee la caché de aforo', async () => {
+test('getTrivia parsea las opciones sin consultar estado de zonas', async () => {
   const { repository, sqlite, cleanup } = await createRepository();
   try {
     assert.equal(await repository.getTrivia(STAND.id), null);
@@ -228,9 +232,6 @@ test('getTrivia parsea las opciones y getZoneLevel lee la caché de aforo', asyn
       bonus_xp: 50,
     });
 
-    assert.equal(await repository.getZoneLevel(STAND.zone_id), null);
-    sqlite.exec(`INSERT INTO zone_occupancy_cache VALUES ('${STAND.zone_id}', 'available', '2026-11-15T10:00:00Z')`);
-    assert.equal(await repository.getZoneLevel(STAND.zone_id), 'available');
   } finally {
     cleanup();
   }
@@ -238,7 +239,7 @@ test('getTrivia parsea las opciones y getZoneLevel lee la caché de aforo', asyn
 
 // --- Stand.zone_id (T012) ---
 
-test('editar un estand sin indicar zona conserva la que tenía', async () => {
+test('editar un estand sin área de sala lo deja sin asignación zonal', async () => {
   const { database, cleanup } = await createRepository();
   try {
     const mapRepository = new MapRepository(database);
@@ -249,16 +250,7 @@ test('editar un estand sin indicar zona conserva la que tenía', async () => {
     );
     const [edited] = (await mapRepository.getStands(EVENTO_ID)).filter((item) => item.id === STAND.id);
     assert.equal(edited.name, 'Nombre nuevo');
-    assert.equal(edited.zone_id, STAND.zone_id);
-
-    await assert.rejects(
-      createOrUpdateStand(
-        'STAFF',
-        { name: 'X', map_x: 1, map_y: 2, evento_id: EVENTO_ID, zone_id: 'no-uuid' },
-        mapRepository,
-      ),
-      /zona no es válido/,
-    );
+    assert.equal(edited.zone_id, null);
   } finally {
     cleanup();
   }

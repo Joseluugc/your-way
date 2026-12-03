@@ -24,8 +24,6 @@ const GAMIFICATION_TABLES = [
   'user_achievements',
   'roulette_spins',
   'gamification_config',
-  'zone_occupancy_cache',
-  'flash_mission_alerts',
   'ranking_cache',
   'faction_score_cache',
 ];
@@ -85,8 +83,16 @@ test('la migración nº 4 crea las tablas de gamificación y stands.zone_id', as
     for (const table of GAMIFICATION_TABLES) {
       assert.ok(tables.includes(table), `falta la tabla ${table}`);
     }
+    assert.ok(!tables.includes('zone_occupancy_cache'));
+    assert.ok(!tables.includes('flash_mission_alerts'));
+    const achievementCodes = temp.sqlite
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'user_achievements'")
+      .get().sql;
+    assert.doesNotMatch(achievementCodes, /SECTOR_EXPLORER/);
     const standColumns = temp.sqlite.prepare('PRAGMA table_info(stands)').all().map((c) => c.name);
     assert.ok(standColumns.includes('zone_id'));
+    assert.ok(standColumns.includes('creado_por'));
+    assert.ok(standColumns.includes('deleted_at'));
     // Las tablas antiguas se conservan.
     assert.ok(tables.includes('stamps'));
     assert.ok(tables.includes('ratings'));

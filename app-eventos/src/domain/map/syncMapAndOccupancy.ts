@@ -53,28 +53,32 @@ export async function syncMapAndOccupancy(
     };
   }
 
-  // Solo se pueden subir filas del evento seleccionado: RLS valida su membresía/organizador.
-  const pendingStands = eventId ? await repository.getPendingStands(eventId) : [];
-  if (pendingStands.length > 0) {
-    await remoteDataSource.upsertStands(pendingStands);
-    for (const stand of pendingStands) {
-      await repository.markStandSynced(stand);
-    }
-  }
-
+  // Las salas deben existir antes de subir stands que las referencian.
   const pendingZones = eventId ? await repository.getPendingZones(eventId) : [];
   if (pendingZones.length > 0) {
     if (!remoteDataSource.upsertZones) {
       throw new Error('El adaptador remoto no admite la sincronización de salas.');
     }
     await remoteDataSource.upsertZones(pendingZones);
-    for (const zone of pendingZones) {
-      await repository.markZoneSynced(zone);
-    }
+  }
+
+  // Solo se pueden subir filas del evento seleccionado: RLS valida su membresía/organizador.
+  const pendingStands = eventId ? await repository.getPendingStands(eventId) : [];
+  if (pendingStands.length > 0) {
+    await remoteDataSource.upsertStands(pendingStands);
   }
 
   const remoteSnapshot = await remoteDataSource.fetchSnapshot();
   await repository.applyRemoteSnapshot(remoteSnapshot, syncedAt ?? new Date().toISOString());
+
+  // Mantener las filas pendientes durante el pull evita que una lectura remota obsoleta
+  // reemplace cambios locales recién subidos. Los marcadores comprueban que no hayan cambiado.
+  for (const zone of pendingZones) {
+    await repository.markZoneSynced(zone);
+  }
+  for (const stand of pendingStands) {
+    await repository.markStandSynced(stand);
+  }
 
   return {
     snapshot: await getMapSnapshot(repository, eventId),

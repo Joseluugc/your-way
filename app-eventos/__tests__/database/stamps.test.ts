@@ -16,7 +16,7 @@ function stamp(id: string, standId = STAND_ID, scannedAt = '2026-11-15T10:00:00.
     stand_id: standId,
     evento_id: EVENTO_ID,
     scanned_at: scannedAt,
-    zone_level_at_scan: 'available',
+    zone_level_at_scan: null,
     applied_multiplier: 1,
     trivia_result: 'PENDING',
     trivia_answered_at: null,

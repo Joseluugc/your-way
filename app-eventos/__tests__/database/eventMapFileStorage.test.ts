@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { Platform } from 'react-native';
 
 const mockFiles = new Map<string, string>();
 let mockFailCopy = false;
 let mockSignedUrls: string[] = [];
+const originalPlatform = Platform.OS;
 
 jest.mock('../../src/lib/bytesAleatorios', () => ({
   bytesAleatorios: (cantidad: number) => new Uint8Array(cantidad),
@@ -54,6 +56,7 @@ jest.mock('expo-file-system', () => {
 
 import {
   eventMapFileStorage,
+  mimeTypeForMapUri,
   remoteMapPathForEvent,
 } from '../../src/database/eventMapFileStorage';
 
@@ -62,6 +65,8 @@ describe('eventMapFileStorage', () => {
     mockFiles.clear();
     mockFailCopy = false;
     mockSignedUrls = [];
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: originalPlatform });
+    jest.restoreAllMocks();
   });
 
   it('copia el plano al directorio persistente de documentos con extensión según MIME', async () => {
@@ -98,7 +103,46 @@ describe('eventMapFileStorage', () => {
         'event-2',
       ),
     ).rejects.toThrow('No se pudo copiar el plano al almacenamiento local (fallo de copia).');
-    expect(mockFiles.has('file:///documents/mapa-event-2.png')).toBe(false);
+    expect([...mockFiles.keys()].filter((uri) => uri.includes('mapa-event-2-'))).toEqual([]);
+  });
+
+  it('copia en web a una URI persistible, sin depender de File.copy de Expo', async () => {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' })),
+    );
+
+    const uri = await eventMapFileStorage.copyToDocuments(
+      { uri: 'blob:https://localhost/seleccion', mimeType: 'image/png', sizeBytes: 3 },
+      'event-3',
+    );
+
+    expect(uri).toMatch(/^data:image\/png;name=mapa-event-3-[0-9a-f-]+\.png;base64,/);
+    expect(eventMapFileStorage.exists(uri)).toBe(true);
+    expect(mimeTypeForMapUri(uri)).toBe('image/png');
+    expect(remoteMapPathForEvent('event-3', 'image/png', uri)).toMatch(
+      /^event-3\/[0-9a-f-]+\.png$/,
+    );
+    expect(globalThis.fetch).toHaveBeenCalledWith('blob:https://localhost/seleccion');
+  });
+
+  it('cachea una descarga privada como URI persistible en web y no conserva la signed URL', async () => {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
+    const signedUrl = 'https://storage.invalid/signed?token=short-lived';
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' })),
+    );
+
+    const uri = await eventMapFileStorage.downloadToDocuments(
+      signedUrl,
+      'e0000000-0000-4000-8000-000000000001',
+      'e0000000-0000-4000-8000-000000000001/f0000000-0000-4000-8000-000000000001.webp',
+    );
+
+    expect(uri).toMatch(/^data:image\/webp;name=f0000000-0000-4000-8000-000000000001\.webp;base64,/);
+    expect(uri).not.toContain(signedUrl);
+    expect(eventMapFileStorage.exists(uri)).toBe(true);
+    expect(globalThis.fetch).toHaveBeenCalledWith(signedUrl);
   });
 
   it('descarga una URL temporal en documentos con un nombre local estable', async () => {

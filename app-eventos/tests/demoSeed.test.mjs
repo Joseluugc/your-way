@@ -78,7 +78,7 @@ function seedMiembros() {
 /** Filas de `INSERT INTO <table> (...) VALUES ... ON CONFLICT` en seed.sql, como objetos. */
 function seedRows(table) {
   const block = new RegExp(
-    `INSERT INTO ${table} \\(([^)]*)\\) VALUES\\n([\\s\\S]*?)\\nON CONFLICT \\(id\\) (?:DO NOTHING|DO UPDATE SET aforo_global = EXCLUDED\\.aforo_global);`,
+    `INSERT INTO ${table} \\(([^)]*)\\) VALUES\\n([\\s\\S]*?)\\nON CONFLICT \\(id\\) (?:DO NOTHING|DO UPDATE SET [\\s\\S]*?);`,
   ).exec(SEED_SQL);
   assert.ok(block, `seed.sql no tiene el INSERT de ${table}`);
   const columns = block[1].split(',').map((column) => column.trim());
@@ -130,7 +130,13 @@ test('[US-06.1] una base en versión 4 migra a la versión actual sin perder fil
     await runInitialize(temp.database, false);
 
     assert.ok(userVersion(temp.sqlite) >= 6);
-    assert.deepEqual(tableCounts(temp.sqlite), before);
+    const expectedCounts = {
+      ...before,
+      evento_miembros_resumen_local: 0,
+    };
+    delete expectedCounts.zone_occupancy_cache;
+    delete expectedCounts.flash_mission_alerts;
+    assert.deepEqual(tableCounts(temp.sqlite), expectedCounts);
 
     const tagsAfter = temp.sqlite
       .prepare('SELECT id, uid, type, user_id, stand_id, zone_id FROM nfc_tags ORDER BY uid')

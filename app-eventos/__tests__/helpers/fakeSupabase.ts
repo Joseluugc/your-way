@@ -20,6 +20,7 @@ class FakeEventosRemote {
   hasSession = true;
   readonly rows = new Map<string, Row>();
   readonly upserts: Record<string, unknown>[][] = [];
+  readonly rpcCalls: { functionName: string; parameters: Record<string, unknown> }[] = [];
   private shouldFailUpsert = false;
   private nextUpsertError: PostgresError | null = null;
   private clock = Date.parse('2026-11-20T09:00:00.000Z');
@@ -31,6 +32,7 @@ class FakeEventosRemote {
     this.nextUpsertError = null;
     this.rows.clear();
     this.upserts.length = 0;
+    this.rpcCalls.length = 0;
   }
 
   failNextUpsert(): void {
@@ -52,6 +54,7 @@ class FakeEventosRemote {
       this.shouldFailUpsert = false;
       return { error: new Error('Network request failed') };
     }
+
     if (this.nextUpsertError) {
       const error = this.nextUpsertError;
       this.nextUpsertError = null;
@@ -63,6 +66,18 @@ class FakeEventosRemote {
       this.rows.set(id, { ...this.rows.get(id), ...row, id, updated_at: this.tick() });
     }
     return { error: null };
+  }
+
+  rpc(
+    functionName: string,
+    parameters: Record<string, unknown>,
+  ): { data: unknown; error: Error | null } {
+    this.rpcCalls.push({ functionName, parameters });
+    if (!this.online) return { data: null, error: new Error('Network request failed') };
+    return {
+      data: { resultado: 'borrado', deleted_at: '2026-12-01T10:00:00.000Z' },
+      error: null,
+    };
   }
 
   /** Como PostgREST: devuelve exactamente las columnas pedidas, con `null` si no tienen valor. */
@@ -127,6 +142,8 @@ class QueryBuilder implements PromiseLike<Result> {
 export const fakeSupabaseModule = {
   ensureSession: async (): Promise<boolean> => mockEventosRemote.hasSession,
   supabase: {
+    rpc: (functionName: string, parameters: Record<string, unknown>) =>
+      Promise.resolve(mockEventosRemote.rpc(functionName, parameters)),
     from: (table: string) => {
       if (table !== 'eventos') throw new Error(`Tabla no simulada: ${table}`);
       return new QueryBuilder();

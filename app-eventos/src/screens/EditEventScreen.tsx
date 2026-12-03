@@ -55,6 +55,11 @@ export default function EditEventScreen({ evento, onClose }: Props) {
 
   const seleccionarPlano = async () => {
     try {
+      const permiso = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permiso.granted) {
+        setPlanoError('Se necesita permiso para acceder a la galería y seleccionar el plano del recinto.');
+        return;
+      }
       const resultado = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: false,

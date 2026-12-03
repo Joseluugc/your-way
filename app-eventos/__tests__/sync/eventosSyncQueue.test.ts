@@ -91,14 +91,40 @@ describe('[US-07.1] [US-07.2] [US-07.3] cola de sincronización offline → onli
     expect(await getPendingEventos(temp.database)).toEqual([]);
   });
 
-  it('[US-07.1] la subida no envía updated_at ni sync_status (los fija el servidor / son locales)', async () => {
+  it('[TASK-34] la subida incluye aforo_global y mapa_path, pero no updated_at', async () => {
     await insertEvent(temp.database, EVENTO);
     await syncEventos(temp.database);
 
     const [uploaded] = mockEventosRemote.upserts[0];
-    expect(uploaded).toMatchObject({ aforo_global: EVENTO.aforo_global, mapa_path: null });
+    expect(uploaded).toMatchObject({
+      aforo_global: EVENTO.aforo_global,
+      mapa_path: null,
+      abierto_at: null,
+      organizador_id: EVENTO.organizador_id,
+    });
     expect(uploaded).not.toHaveProperty('updated_at');
     expect(uploaded).not.toHaveProperty('sync_status');
+  });
+
+  it('[TASK-34] la bajada conserva aforo_global y mapa_path remotos', async () => {
+    const remote = {
+      ...EVENTO,
+      aforo_global: 742,
+      mapa_path: `${EVENTO.id}/mapa-remoto.png`,
+      abierto_at: '2026-11-20T11:00:00.000Z',
+      updated_at: '2026-11-20T12:00:00.000Z',
+      deleted_at: null,
+      finalizado_at: null,
+    };
+
+    await applyRemoteEventos(temp.database, [remote]);
+
+    const [downloaded] = await getEventos(temp.database);
+    expect(downloaded).toMatchObject({
+      aforo_global: 742,
+      mapa_path: `${EVENTO.id}/mapa-remoto.png`,
+      organizador_id: EVENTO.organizador_id,
+    });
   });
 
   it('[US-07.3] un fallo de red durante la subida deja el evento pending', async () => {
@@ -130,6 +156,7 @@ describe('[US-07.1] [US-07.2] [US-07.3] cola de sincronización offline → onli
       {
         ...EVENTO,
         mapa_path: null,
+        abierto_at: null,
         titulo: 'Versión de otro dispositivo',
         updated_at: '2026-11-20T12:00:00.000Z',
         deleted_at: null,

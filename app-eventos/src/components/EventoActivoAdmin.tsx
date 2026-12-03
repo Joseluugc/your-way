@@ -11,13 +11,18 @@ export interface EventoConCodigos {
   titulo: string;
   codigo: string | null;
   codigo_staff: string | null;
+  aforo_global: number;
+  abierto_at: string | null;
 }
 
 interface Props {
   evento: EventoConCodigos;
+  syncUpdatedAt?: string | null;
   /** Pide confirmación y finaliza el evento (lo gestiona el dashboard). */
   onFinalizar: () => void;
   finalizando: boolean;
+  onAbrir: () => void;
+  abriendo: boolean;
 }
 
 const ETIQUETAS_ROL: Record<RolEvento, string> = {
@@ -33,7 +38,14 @@ const ROLES: readonly RolEvento[] = ['ATTENDEE', 'VIP', 'EXHIBITOR', 'STAFF'];
  * el botón de finalizar y los miembros con su rol. Los QR salen de SQLite y se ven sin red;
  * la lista de miembros solo con red.
  */
-export default function EventoActivoAdmin({ evento, onFinalizar, finalizando }: Props) {
+export default function EventoActivoAdmin({
+  evento,
+  syncUpdatedAt = null,
+  onFinalizar,
+  finalizando,
+  onAbrir,
+  abriendo,
+}: Props) {
   return (
     <View style={styles.bloque}>
       <Text style={styles.titulo} accessibilityRole="header">
@@ -45,7 +57,31 @@ export default function EventoActivoAdmin({ evento, onFinalizar, finalizando }: 
         {evento.codigo_staff ? <CodigoEventoQr titulo="QR para staff" codigo={evento.codigo_staff} /> : null}
       </View>
 
-      <ListaMiembros eventoId={evento.id} />
+      {evento.abierto_at === null ? (
+        <View style={styles.preparacion}>
+          <Text style={styles.avisoPreparacion}>Evento en preparación</Text>
+          <Pressable
+            onPress={onAbrir}
+            disabled={abriendo}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir evento"
+            accessibilityState={{ disabled: abriendo, busy: abriendo }}
+            style={[styles.botonAbrir, abriendo && styles.deshabilitado]}
+          >
+            {abriendo ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.botonAbrirTexto}>Abrir evento</Text>
+            )}
+          </Pressable>
+        </View>
+      ) : null}
+
+      <ListaMiembros
+        eventoId={evento.id}
+        aforoGlobal={evento.aforo_global}
+        refreshToken={syncUpdatedAt}
+      />
 
       <Pressable
         onPress={onFinalizar}
@@ -66,8 +102,24 @@ export default function EventoActivoAdmin({ evento, onFinalizar, finalizando }: 
   );
 }
 
-function ListaMiembros({ eventoId }: { eventoId: string }) {
-  const { conectado, miembros, cargando, error, recargar, cambiarRol } = useMiembrosEvento(eventoId);
+function ListaMiembros({
+  eventoId,
+  aforoGlobal,
+  refreshToken,
+}: {
+  eventoId: string;
+  aforoGlobal: number;
+  refreshToken: string | null;
+}) {
+  const {
+    conectado,
+    miembros,
+    miembrosActivosCache,
+    cargando,
+    error,
+    recargar,
+    cambiarRol,
+  } = useMiembrosEvento(eventoId, refreshToken);
   const [errorCambio, setErrorCambio] = useState<string | null>(null);
   const [cambiando, setCambiando] = useState<string | null>(null);
 
@@ -81,6 +133,19 @@ function ListaMiembros({ eventoId }: { eventoId: string }) {
     <View style={styles.miembros}>
       <Text style={styles.subtitulo} accessibilityRole="header">
         Miembros
+      </Text>
+      <Text
+        accessibilityLabel={
+          miembrosActivosCache === null
+            ? `Recuento de miembros sin sincronizar. Aforo global: ${aforoGlobal}.`
+            : `${miembrosActivosCache} de ${aforoGlobal} miembros unidos.`
+        }
+        testID="event-member-capacity-count"
+        style={styles.recuento}
+      >
+        {miembrosActivosCache === null
+          ? `Recuento sin sincronizar · aforo ${aforoGlobal}`
+          : `${miembrosActivosCache} / ${aforoGlobal} miembros`}
       </Text>
 
       {!conectado ? (
@@ -137,6 +202,7 @@ const styles = StyleSheet.create({
   qrs: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   miembros: { backgroundColor: '#FFFFFF', borderRadius: 8, padding: 16, borderWidth: 1, borderColor: '#E5EBE8', gap: 12 },
   subtitulo: { fontSize: 15, fontWeight: '700', color: '#173A35' },
+  recuento: { color: '#13695F', fontSize: 14, fontWeight: '700' },
   aviso: { color: '#7A4A00', backgroundColor: '#FFF4E0', padding: 12, borderRadius: 8, fontSize: 14 },
   vacio: { color: '#5A6A64', fontSize: 14 },
   filaError: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -152,5 +218,9 @@ const styles = StyleSheet.create({
   rolTextoElegido: { color: '#FFFFFF' },
   botonFinalizar: { backgroundColor: '#B3261E', paddingVertical: 14, borderRadius: 8, alignItems: 'center' },
   botonFinalizarTexto: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  preparacion: { gap: 8 },
+  avisoPreparacion: { color: '#7A4A00', fontSize: 14, fontWeight: '600' },
+  botonAbrir: { backgroundColor: '#13695F', paddingVertical: 14, borderRadius: 8, alignItems: 'center' },
+  botonAbrirTexto: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
   deshabilitado: { opacity: 0.6 },
 });

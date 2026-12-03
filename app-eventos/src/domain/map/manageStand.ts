@@ -1,4 +1,5 @@
-import type { Stand, UUID, UserRole } from './mapTypes';
+import type { Stand, UUID, UserRole, Zone } from './mapTypes';
+import { asignarSalaDeStand } from './standZoneAssignment.ts';
 
 export interface ManageStandInput {
   id?: UUID;
@@ -7,11 +8,11 @@ export interface ManageStandInput {
   map_x: number;
   map_y: number;
   evento_id: UUID;
-  /** Zona del estand. Vacío o `null` conserva la zona que ya tuviera guardada. */
-  zone_id?: UUID | null;
+  creado_por?: UUID | null;
 }
 
 export interface ManageStandRepositoryPort {
+  getZones(eventId?: string | null): Promise<Zone[]>;
   saveStand(stand: Stand): Promise<void>;
 }
 
@@ -48,16 +49,23 @@ export async function createOrUpdateStand(
   ) {
     throw new Error('El identificador del propietario no es válido.');
   }
-  if (
-    input.zone_id !== undefined &&
-    input.zone_id !== null &&
-    !UUID_V4_PATTERN.test(input.zone_id)
-  ) {
-    throw new Error('El identificador de la zona no es válido.');
-  }
   if (input.id !== undefined && !UUID_V4_PATTERN.test(input.id)) {
     throw new Error('El identificador del estand no es válido.');
   }
+  if (
+    input.creado_por !== undefined &&
+    input.creado_por !== null &&
+    !UUID_V4_PATTERN.test(input.creado_por)
+  ) {
+    throw new Error('El identificador de quien creó el estand no es válido.');
+  }
+
+  const standData = {
+    evento_id: input.evento_id,
+    map_x: input.map_x,
+    map_y: input.map_y,
+  };
+  const zoneId = asignarSalaDeStand(standData, await repository.getZones(input.evento_id));
 
   const stand: Stand = {
     id: input.id ?? generateId(),
@@ -66,7 +74,9 @@ export async function createOrUpdateStand(
     map_x: input.map_x,
     map_y: input.map_y,
     evento_id: input.evento_id,
-    zone_id: input.zone_id ?? null,
+    zone_id: zoneId,
+    creado_por: input.creado_por ?? null,
+    deleted_at: null,
     sync_status: 'PENDING',
   };
   await repository.saveStand(stand);

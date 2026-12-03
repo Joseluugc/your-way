@@ -14,11 +14,10 @@ export const BASE_XP = Object.freeze({
 export const ACHIEVEMENT_XP: Readonly<Record<AchievementCode, number>> = Object.freeze({
   EARLY_BIRD: 150,
   EXPERT_CRITIC: 200,
-  SECTOR_EXPLORER: 300,
   SPEEDRUNNER: 250,
 });
 
-/** Orígenes a los que se aplica el multiplicador de zona y el personal (R11). */
+/** Solo el sello y la trivia pueden consumir el ×1.5 personal de la ruleta. */
 const MULTIPLIABLE_SOURCES: ReadonlySet<XpSource> = new Set<XpSource>(['STAMP', 'TRIVIA']);
 
 export function isMultipliableSource(source: XpSource): boolean {
@@ -47,6 +46,9 @@ export function createXpTransaction(input: CreateXpTransactionInput): XpTransact
 
   // RATING, ACHIEVEMENT y ROULETTE nunca se multiplican.
   const multiplier = isMultipliableSource(input.sourceType) ? input.multiplier : 1;
+  if (isMultipliableSource(input.sourceType) && multiplier !== 1 && multiplier !== 1.5) {
+    throw new Error('El sello y la trivia solo admiten el multiplicador personal de 1.5.');
+  }
 
   return {
     id: input.id,

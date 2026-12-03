@@ -42,6 +42,7 @@ test('guarda localmente un evento sin plano con aforo explícito y estados consi
     const [event] = await getEventos(temp.database);
     assert.equal(event.aforo_global, 500);
     assert.equal(event.aforo_configurado, 1);
+    assert.equal(event.abierto_at, null);
     assert.equal(event.sync_status, 'pending');
     assert.equal(event.mapa_path, null);
     assert.equal(event.mapa_local_uri, null);
@@ -71,7 +72,7 @@ test('la migración local conserva eventos previos y los marca con capacidad pla
     await runMigrations(temp.database);
 
     const evento = temp.sqlite
-      .prepare('SELECT aforo_global, aforo_configurado, mapa_path, mapa_local_uri, mapa_sync_status FROM eventos WHERE id = ?')
+      .prepare('SELECT aforo_global, aforo_configurado, mapa_path, mapa_local_uri, mapa_sync_status, abierto_at FROM eventos WHERE id = ?')
       .get('a0000000-0000-4000-8000-000000000009');
     assert.deepEqual({ ...evento }, {
       aforo_global: 1,
@@ -79,7 +80,12 @@ test('la migración local conserva eventos previos y los marca con capacidad pla
       mapa_path: null,
       mapa_local_uri: null,
       mapa_sync_status: 'none',
+      abierto_at: '2026-11-20T09:00:00.000Z',
     });
+    const zoneColumns = temp.sqlite.prepare('PRAGMA table_info(zones)').all().map(({ name }) => name);
+    assert.ok(zoneColumns.includes('area_json'));
+    assert.ok(zoneColumns.includes('creado_por'));
+    assert.ok(zoneColumns.includes('deleted_at'));
   } finally {
     temp.cleanup();
   }

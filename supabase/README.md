@@ -17,10 +17,12 @@ Ejecutar en el **SQL Editor** de Supabase, en este orden:
 | 7 | `migrations/0007_eventos_aforo_mapa.sql` | Aforo global positivo y ruta del plano del evento (Spec 11) |
 | 8 | `migrations/0008_event_maps_capacity.sql` | Bucket privado `event-maps` y RLS de Storage; RPC `unirse_a_evento` serializada y limitada por `aforo_global` (Spec 11) |
 | 9 | `migrations/0009_event_map_edit_policy.sql` | Impide editar eventos finalizados o borrados y conserva el borrado lógico del organizador (Spec 11) |
-| 10 | `seed.sql` | Datos de la demo en vivo (Spec 06), organizadora y miembros del evento demo `YWDEMO` con su rol (Spec 08 y 09b) |
-| 11 | `seed_auth.sql` | **Solo en el proyecto de desarrollo.** Cuentas de login de Elena (ADMIN), Ana (ATTENDEE), María (VIP), Carlos (EXHIBITOR), Irene (ADMIN), Hugo y Nora (USER) (Spec 08 y 09b) |
+| 10 | `migrations/0010_task39_preparacion_y_areas.sql` | Apertura del evento, unión de asistentes bloqueada en preparación, salas poligonales y RLS de gestión (Spec 12, US-12.1 y US-12.2) |
+| 11 | `migrations/0011_task40_stands_zones_delete.sql` | Autoría y borrado lógico protegido de stands/salas, RPCs de borrado y retirada de logros zonales (Spec 12, US-12.3) |
+| 12 | `seed.sql` | Datos de la demo en vivo (Spec 06), organizadora y miembros del evento demo `YWDEMO` (sembrado explícitamente abierto) con su rol (Spec 08 y 09b) |
+| 13 | `seed_auth.sql` | **Solo en el proyecto de desarrollo.** Cuentas de login de Elena (ADMIN), Ana (ATTENDEE), María (VIP), Carlos (EXHIBITOR), Irene (ADMIN), Hugo y Nora (USER) (Spec 08 y 09b) |
 
-Comprobaciones en `verificacion/`: `01_estructura_y_seed.sql` (Spec 06), `02_rls.sql` (sin DELETE), `03_union_eventos.sql` (Spec 09b) y `04_storage_aforo_global.sql` (Spec 11; verifica Storage y aforo). Las comprobaciones de unión y aforo simulan usuarios y deshacen los cambios al terminar.
+Comprobaciones en `verificacion/`: `01_estructura_y_seed.sql` (Spec 06), `02_rls.sql` (sin DELETE), `03_union_eventos.sql` (Spec 09b), `04_storage_aforo_global.sql` (Spec 11; verifica Storage y aforo), `05_task39_preparacion_zones.sql` (Spec 12; verifica apertura, preparación y permisos de salas) y `06_task40_borrado_stands_zones.sql` (autoría, bloqueo REST y borrado de stands/salas). Las comprobaciones funcionales simulan usuarios y deshacen los cambios al terminar.
 
 Tras aplicar `0004`, en el panel (*Authentication → Sign In / Providers*):
 

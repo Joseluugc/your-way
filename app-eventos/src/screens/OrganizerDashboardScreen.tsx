@@ -18,9 +18,14 @@ import { useConexion } from '../hooks/useConexion';
 import { useAuth } from '../providers/AuthProvider';
 import { useSync } from '../providers/SyncProvider';
 import { AVISO_EVENTO_ACTIVO_SERVIDOR, eventoActivoDe } from '../domain/eventos/eventoActivo';
-import { MENSAJE_ERROR_MEMBRESIA, MENSAJE_SIN_RED_FINALIZAR } from '../domain/eventos/membresia';
-import { marcarEventoFinalizado, type Evento } from '../database/eventQueries';
+import {
+  MENSAJE_ERROR_MEMBRESIA,
+  MENSAJE_SIN_RED_ABRIR_EVENTO,
+  MENSAJE_SIN_RED_FINALIZAR,
+} from '../domain/eventos/membresia';
+import { marcarEventoAbierto, marcarEventoFinalizado, type Evento } from '../database/eventQueries';
 import { membresiaRemota } from '../sync/supabaseMembresia';
+import { syncEventos } from '../sync/eventosSync';
 import EventoActivoAdmin from '../components/EventoActivoAdmin';
 import EditEventScreen from './EditEventScreen';
 import { confirmAction, showMessage } from '../utils/dialogs';
@@ -43,6 +48,7 @@ export default function OrganizerDashboardScreen() {
   const db = useSQLiteContext();
   const conectado = useConexion();
   const [finalizando, setFinalizando] = useState(false);
+  const [abriendo, setAbriendo] = useState(false);
   const [editarEventoVisible, setEditarEventoVisible] = useState(false);
 
   // Spec 09b: el ADMIN gestiona su evento; el STAFF del evento ve el Resumen en solo lectura.
@@ -74,6 +80,43 @@ export default function OrganizerDashboardScreen() {
             showMessage('Error', MENSAJE_ERROR_MEMBRESIA);
           })
           .finally(() => setFinalizando(false));
+      },
+    );
+  };
+
+  const confirmarAbrir = (evento: Evento) => {
+    if (!conectado) {
+      showMessage('Sin conexión', MENSAJE_SIN_RED_ABRIR_EVENTO);
+      return;
+    }
+    confirmAction(
+      'Abrir evento',
+      `Al abrir «${evento.titulo}», los asistentes podrán unirse y el evento no podrá volver a preparación.`,
+      'Abrir evento',
+      () => {
+        setAbriendo(true);
+        void (async () => {
+          try {
+            await syncEventos(db);
+            const resultado = await membresiaRemota.abrirEvento(evento.id);
+            if (resultado.resultado === 'abierto' || resultado.resultado === 'ya_abierto') {
+              await marcarEventoAbierto(db, evento.id, resultado.abiertoAt);
+              requestSync();
+              showMessage('Evento abierto', 'Los asistentes ya pueden unirse al evento.');
+            } else if (resultado.resultado === 'no_autorizado') {
+              showMessage('No autorizado', 'Solo el ADMIN organizador puede abrir este evento.');
+            } else if (resultado.resultado === 'finalizado') {
+              showMessage('Evento finalizado', 'No se puede abrir un evento finalizado.');
+            } else {
+              showMessage('Error', 'No se encontró el evento en el servidor.');
+            }
+          } catch (error: unknown) {
+            console.warn('No se pudo abrir el evento.', error);
+            showMessage('Error', MENSAJE_ERROR_MEMBRESIA);
+          } finally {
+            setAbriendo(false);
+          }
+        })();
       },
     );
   };
@@ -133,7 +176,10 @@ export default function OrganizerDashboardScreen() {
         {eventoActivo ? (
           <EventoActivoAdmin
             evento={eventoActivo}
+            syncUpdatedAt={lastSyncedAt?.toISOString() ?? null}
             finalizando={finalizando}
+            abriendo={abriendo}
+            onAbrir={() => confirmarAbrir(eventoActivo)}
             onFinalizar={() => confirmarFinalizar(eventoActivo)}
           />
         ) : null}

@@ -81,7 +81,7 @@ Arquitectura hexagonal con DDD: la lógica de negocio (`src/domain`) no depende 
 
 ## Base de datos
 
-Mismo modelo en SQLite local y en Supabase; esquema completo en [`schema.sql`](schema.sql) (equivale a aplicar `supabase/migrations/0001` a `0005`).
+Mismo modelo en SQLite local y en Supabase; esquema completo en [`schema.sql`](schema.sql) (equivale a aplicar `supabase/migrations/0001` a `0011`).
 
 ### Núcleo, accesos y autenticación
 
@@ -124,6 +124,9 @@ erDiagram
         string codigo UK "código de asistentes"
         string codigo_staff UK "código de staff"
         uuid organizador_id FK "ADMIN; un evento activo por ADMIN"
+        int aforo_global "límite de miembros"
+        string mapa_path "plano privado"
+        timestamptz abierto_at "NULL = en preparación"
         timestamptz finalizado_at "NULL = activo"
         timestamptz updated_at "cursor de sync"
         timestamptz deleted_at "borrado lógico"
@@ -148,6 +151,11 @@ erDiagram
         int max_capacity
         int current_capacity
         enum required_role
+        uuid evento_id FK
+        float map_x "centroide"
+        float map_y "centroide"
+        json area_json "polígono normalizado 0-100"
+        uuid creado_por FK
     }
     nfc_tags {
         uuid id PK
@@ -250,7 +258,7 @@ erDiagram
         uuid id PK
         uuid user_id
         uuid evento_id FK
-        enum code "EARLY_BIRD | EXPERT_CRITIC | SECTOR_EXPLORER | SPEEDRUNNER"
+        enum code "EARLY_BIRD | EXPERT_CRITIC | SPEEDRUNNER"
     }
     roulette_spins {
         uuid id PK
@@ -273,7 +281,7 @@ erDiagram
 
 - `sync_status` en `eventos` (`'pending' | 'synced'`) y `stands` (`'PENDING' | 'SYNCED'`); `synced` en las tablas de gamificación (cola de subida).
 - `local_sync_state` (cursores de bajada), `local_map_metadata` y `cached_notifications`.
-- Cachés de gamificación: `zone_occupancy_cache`, `flash_mission_alerts`, `ranking_cache` y `faction_score_cache`.
+- Cachés de gamificación: `ranking_cache` y `faction_score_cache`. La ocupación de zonas se calcula desde `access_logs`; no hay bonos de gamificación por zona.
 - Migraciones versionadas con `PRAGMA user_version` en `src/database/initializeDatabase.ts`.
 
 ## Puesta en marcha

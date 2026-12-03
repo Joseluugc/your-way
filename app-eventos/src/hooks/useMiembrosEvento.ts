@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSQLiteContext } from 'expo-sqlite';
 import type { RolEvento } from '../domain/auth/authTypes';
 import { MENSAJE_ERROR_MEMBRESIA, type MiembroEvento } from '../domain/eventos/membresia';
 import { membresiaRemota } from '../sync/supabaseMembresia';
+import { cacheActiveMemberCount, getCachedActiveMemberCount } from '../database/eventMemberCountCache';
 import { useConexion } from './useConexion';
 
 /** Respuesta de una carga; `clave` identifica qué petición la produjo. */
@@ -11,17 +13,42 @@ interface Carga {
   error: string | null;
 }
 
+interface RecuentoCache {
+  eventoId: string;
+  miembrosActivos: number;
+}
+
 /**
- * Miembros del evento que organiza el ADMIN y cambio de rol (Spec 09b, US-09b.3). Solo con red:
- * la lista no se guarda en SQLite. Se carga al tener conexión, al cambiar de evento y al
- * reintentar. `cargando` se deriva de si la última respuesta es de la petición actual.
+ * La lista y los cambios de rol requieren red. En SQLite solo se conserva el último recuento
+ * activo para que el dashboard siga mostrando el aforo ocupado sin conexión.
  */
-export function useMiembrosEvento(eventoId: string | null) {
+export function useMiembrosEvento(eventoId: string | null, refreshToken?: string | null) {
+  const db = useSQLiteContext();
   const conectado = useConexion();
   const [intento, setIntento] = useState(0);
   const [carga, setCarga] = useState<Carga | null>(null);
+  const [recuentoCache, setRecuentoCache] = useState<RecuentoCache | null>(null);
+  const miembrosActivosCache =
+    recuentoCache?.eventoId === eventoId ? recuentoCache.miembrosActivos : null;
 
-  const clave = eventoId && conectado ? `${eventoId}#${intento}` : null;
+  const clave = eventoId && conectado ? `${eventoId}#${intento}#${refreshToken ?? ''}` : null;
+
+  useEffect(() => {
+    if (!eventoId) return;
+    let activo = true;
+    void getCachedActiveMemberCount(db, eventoId)
+      .then((count) => {
+        if (activo) {
+          setRecuentoCache(count === null ? null : { eventoId, miembrosActivos: count });
+        }
+      })
+      .catch((error: unknown) => {
+        console.warn('No se pudo leer el recuento local de miembros.', error);
+      });
+    return () => {
+      activo = false;
+    };
+  }, [db, eventoId]);
 
   useEffect(() => {
     if (!clave || !eventoId) return;
@@ -29,8 +56,12 @@ export function useMiembrosEvento(eventoId: string | null) {
 
     membresiaRemota
       .listarMiembros(eventoId)
-      .then((miembros) => {
-        if (activo) setCarga({ clave, miembros, error: null });
+      .then(async (miembros) => {
+        await cacheActiveMemberCount(db, eventoId, miembros.length);
+        if (activo) {
+          setRecuentoCache({ eventoId, miembrosActivos: miembros.length });
+          setCarga({ clave, miembros, error: null });
+        }
       })
       .catch((error: unknown) => {
         console.warn('No se pudieron cargar los miembros del evento.', error);
@@ -40,7 +71,7 @@ export function useMiembrosEvento(eventoId: string | null) {
     return () => {
       activo = false;
     };
-  }, [clave, eventoId]);
+  }, [clave, db, eventoId]);
 
   const recargar = useCallback(() => setIntento((actual) => actual + 1), []);
 
@@ -69,6 +100,7 @@ export function useMiembrosEvento(eventoId: string | null) {
   return {
     conectado,
     miembros: actual?.miembros ?? [],
+    miembrosActivosCache,
     cargando: clave !== null && actual === null,
     error: actual?.error ?? null,
     recargar,

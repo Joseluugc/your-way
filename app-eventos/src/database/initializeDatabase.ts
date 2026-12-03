@@ -725,6 +725,64 @@ const MIGRATIONS: string[] = [
     ALTER TABLE eventos ADD COLUMN mapa_eliminar_pendiente INTEGER NOT NULL DEFAULT 0
       CHECK (mapa_eliminar_pendiente IN (0, 1));
   `,
+  // 14 (Spec 11 / TASK-37): snapshot local del recuento activo de miembros del evento.
+  `
+    CREATE TABLE evento_miembros_resumen_local (
+      evento_id TEXT PRIMARY KEY NOT NULL REFERENCES eventos(id) ON DELETE CASCADE,
+      miembros_activos INTEGER NOT NULL CHECK (miembros_activos >= 0),
+      actualizado_at TEXT NOT NULL
+    );
+  `,
+  // 15 (Spec 12 / TASK-39): eventos antiguos quedan abiertos; los nuevos nacen en preparación.
+  `
+    ALTER TABLE eventos ADD COLUMN abierto_at TEXT;
+    UPDATE eventos
+    SET abierto_at = COALESCE(updated_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    WHERE abierto_at IS NULL;
+    DELETE FROM local_sync_state WHERE scope = 'eventos';
+  `,
+  // 16 (Spec 12 / TASK-39): salas poligonales; las filas antiguas conservan geometría NULL.
+  `
+    ALTER TABLE zones ADD COLUMN area_json TEXT
+      CHECK (
+        area_json IS NULL OR (
+          json_valid(area_json) AND json_type(area_json) = 'array'
+          AND json_array_length(area_json) BETWEEN 3 AND 20
+        )
+      );
+    ALTER TABLE zones ADD COLUMN creado_por TEXT;
+    ALTER TABLE zones ADD COLUMN updated_at TEXT;
+    ALTER TABLE zones ADD COLUMN deleted_at TEXT;
+    UPDATE zones
+    SET updated_at = COALESCE(updated_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+  `,
+  // 17 (Spec 12 / TASK-40): autoría y borrado lógico de stands; elimina persistencia de bonos por zona.
+  `
+    ALTER TABLE stands ADD COLUMN creado_por TEXT;
+    ALTER TABLE stands ADD COLUMN deleted_at TEXT;
+
+    DROP TABLE IF EXISTS zone_occupancy_cache;
+    DROP TABLE IF EXISTS flash_mission_alerts;
+
+    DROP INDEX IF EXISTS idx_user_achievements_synced;
+    ALTER TABLE user_achievements RENAME TO user_achievements_v16;
+    CREATE TABLE user_achievements (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL,
+      evento_id TEXT NOT NULL,
+      code TEXT NOT NULL
+        CHECK (code IN ('EARLY_BIRD', 'EXPERT_CRITIC', 'SPEEDRUNNER')),
+      unlocked_at TEXT NOT NULL,
+      synced INTEGER NOT NULL DEFAULT 0 CHECK (synced IN (0, 1)),
+      UNIQUE (user_id, evento_id, code)
+    );
+    INSERT INTO user_achievements (id, user_id, evento_id, code, unlocked_at, synced)
+    SELECT id, user_id, evento_id, code, unlocked_at, synced
+    FROM user_achievements_v16
+    WHERE code <> 'SECTOR_EXPLORER';
+    DROP TABLE user_achievements_v16;
+    CREATE INDEX idx_user_achievements_synced ON user_achievements(synced);
+  `,
 ];
 
 /**

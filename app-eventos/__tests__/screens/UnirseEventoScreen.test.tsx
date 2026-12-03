@@ -112,6 +112,7 @@ describe('[US-09b.2] unirse a un evento con código', () => {
     ['es_admin', 'Los administradores no se unen a eventos'],
     ['finalizado', 'Este evento ha finalizado'],
     ['no_existe', 'No existe ningún evento con ese código'],
+    ['en_preparacion', 'El evento aún se está preparando'],
   ])('con "%s" muestra el mensaje y no cambia el perfil', async (resultado, mensaje) => {
     mockedUnirse.mockResolvedValue({ resultado } as ResultadoUnion);
     await render(<UnirseEventoScreen />);

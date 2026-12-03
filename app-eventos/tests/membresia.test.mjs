@@ -7,11 +7,13 @@ import {
   puedeCrearEvento,
 } from '../src/domain/eventos/eventoActivo.ts';
 import {
+  MENSAJE_EVENTO_EN_PREPARACION,
   MENSAJE_CODIGO_INVALIDO,
   MENSAJE_EVENTO_AFORO_COMPLETO,
   MENSAJE_QR_AJENO,
   MENSAJE_SIN_RED_UNIRSE,
   mensajeResultadoUnion,
+  parsearResultadoAbrirEvento,
   parsearResultadoUnion,
 } from '../src/domain/eventos/membresia.ts';
 
@@ -45,6 +47,8 @@ test('[US-09b.2] cada resultado de la unión tiene su mensaje', () => {
     'Los administradores no se unen a eventos',
   );
   assert.equal(mensajeResultadoUnion({ resultado: 'finalizado' }), 'Este evento ha finalizado');
+  assert.equal(mensajeResultadoUnion({ resultado: 'en_preparacion' }), 'El evento aún se está preparando');
+  assert.equal(MENSAJE_EVENTO_EN_PREPARACION, 'El evento aún se está preparando');
   assert.equal(
     mensajeResultadoUnion({ resultado: 'no_existe' }),
     'No existe ningún evento con ese código',
@@ -109,13 +113,28 @@ test('[US-09b.2] lee la respuesta de unirse_a_evento', () => {
     parsearResultadoUnion({ resultado: 'ya_miembro', evento_id: 'e1', titulo: TITULO, rol: 'VIP' }),
     { resultado: 'ya_miembro', eventoId: 'e1', titulo: TITULO, rol: 'VIP' },
   );
-  for (const resultado of ['no_existe', 'finalizado', 'en_otro_evento', 'es_admin']) {
+  for (const resultado of ['no_existe', 'finalizado', 'en_otro_evento', 'es_admin', 'en_preparacion']) {
     assert.deepEqual(parsearResultadoUnion({ resultado }), { resultado });
   }
   assert.deepEqual(parsearResultadoUnion({
     resultado: 'aforo_completo',
     codigo: 'EVENTO_AFORO_COMPLETO',
   }), { resultado: 'aforo_completo', codigo: 'EVENTO_AFORO_COMPLETO' });
+});
+
+test('[US-12.1] lee la respuesta de abrir_evento y rechaza respuestas mal formadas', () => {
+  assert.deepEqual(
+    parsearResultadoAbrirEvento({ resultado: 'abierto', abierto_at: '2026-12-03T10:00:00.000Z' }),
+    { resultado: 'abierto', abiertoAt: '2026-12-03T10:00:00.000Z' },
+  );
+  assert.deepEqual(
+    parsearResultadoAbrirEvento({ resultado: 'ya_abierto', abierto_at: '2026-12-03T10:00:00.000Z' }),
+    { resultado: 'ya_abierto', abiertoAt: '2026-12-03T10:00:00.000Z' },
+  );
+  assert.deepEqual(parsearResultadoAbrirEvento({ resultado: 'no_autorizado' }), {
+    resultado: 'no_autorizado',
+  });
+  assert.throws(() => parsearResultadoAbrirEvento({ resultado: 'abierto' }), /forma esperada/);
 });
 
 test('[US-09b.2] una respuesta de unirse_a_evento mal formada es un error', () => {

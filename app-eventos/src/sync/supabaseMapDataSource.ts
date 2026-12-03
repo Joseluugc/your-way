@@ -1,4 +1,5 @@
-import type { AccessLog, Stand, UserRole, Zone } from '../domain/map/mapTypes';
+import type { AccessLog, MapAreaPoint, Stand, UserRole, Zone } from '../domain/map/mapTypes';
+import { validarAreaSala } from '../domain/map/areaSala';
 import type {
   MapRemoteDataSource,
   MapSyncUser,
@@ -16,7 +17,10 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
     await requireSession();
     const [standRows, zoneRows, accessLogRows] = await Promise.all([
       fetchTableRows('stands', 'id, name, owner_id, map_x, map_y, evento_id, zone_id'),
-      fetchTableRows('zones', 'id, name, max_capacity, current_capacity, required_role, evento_id, map_x, map_y'),
+      fetchTableRows(
+        'zones',
+        'id, name, max_capacity, current_capacity, required_role, evento_id, map_x, map_y, area_json, creado_por, deleted_at',
+      ),
       fetchTableRows('access_logs', 'id, zone_id, action, timestamp'),
     ]);
     const stands = standRows.map(parseStand);
@@ -59,16 +63,24 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
   async upsertZones(zones: readonly Zone[]): Promise<void> {
     if (zones.length === 0) return;
     await requireSession();
-    const rows = zones.map(({ id, name, max_capacity, required_role, evento_id, map_x, map_y }) => ({
-      id,
-      name,
-      max_capacity,
-      current_capacity: 0,
-      required_role,
-      evento_id,
-      map_x,
-      map_y,
-    }));
+    const rows = zones.map((zone) => {
+      if (zone.area) {
+        const areaError = validarAreaSala(zone.area);
+        if (areaError) {
+          throw new Error(`No se puede sincronizar «${zone.name}»: ${areaError}`);
+        }
+      }
+      return {
+        id: zone.id,
+        name: zone.name,
+        max_capacity: zone.max_capacity,
+        required_role: zone.required_role,
+        evento_id: zone.evento_id,
+        map_x: zone.map_x,
+        map_y: zone.map_y,
+        area_json: zone.area ?? null,
+      };
+    });
     const { error } = await supabase.from('zones').upsert(rows, { onConflict: 'id' });
     if (error) {
       throw new Error(`No se pudieron sincronizar las salas pendientes: ${error.message}`);
@@ -184,7 +196,10 @@ function parseZone(value: unknown): Zone {
     (value.map_x !== undefined && value.map_x !== null &&
       (typeof value.map_x !== 'number' || !Number.isFinite(value.map_x))) ||
     (value.map_y !== undefined && value.map_y !== null &&
-      (typeof value.map_y !== 'number' || !Number.isFinite(value.map_y)))
+      (typeof value.map_y !== 'number' || !Number.isFinite(value.map_y))) ||
+    (value.area_json !== undefined && !isArea(value.area_json)) ||
+    (value.creado_por !== undefined && !isNullableUuid(value.creado_por)) ||
+    (value.deleted_at !== undefined && !isNullableTimestamp(value.deleted_at))
   ) {
     throw new Error('La respuesta remota contiene una zona con datos inválidos.');
   }
@@ -198,6 +213,10 @@ function parseZone(value: unknown): Zone {
     ...(typeof value.evento_id === 'string' ? { evento_id: value.evento_id } : {}),
     ...(typeof value.map_x === 'number' ? { map_x: value.map_x } : {}),
     ...(typeof value.map_y === 'number' ? { map_y: value.map_y } : {}),
+    area: value.area_json === undefined ? null : parseArea(value.area_json),
+    creado_por: typeof value.creado_por === 'string' ? value.creado_por : null,
+    deleted_at: typeof value.deleted_at === 'string' ? value.deleted_at : null,
+    sync_status: 'SYNCED',
   };
 }
 
@@ -274,6 +293,30 @@ function isNullableTimestamp(value: unknown): value is string | null {
     value === null ||
     (typeof value === 'string' && Number.isFinite(Date.parse(value)))
   );
+}
+
+function isArea(value: unknown): boolean {
+  return value === null || (Array.isArray(value) && value.every(isAreaPoint));
+}
+
+function isAreaPoint(value: unknown): value is MapAreaPoint {
+  return (
+    isRecord(value) &&
+    typeof value.x === 'number' &&
+    Number.isFinite(value.x) &&
+    typeof value.y === 'number' &&
+    Number.isFinite(value.y)
+  );
+}
+
+function parseArea(value: unknown): MapAreaPoint[] | null {
+  if (value === null) return null;
+  if (!Array.isArray(value) || !value.every(isAreaPoint)) {
+    throw new Error('La respuesta remota contiene una sala con un área inválida.');
+  }
+  const error = validarAreaSala(value);
+  if (error) throw new Error(`La respuesta remota contiene una sala inválida: ${error}`);
+  return value;
 }
 
 function isNullableString(value: unknown): value is string | null {

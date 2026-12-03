@@ -12,6 +12,7 @@ export interface EventoConCodigos {
   codigo: string | null;
   codigo_staff: string | null;
   aforo_global: number;
+  abierto_at: string | null;
 }
 
 interface Props {
@@ -20,6 +21,8 @@ interface Props {
   /** Pide confirmación y finaliza el evento (lo gestiona el dashboard). */
   onFinalizar: () => void;
   finalizando: boolean;
+  onAbrir: () => void;
+  abriendo: boolean;
 }
 
 const ETIQUETAS_ROL: Record<RolEvento, string> = {
@@ -40,6 +43,8 @@ export default function EventoActivoAdmin({
   syncUpdatedAt = null,
   onFinalizar,
   finalizando,
+  onAbrir,
+  abriendo,
 }: Props) {
   return (
     <View style={styles.bloque}>
@@ -51,6 +56,26 @@ export default function EventoActivoAdmin({
         {evento.codigo ? <CodigoEventoQr titulo="QR para asistentes" codigo={evento.codigo} /> : null}
         {evento.codigo_staff ? <CodigoEventoQr titulo="QR para staff" codigo={evento.codigo_staff} /> : null}
       </View>
+
+      {evento.abierto_at === null ? (
+        <View style={styles.preparacion}>
+          <Text style={styles.avisoPreparacion}>Evento en preparación</Text>
+          <Pressable
+            onPress={onAbrir}
+            disabled={abriendo}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir evento"
+            accessibilityState={{ disabled: abriendo, busy: abriendo }}
+            style={[styles.botonAbrir, abriendo && styles.deshabilitado]}
+          >
+            {abriendo ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.botonAbrirTexto}>Abrir evento</Text>
+            )}
+          </Pressable>
+        </View>
+      ) : null}
 
       <ListaMiembros
         eventoId={evento.id}
@@ -193,5 +218,9 @@ const styles = StyleSheet.create({
   rolTextoElegido: { color: '#FFFFFF' },
   botonFinalizar: { backgroundColor: '#B3261E', paddingVertical: 14, borderRadius: 8, alignItems: 'center' },
   botonFinalizarTexto: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  preparacion: { gap: 8 },
+  avisoPreparacion: { color: '#7A4A00', fontSize: 14, fontWeight: '600' },
+  botonAbrir: { backgroundColor: '#13695F', paddingVertical: 14, borderRadius: 8, alignItems: 'center' },
+  botonAbrirTexto: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
   deshabilitado: { opacity: 0.6 },
 });

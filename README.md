@@ -81,7 +81,7 @@ Arquitectura hexagonal con DDD: la lógica de negocio (`src/domain`) no depende 
 
 ## Base de datos
 
-Mismo modelo en SQLite local y en Supabase; esquema completo en [`schema.sql`](schema.sql) (equivale a aplicar `supabase/migrations/0001` a `0005`).
+Mismo modelo en SQLite local y en Supabase; esquema completo en [`schema.sql`](schema.sql) (equivale a aplicar `supabase/migrations/0001` a `0010`).
 
 ### Núcleo, accesos y autenticación
 
@@ -124,6 +124,9 @@ erDiagram
         string codigo UK "código de asistentes"
         string codigo_staff UK "código de staff"
         uuid organizador_id FK "ADMIN; un evento activo por ADMIN"
+        int aforo_global "límite de miembros"
+        string mapa_path "plano privado"
+        timestamptz abierto_at "NULL = en preparación"
         timestamptz finalizado_at "NULL = activo"
         timestamptz updated_at "cursor de sync"
         timestamptz deleted_at "borrado lógico"
@@ -148,6 +151,11 @@ erDiagram
         int max_capacity
         int current_capacity
         enum required_role
+        uuid evento_id FK
+        float map_x "centroide"
+        float map_y "centroide"
+        json area_json "polígono normalizado 0-100"
+        uuid creado_por FK
     }
     nfc_tags {
         uuid id PK

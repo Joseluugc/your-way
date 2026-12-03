@@ -12,7 +12,7 @@ import {
   type GestureResponderEvent,
   type PanResponderGestureState,
 } from 'react-native';
-import Svg, { Circle, G, Image as SvgImage, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Image as SvgImage, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 import {
   canvasPointToViewportPoint,
   canvasPointToMapCoordinates,
@@ -31,6 +31,7 @@ import { getOccupancyStatus } from '../domain/map/occupancyStatus';
 import OccupancyIndicator from './OccupancyIndicator';
 import type {
   MapCoordinates,
+  MapAreaPoint,
   Stand,
   Zone,
   ZoneOccupancy,
@@ -43,6 +44,12 @@ const MIN_ZOOM = 0.75;
 const MAX_ZOOM = 3;
 const MAX_STAND_NAME_LENGTH = 22;
 const MAX_ZONE_NAME_LENGTH = 25;
+const VECTOR_MAP_FRAME: ContentFrame = {
+  offsetX: 100,
+  offsetY: 100,
+  width: 800,
+  height: 430,
+};
 
 export type OccupancyDataSource = 'realtime' | 'cache' | 'demo';
 
@@ -57,7 +64,8 @@ interface EventMapCanvasProps {
   onPanningChange?: (panning: boolean) => void;
   managementMode?: boolean;
   placingStandLocation?: boolean;
-  placingZoneLocation?: boolean;
+  placingZoneArea?: boolean;
+  previewZoneArea?: readonly MapAreaPoint[];
   previewCoordinates?: MapCoordinates | null;
   onMapCoordinateSelect?: (coordinates: MapCoordinates) => void;
   onEditStand?: (stand: Stand) => void;
@@ -142,7 +150,8 @@ export default function EventMapCanvas({
   onPanningChange,
   managementMode = false,
   placingStandLocation = false,
-  placingZoneLocation = false,
+  placingZoneArea = false,
+  previewZoneArea = [],
   previewCoordinates = null,
   onMapCoordinateSelect,
   onEditStand,
@@ -210,6 +219,7 @@ export default function EventMapCanvas({
       ? mapCoordinatesToFramePoint(previewCoordinates, imageFrame)
       : mapCoordinatesToCanvasPoint(previewCoordinates)
     : null;
+  const projectionFrame = imageFrame ?? VECTOR_MAP_FRAME;
   const zoneMarkers = useMemo(() => {
     const columnWidth = 860 / zoneColumns;
 
@@ -222,34 +232,41 @@ export default function EventMapCanvas({
   }, [zoneColumns, zones]);
   const positionedZones = useMemo(
     () =>
-      imageFrame
-        ? zones.flatMap((zone) => {
-            const mapX = zone.zone.map_x;
-            const mapY = zone.zone.map_y;
-            if (typeof mapX !== 'number' || typeof mapY !== 'number') return [];
-            const point = mapCoordinatesToFramePoint(
-              { map_x: mapX, map_y: mapY },
-              imageFrame,
-            );
-            return point ? [{ zone, ...point }] : [];
-          })
-        : [],
-    [imageFrame, zones],
+      zones.flatMap((zone) => {
+        const mapX = zone.zone.map_x;
+        const mapY = zone.zone.map_y;
+        if (typeof mapX !== 'number' || typeof mapY !== 'number') return [];
+        const point = mapCoordinatesToFramePoint({ map_x: mapX, map_y: mapY }, projectionFrame);
+        return point ? [{ zone, ...point }] : [];
+      }),
+    [projectionFrame, zones],
+  );
+  const positionedZoneAreas = useMemo(
+    () =>
+      zones.flatMap((zone) => {
+        const area = zone.zone.area;
+        if (!area || area.length < 3) return [];
+        const points = areaToSvgPoints(area, projectionFrame);
+        return points ? [{ zone, points }] : [];
+      }),
+    [projectionFrame, zones],
+  );
+  const previewAreaPoints = useMemo(
+    () => areaToSvgPoints(previewZoneArea, projectionFrame),
+    [previewZoneArea, projectionFrame],
   );
   const unpositionedZoneMarkers = useMemo(
     () =>
-      imageFrame
-        ? zoneMarkers.filter(({ zone }) => {
+      zoneMarkers.filter(({ zone }) => {
             const mapX = zone.zone.map_x;
             const mapY = zone.zone.map_y;
             return (
               typeof mapX !== 'number' ||
               typeof mapY !== 'number' ||
-              mapCoordinatesToFramePoint({ map_x: mapX, map_y: mapY }, imageFrame) === null
+              mapCoordinatesToFramePoint({ map_x: mapX, map_y: mapY }, projectionFrame) === null
             );
-          })
-        : zoneMarkers,
-    [imageFrame, zoneMarkers],
+          }),
+    [projectionFrame, zoneMarkers],
   );
 
   const handlePanGrant = useCallback(() => {
@@ -397,34 +414,54 @@ export default function EventMapCanvas({
                   />
                 ) : (
                   <>
-                    {Array.from({ length: 19 }, (_, index) => (
-                      <Line
-                        key={`vertical-${index}`}
-                        stroke="#E8EFEB"
-                        strokeWidth="1"
-                        x1={50 + index * 50}
-                        x2={50 + index * 50}
-                        y1="30"
-                        y2="610"
-                      />
-                    ))}
-                    {Array.from({ length: 13 }, (_, index) => (
-                      <Line
-                        key={`horizontal-${index}`}
-                        stroke="#E8EFEB"
-                        strokeWidth="1"
-                        x1="30"
-                        x2="970"
-                        y1={55 + index * 48}
-                        y2={55 + index * 48}
-                      />
-                    ))}
                     <VenueSketch />
                     <SvgText fill="#5A6A64" fontSize="19" fontWeight="700" x="48" y="46">
                       ESTANDS
                     </SvgText>
                   </>
                 )}
+                {positionedZoneAreas.map(({ zone, points }) => (
+                  <Polygon
+                    key={`zone-area-${zone.zone.id}`}
+                    fill={getOccupancyStatus(zone.level).color}
+                    fillOpacity={0.28}
+                    points={points}
+                    pointerEvents="none"
+                    stroke={getOccupancyStatus(zone.level).color}
+                    strokeWidth="5"
+                    testID={`map-zone-area-${zone.zone.id}`}
+                  />
+                ))}
+                {placingZoneArea && previewZoneArea.length >= 2 && previewAreaPoints ? (
+                  <Polygon
+                    fill={previewZoneArea.length >= 3 ? '#E89A2C' : 'none'}
+                    fillOpacity={0.2}
+                    points={previewAreaPoints}
+                    pointerEvents="none"
+                    stroke="#E89A2C"
+                    strokeDasharray="10 8"
+                    strokeWidth="5"
+                    testID="map-zone-area-preview"
+                  />
+                ) : null}
+                {placingZoneArea
+                  ? previewZoneArea.map((point, index) => {
+                      const projected = mapCoordinatesToFramePoint(
+                        { map_x: point.x, map_y: point.y },
+                        projectionFrame,
+                      );
+                      return projected ? (
+                        <Circle
+                          key={`zone-point-preview-${index}`}
+                          cx={projected.x}
+                          cy={projected.y}
+                          fill="#E89A2C"
+                          r="8"
+                          pointerEvents="none"
+                        />
+                      ) : null;
+                    })
+                  : null}
                 {positionedStands.map(({ stand, x, y }) => (
                   <G key={stand.id} testID={`map-stand-${stand.id}`}>
                     <Circle
@@ -460,9 +497,9 @@ export default function EventMapCanvas({
                   />
                 ) : null}
 
-                {!imageReady || unpositionedZoneMarkers.length > 0 ? (
+                {unpositionedZoneMarkers.length > 0 ? (
                   <SvgText fill="#5A6A64" fontSize="19" fontWeight="700" x="48" y="635">
-                    SALAS · MARCADORES SIN GEOMETRÍA
+                    SALAS SIN ÁREA DEFINIDA
                   </SvgText>
                 ) : null}
                 {positionedZones.map(({ zone, x, y }) => (
@@ -563,10 +600,14 @@ export default function EventMapCanvas({
               </G>
             </Svg>
             <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-              {placingStandLocation || placingZoneLocation ? (
+              {placingStandLocation || placingZoneArea ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Elegir ubicación del estand tocando el plano"
+                  accessibilityLabel={
+                    placingZoneArea
+                      ? 'Añadir o mover un punto del área de la sala tocando el plano'
+                      : 'Elegir ubicación tocando el plano'
+                  }
                   onPress={(event) => {
                     const canvasPoint = viewportPointToCanvasPoint(
                       getPressLocation(event),
@@ -584,7 +625,16 @@ export default function EventMapCanvas({
                           viewport,
                           viewHeight,
                         );
-                    if (coordinates) onMapCoordinateSelect?.(coordinates);
+                    if (
+                      coordinates &&
+                      (!placingZoneArea ||
+                        (coordinates.map_x >= 0 &&
+                          coordinates.map_x <= 100 &&
+                          coordinates.map_y >= 0 &&
+                          coordinates.map_y <= 100))
+                    ) {
+                      onMapCoordinateSelect?.(coordinates);
+                    }
                   }}
                   style={StyleSheet.absoluteFill}
                 />
@@ -599,7 +649,7 @@ export default function EventMapCanvas({
                   imageFrame ?? undefined,
                 );
                 return (
-                  !placingStandLocation && !placingZoneLocation ? <Pressable
+                  !placingStandLocation && !placingZoneArea ? <Pressable
                     key={stand.id}
                     accessible={true}
                     accessibilityRole="button"
@@ -621,7 +671,7 @@ export default function EventMapCanvas({
                   viewHeight,
                 );
                 return (
-                  !placingStandLocation && !placingZoneLocation ? <Pressable
+                  !placingStandLocation && !placingZoneArea ? <Pressable
                     key={zone.zone.id}
                     accessible={true}
                     accessibilityRole="button"
@@ -647,7 +697,7 @@ export default function EventMapCanvas({
                   viewHeight,
                 );
                 return (
-                  !placingStandLocation && !placingZoneLocation ? <Pressable
+                  !placingStandLocation && !placingZoneArea ? <Pressable
                     key={zone.zone.id}
                     accessible={true}
                     accessibilityRole="button"
@@ -667,7 +717,9 @@ export default function EventMapCanvas({
             </View>
           </View>
           <Text style={styles.gestureHint}>
-            {placingStandLocation || placingZoneLocation
+            {placingZoneArea
+              ? 'Toca el plano para añadir o mover vértices de la sala.'
+              : placingStandLocation
               ? 'Toca el plano para elegir la ubicación. Puedes ajustar el zoom y desplazarte antes de elegir.'
               : 'Arrastra el plano para desplazarte y usa + / − para el zoom.'}
           </Text>
@@ -699,8 +751,7 @@ export default function EventMapCanvas({
             ))}
           </View>
           <Text style={styles.note}>
-            Las salas se muestran como marcadores; el modelo actual no define coordenadas ni
-            geometría para sus contornos.
+            Las salas antiguas sin área conservan su marcador; las salas nuevas se muestran como polígonos.
           </Text>
         </>
       )}
@@ -855,6 +906,19 @@ function getPositionedStands(
         : null;
     return point ? [{ stand, ...point }] : [];
   });
+}
+
+function areaToSvgPoints(area: readonly MapAreaPoint[], frame: ContentFrame): string | null {
+  const points: string[] = [];
+  for (const point of area) {
+    const projected = mapCoordinatesToFramePoint(
+      { map_x: point.x, map_y: point.y },
+      frame,
+    );
+    if (!projected) return null;
+    points.push(`${projected.x},${projected.y}`);
+  }
+  return points.length >= 2 ? points.join(' ') : null;
 }
 
 function clampPan(pan: Point, zoom: number, viewHeight: number): Point {

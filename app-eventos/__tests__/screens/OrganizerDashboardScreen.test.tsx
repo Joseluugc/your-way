@@ -19,6 +19,7 @@ type ChangeListener = (event: { tableName: string }) => void;
 let mockDatabase: unknown = null;
 const mockListeners = new Set<ChangeListener>();
 const mockRequestSync = jest.fn();
+const mockSyncEventos = jest.fn(async (_database: unknown) => ({ conflictoEventoActivo: false }));
 const mockRequestMediaLibraryPermissionsAsync = jest.fn<() => Promise<{ granted: boolean }>>();
 const mockLaunchImageLibraryAsync = jest.fn();
 let mockLastSyncedAt: Date | null = null;
@@ -48,6 +49,9 @@ jest.mock('../../src/providers/SyncProvider', () => ({
     conflictoEventoActivo: mockConflictoEventoActivo,
   }),
 }));
+jest.mock('../../src/sync/eventosSync', () => ({
+  syncEventos: (database: unknown) => mockSyncEventos(database),
+}));
 jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
 jest.mock('expo-network', () => ({ useNetworkState: () => mockNetwork }));
 jest.mock('expo-image-picker', () => ({
@@ -63,6 +67,10 @@ jest.mock('../../src/sync/supabaseMembresia', () => ({
     ]),
     cambiarRol: jest.fn(async () => undefined),
     finalizarEvento: jest.fn(async () => undefined),
+    abrirEvento: jest.fn(async () => ({
+      resultado: 'abierto',
+      abiertoAt: '2026-12-03T10:00:00.000Z',
+    })),
   },
 }));
 jest.mock('../../src/utils/dialogs', () => ({
@@ -87,6 +95,7 @@ describe('[US-01.3] dashboard del organizador', () => {
     jest.clearAllMocks();
     mockListeners.clear();
     mockLastSyncedAt = null;
+    mockSyncEventos.mockClear();
     mockConflictoEventoActivo = false;
     mockPerfil = ADMIN;
     mockNetwork = { isConnected: true, isInternetReachable: true };
@@ -259,6 +268,50 @@ describe('[US-01.3] dashboard del organizador', () => {
       expect(screen.getAllByText('¿No se lee el QR? Escribe este código:')).toHaveLength(2);
     });
 
+    it('[US-12.1] el ADMIN organizador confirma y abre el evento en remoto y SQLite', async () => {
+      crearEventoDeIrene();
+      await renderLoaded();
+
+      expect(await screen.findByLabelText('Abrir evento')).toBeOnTheScreen();
+      await fireEvent.press(screen.getByLabelText('Abrir evento'));
+
+      expect(jest.mocked(confirmAction)).toHaveBeenCalledWith(
+        'Abrir evento',
+        expect.any(String),
+        'Abrir evento',
+        expect.any(Function),
+      );
+      await waitFor(() =>
+        expect(jest.mocked(membresiaRemota.abrirEvento)).toHaveBeenCalledWith('evento-irene'),
+      );
+      expect(mockSyncEventos).toHaveBeenCalledWith(temp.database);
+      expect(
+        temp.sqlite.prepare("SELECT abierto_at FROM eventos WHERE id = 'evento-irene'").get(),
+      ).toEqual({ abierto_at: '2026-12-03T10:00:00.000Z' });
+
+      await emitChange('eventos');
+      expect(screen.queryByLabelText('Abrir evento')).toBeNull();
+    });
+
+    it('[US-12.1] sin conexión no confirma ni modifica el estado de preparación', async () => {
+      mockNetwork = { isConnected: false, isInternetReachable: false };
+      crearEventoDeIrene();
+      await renderLoaded();
+
+      await fireEvent.press(await screen.findByLabelText('Abrir evento'));
+
+      expect(jest.mocked(showMessage)).toHaveBeenCalledWith(
+        'Sin conexión',
+        'Necesitas conexión para abrir el evento',
+      );
+      expect(jest.mocked(confirmAction)).not.toHaveBeenCalled();
+      expect(jest.mocked(membresiaRemota.abrirEvento)).not.toHaveBeenCalled();
+      expect(mockSyncEventos).not.toHaveBeenCalled();
+      expect(
+        temp.sqlite.prepare("SELECT abierto_at FROM eventos WHERE id = 'evento-irene'").get(),
+      ).toEqual({ abierto_at: null });
+    });
+
     it('sin evento activo no muestra QR', async () => {
       await renderLoaded();
 
@@ -399,6 +452,7 @@ describe('[US-01.3] dashboard del organizador', () => {
       expect(screen.queryByText('Miembros')).toBeNull();
       expect(screen.queryByText('Finalizar evento')).toBeNull();
       expect(screen.queryByLabelText('Editar aforo y plano del evento')).toBeNull();
+      expect(screen.queryByLabelText('Abrir evento')).toBeNull();
       expect(screen.queryByText('+ Crear Nuevo Evento')).toBeNull();
     });
   });

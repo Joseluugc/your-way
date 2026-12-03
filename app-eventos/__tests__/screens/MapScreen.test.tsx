@@ -105,6 +105,7 @@ describe('[US-03.1] [US-03.2] [US-03.4] pantalla del mapa', () => {
     expect(screen.getByLabelText('Evento Taller de Networking')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Evento Presentación Your Way')).toBeNull();
     expect(screen.queryByLabelText('Estand: Innovación Digital. Pulsa para ver su ficha.')).toBeNull();
+    expect(screen.queryByLabelText('Añadir sala')).toBeNull();
   });
 
   it('[US-09b.2] el ADMIN organizador ve su evento activo y la edición de estands', async () => {
@@ -115,6 +116,7 @@ describe('[US-03.1] [US-03.2] [US-03.4] pantalla del mapa', () => {
     expect(screen.getByLabelText('Evento Presentación Your Way')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Evento Taller de Networking')).toBeNull();
     expect(screen.getByText('＋ Añadir estand')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Añadir sala')).toBeOnTheScreen();
   });
 
   it('[US-09b.2] el ADMIN organizador guarda un estand como lo haría el STAFF', async () => {
@@ -228,5 +230,56 @@ describe('[US-03.1] [US-03.2] [US-03.4] pantalla del mapa', () => {
         .all(),
     );
     expect(row).toEqual({ name: 'Innovación 2.0', sync_status: 'PENDING' });
+  });
+
+  it('[US-12.2] STAFF dibuja un polígono en el plano y lo persiste pendiente en SQLite', async () => {
+    mockPerfil = miembro('STAFF');
+    await renderLoaded();
+
+    await fireEvent.press(screen.getByLabelText('Añadir sala'));
+    await fireEvent.changeText(screen.getByLabelText('Nombre de la sala'), 'Sala dibujada');
+    await fireEvent.changeText(screen.getByLabelText('Aforo máximo'), '120');
+    await fireEvent.press(screen.getByLabelText('Dibujar área de la sala'));
+
+    let canvas = screen.getByLabelText('Añadir o mover un punto del área de la sala tocando el plano');
+    await fireEvent.press(canvas, { nativeEvent: { locationX: 0.26, locationY: 0.241 } });
+    await fireEvent.press(canvas, { nativeEvent: { locationX: 0.58, locationY: 0.241 } });
+    expect(screen.getByTestId('map-zone-area-preview')).toBeOnTheScreen();
+    await fireEvent.press(canvas, { nativeEvent: { locationX: 0.42, locationY: 0.413 } });
+
+    expect(screen.getByText('Área de la sala: 3 puntos (mínimo 3, máximo 20)')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('Terminar de dibujar el área de la sala'));
+    await fireEvent.press(screen.getByLabelText('Guardar sala'));
+
+    await waitFor(() =>
+      expect(
+        temp.sqlite.prepare("SELECT area_json, sync_status FROM zones WHERE name = 'Sala dibujada'").get(),
+      ).toEqual({
+        area_json: '[{"x":20,"y":20},{"x":60,"y":20},{"x":40,"y":60}]',
+        sync_status: 'PENDING',
+      }),
+    );
+
+    await fireEvent.press(screen.getAllByLabelText(/^Sala Sala dibujada/)[0]);
+    await fireEvent.press(screen.getByLabelText('Editar ubicación y datos de la sala Sala dibujada'));
+    await fireEvent.changeText(screen.getByLabelText('Nombre de la sala'), 'Sala editada');
+    await fireEvent.changeText(screen.getByLabelText('Aforo máximo'), '90');
+    await fireEvent.press(screen.getByLabelText('Eliminar vértice 3 de la sala'));
+    await fireEvent.press(screen.getByLabelText('Añadir vértices al área de la sala'));
+    canvas = screen.getByLabelText('Añadir o mover un punto del área de la sala tocando el plano');
+    await fireEvent.press(canvas, { nativeEvent: { locationX: 0.58, locationY: 0.413 } });
+    await fireEvent.press(screen.getByLabelText('Terminar de dibujar el área de la sala'));
+    await fireEvent.press(screen.getByLabelText('Guardar sala'));
+
+    await waitFor(() =>
+      expect(
+        temp.sqlite.prepare("SELECT name, max_capacity, area_json, sync_status FROM zones WHERE name = 'Sala editada'").get(),
+      ).toEqual({
+        name: 'Sala editada',
+        max_capacity: 90,
+        area_json: '[{"x":20,"y":20},{"x":60,"y":20},{"x":60,"y":60}]',
+        sync_status: 'PENDING',
+      }),
+    );
   });
 });

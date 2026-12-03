@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { SupabaseMapDataSource } from '../../src/sync/supabaseMapDataSource';
 import { DEMO_STANDS, DEMO_USERS, DEMO_ZONES } from '../../src/database/demoSeedData';
-import type { Stand } from '../../src/domain/map/mapTypes';
+import type { Stand, Zone } from '../../src/domain/map/mapTypes';
 
 /**
  * Doble del cliente de Supabase para las tablas del plano: devuelve las filas configuradas
@@ -57,7 +57,21 @@ const remoteStand = (index: number) => {
   const { id, name, owner_id, map_x, map_y, evento_id, zone_id } = DEMO_STANDS[index];
   return { id, name, owner_id, map_x, map_y, evento_id, zone_id };
 };
-const remoteZone = (index: number) => ({ ...DEMO_ZONES[index], current_capacity: 0 });
+const remoteZone = (index: number) => ({
+  ...DEMO_ZONES[index],
+  current_capacity: 0,
+  area_json: null,
+  creado_por: null,
+  deleted_at: null,
+});
+const localZone = (index: number) => ({
+  ...DEMO_ZONES[index],
+  current_capacity: 0,
+  area: null,
+  creado_por: null,
+  deleted_at: null,
+  sync_status: 'SYNCED',
+});
 // Spec 09b: en Supabase `users.role` es el rol global; el rol en el evento va en evento_miembros.
 const remoteUser = (index: number) => {
   const { id, name, email, company } = DEMO_USERS[index];
@@ -91,7 +105,7 @@ describe('[US-03.4] adaptador remoto del plano (SupabaseMapDataSource)', () => {
 
     expect(snapshot.stands.map((stand) => stand.id)).toEqual([DEMO_STANDS[0].id, DEMO_STANDS[2].id]);
     expect(snapshot.stands.every((stand) => stand.sync_status === 'SYNCED')).toBe(true);
-    expect(snapshot.zones).toEqual([remoteZone(0), remoteZone(1)]);
+    expect(snapshot.zones).toEqual([localZone(0), localZone(1)]);
     expect(snapshot.access_logs).toEqual([ACCESS_LOG]);
   });
 
@@ -184,5 +198,39 @@ describe('[US-03.4] adaptador remoto del plano (SupabaseMapDataSource)', () => {
     await expect(source.upsertStands([{ ...DEMO_STANDS[0], sync_status: 'PENDING' }])).rejects.toThrow(
       'No se pudieron sincronizar los estands pendientes: permission denied',
     );
+  });
+
+  it('[US-12.2] descarga áreas poligonales y las valida', async () => {
+    const area = [{ x: 10, y: 10 }, { x: 40, y: 10 }, { x: 25, y: 40 }];
+    mockTables.zones = [{ ...remoteZone(0), area_json: area }];
+
+    const snapshot = await source.fetchSnapshot();
+
+    expect(snapshot.zones[0].area).toEqual(area);
+    mockTables.zones = [{ ...remoteZone(0), area_json: [{ x: -1, y: 10 }, ...area.slice(1)] }];
+    await expect(source.fetchSnapshot()).rejects.toThrow('sala inválida');
+  });
+
+  it('[US-12.2] sube sala y área sin campos de sincronización ni updated_at', async () => {
+    const zone: Zone = {
+      ...DEMO_ZONES[0],
+      current_capacity: 0,
+      evento_id: DEMO_STANDS[0].evento_id,
+      area: [{ x: 10, y: 10 }, { x: 40, y: 10 }, { x: 25, y: 40 }],
+      sync_status: 'PENDING',
+    };
+
+    await source.upsertZones([zone]);
+
+    expect(mockUpserts).toHaveLength(1);
+    expect(mockUpserts[0].table).toBe('zones');
+    expect(mockUpserts[0].rows[0]).toMatchObject({
+      id: zone.id,
+      evento_id: zone.evento_id,
+      area_json: zone.area,
+    });
+    expect(mockUpserts[0].rows[0]).not.toHaveProperty('sync_status');
+    expect(mockUpserts[0].rows[0]).not.toHaveProperty('updated_at');
+    expect(mockUpserts[0].rows[0]).not.toHaveProperty('creado_por');
   });
 });

@@ -1,5 +1,5 @@
 -- Esquema base de la base central (Supabase / PostgreSQL).
--- Refleja el resultado de aplicar supabase/migrations/0001 a 0006 sobre el esquema inicial.
+-- Refleja el resultado de aplicar supabase/migrations/0001 a 0010 sobre el esquema inicial.
 -- Datos de la demo: supabase/seed.sql.
 
 -- Extensión usada por el valor por defecto de `eventos.id`.
@@ -57,6 +57,15 @@ CREATE TABLE zones (
     evento_id UUID,
     map_x FLOAT,
     map_y FLOAT,
+    area_json JSONB
+        CHECK (
+          CASE
+            WHEN area_json IS NULL THEN true
+            WHEN jsonb_typeof(area_json) <> 'array' THEN false
+            ELSE jsonb_array_length(area_json) BETWEEN 3 AND 20
+          END
+        ),
+    creado_por UUID REFERENCES users(id) DEFAULT auth.uid(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at TIMESTAMPTZ
@@ -142,6 +151,7 @@ CREATE TABLE eventos (
     aforo_global INTEGER NOT NULL CHECK (aforo_global BETWEEN 1 AND 2147483647),  -- Spec 11: capacidad total del evento
     mapa_path TEXT,  -- Spec 11: ruta del plano privado en Supabase Storage
     finalizado_at TIMESTAMPTZ,  -- Spec 09b: NULL = activo
+    abierto_at TIMESTAMPTZ,  -- Spec 12: NULL = en preparación
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at TIMESTAMPTZ,
     CONSTRAINT eventos_rango_fechas CHECK (fecha_fin > fecha_inicio)
@@ -452,13 +462,23 @@ $$;
 
 CREATE FUNCTION puede_gestionar_evento(p_evento_id uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT es_organizador(p_evento_id) OR EXISTS (
+  SELECT EXISTS (
     SELECT 1
-    FROM evento_miembros
-    WHERE evento_id = p_evento_id
-      AND user_id = auth.uid()
-      AND rol = 'STAFF'
-      AND deleted_at IS NULL
+    FROM eventos e
+    WHERE e.id = p_evento_id
+      AND e.deleted_at IS NULL
+      AND e.finalizado_at IS NULL
+      AND (
+        (is_admin() AND e.organizador_id = auth.uid())
+        OR EXISTS (
+          SELECT 1
+          FROM evento_miembros m
+          WHERE m.evento_id = e.id
+            AND m.user_id = auth.uid()
+            AND m.rol = 'STAFF'
+            AND m.deleted_at IS NULL
+        )
+      )
   );
 $$;
 
@@ -564,6 +584,9 @@ BEGIN
   IF v_evento.finalizado_at IS NOT NULL THEN
     RETURN jsonb_build_object('resultado', 'finalizado');
   END IF;
+  IF v_evento.codigo = v_codigo AND v_evento.abierto_at IS NULL THEN
+    RETURN jsonb_build_object('resultado', 'en_preparacion');
+  END IF;
 
   SELECT rol INTO v_actual FROM evento_miembros
   WHERE evento_id = v_evento.id AND user_id = v_uid AND deleted_at IS NULL;
@@ -603,6 +626,43 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION abrir_evento(p_evento_id uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_evento eventos%ROWTYPE;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RETURN jsonb_build_object('resultado', 'no_autorizado');
+  END IF;
+
+  SELECT * INTO v_evento
+  FROM eventos
+  WHERE id = p_evento_id AND deleted_at IS NULL
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('resultado', 'no_existe');
+  END IF;
+  IF NOT (is_admin() AND v_evento.organizador_id = auth.uid()) THEN
+    RETURN jsonb_build_object('resultado', 'no_autorizado');
+  END IF;
+  IF v_evento.finalizado_at IS NOT NULL THEN
+    RETURN jsonb_build_object('resultado', 'finalizado');
+  END IF;
+  IF v_evento.abierto_at IS NOT NULL THEN
+    RETURN jsonb_build_object('resultado', 'ya_abierto', 'abierto_at', v_evento.abierto_at);
+  END IF;
+
+  UPDATE eventos SET abierto_at = now()
+  WHERE id = p_evento_id
+  RETURNING * INTO v_evento;
+  RETURN jsonb_build_object(
+    'resultado', 'abierto',
+    'evento_id', v_evento.id,
+    'abierto_at', v_evento.abierto_at
+  );
+END;
+$$;
+
 CREATE FUNCTION abandonar_evento() RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
@@ -631,11 +691,11 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION is_admin(), es_organizador(uuid), es_miembro(uuid),
   puede_gestionar_evento(uuid),
-  unirse_a_evento(text), abandonar_evento(), finalizar_evento(uuid)
+  unirse_a_evento(text), abrir_evento(uuid), abandonar_evento(), finalizar_evento(uuid)
   FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION is_admin(), es_organizador(uuid), es_miembro(uuid),
   puede_gestionar_evento(uuid),
-  unirse_a_evento(text), abandonar_evento(), finalizar_evento(uuid)
+  unirse_a_evento(text), abrir_evento(uuid), abandonar_evento(), finalizar_evento(uuid)
   TO authenticated;
 
 -- RLS de `users`: SELECT para authenticated (bucle de arriba); UPDATE de la propia fila o ADMIN;

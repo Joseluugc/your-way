@@ -78,7 +78,7 @@ function seedMiembros() {
 /** Filas de `INSERT INTO <table> (...) VALUES ... ON CONFLICT` en seed.sql, como objetos. */
 function seedRows(table) {
   const block = new RegExp(
-    `INSERT INTO ${table} \\(([^)]*)\\) VALUES\\n([\\s\\S]*?)\\nON CONFLICT \\(id\\) (?:DO NOTHING|DO UPDATE SET aforo_global = EXCLUDED\\.aforo_global);`,
+    `INSERT INTO ${table} \\(([^)]*)\\) VALUES\\n([\\s\\S]*?)\\nON CONFLICT \\(id\\) (?:DO NOTHING|DO UPDATE SET [\\s\\S]*?);`,
   ).exec(SEED_SQL);
   assert.ok(block, `seed.sql no tiene el INSERT de ${table}`);
   const columns = block[1].split(',').map((column) => column.trim());

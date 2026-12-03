@@ -128,6 +128,16 @@ describe('[US-09b.2] unirse escaneando el QR del evento', () => {
     expect(mockActualizarEvento).not.toHaveBeenCalled();
   });
 
+  it('un QR de asistentes de un evento en preparación muestra el mismo mensaje que el código', async () => {
+    mockedUnirse.mockResolvedValue({ resultado: 'en_preparacion' });
+    await render(<EscanearQrEventoScreen />);
+
+    await leer('your-way://unirse?codigo=ABC234');
+
+    expect(await screen.findByText('El evento aún se está preparando')).toBeOnTheScreen();
+    expect(mockActualizarEvento).not.toHaveBeenCalled();
+  });
+
   it('muestra el rechazo de aforo completo devuelto por la RPC', async () => {
     mockedUnirse.mockResolvedValue({
       resultado: 'aforo_completo',

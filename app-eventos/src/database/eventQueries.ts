@@ -33,6 +33,7 @@ export type NuevoEvento = {
  */
 export type RemoteEvento = NuevoEvento & {
   mapa_path: string | null;
+  abierto_at: string | null;
   updated_at: string;
   deleted_at: string | null;
   finalizado_at: string | null;
@@ -61,7 +62,7 @@ const EVENTO_COLUMNS =
   'id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, codigo, codigo_staff, ' +
   'organizador_id, aforo_global, mapa_path, mapa_local_uri, mapa_sync_status, ' +
   'mapa_eliminar_pendiente, aforo_configurado, ' +
-  'finalizado_at, updated_at, deleted_at, sync_status';
+  'abierto_at, finalizado_at, updated_at, deleted_at, sync_status';
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -306,6 +307,19 @@ export async function marcarEventoFinalizado(
   await db.runAsync('UPDATE eventos SET finalizado_at = ? WHERE id = ?', finalizadoAt, id);
 }
 
+/** Refleja la apertura confirmada por la RPC; la transición nunca se encola offline. */
+export async function marcarEventoAbierto(
+  db: SQLiteDatabase,
+  id: string,
+  abiertoAt: string,
+): Promise<void> {
+  await db.runAsync(
+    'UPDATE eventos SET abierto_at = ? WHERE id = ? AND abierto_at IS NULL',
+    abiertoAt,
+    id,
+  );
+}
+
 /** Eventos con cambios locales sin subir, incluidos los borrados. */
 export async function getPendingEventos(db: SQLiteDatabase): Promise<Evento[]> {
   return db.getAllAsync<Evento>(
@@ -429,11 +443,11 @@ export async function markMapDownloaded(
 export function toRemoteEventoPayload(evento: Evento) {
   const {
     id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
-    codigo, codigo_staff, organizador_id, aforo_global, mapa_path, deleted_at,
+    codigo, codigo_staff, organizador_id, aforo_global, mapa_path, abierto_at, deleted_at,
   } = evento;
   return {
     id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
-    codigo, codigo_staff, organizador_id, aforo_global, mapa_path, deleted_at,
+    codigo, codigo_staff, organizador_id, aforo_global, mapa_path, abierto_at, deleted_at,
   };
 }
 
@@ -473,13 +487,13 @@ export async function applyRemoteEventos(db: SQLiteDatabase, rows: RemoteEvento[
            id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
            codigo, codigo_staff, organizador_id, aforo_global, aforo_configurado,
            mapa_path, mapa_local_uri, mapa_sync_status,
-           finalizado_at, updated_at, deleted_at, sync_status
+           abierto_at, finalizado_at, updated_at, deleted_at, sync_status
          )
          VALUES (
            $id, $titulo, $fechaInicio, $fechaFin, $ubicacion, $descripcion,
            $codigo, $codigoStaff, $organizadorId, $aforoGlobal, 1,
            $mapaPath, NULL, CASE WHEN $mapaPath IS NULL THEN 'none' ELSE 'pending' END,
-           $finalizadoAt, $updatedAt, $deletedAt, 'synced'
+           $abiertoAt, $finalizadoAt, $updatedAt, $deletedAt, 'synced'
          )
          ON CONFLICT(id) DO UPDATE SET
            titulo = excluded.titulo,
@@ -506,6 +520,7 @@ export async function applyRemoteEventos(db: SQLiteDatabase, rows: RemoteEvento[
            END,
            mapa_eliminar_pendiente = 0,
            mapa_path = excluded.mapa_path,
+           abierto_at = excluded.abierto_at,
            finalizado_at = excluded.finalizado_at,
            updated_at = excluded.updated_at,
            deleted_at = excluded.deleted_at,
@@ -522,6 +537,7 @@ export async function applyRemoteEventos(db: SQLiteDatabase, rows: RemoteEvento[
           $organizadorId: row.organizador_id,
           $aforoGlobal: row.aforo_global,
           $mapaPath: row.mapa_path,
+          $abiertoAt: row.abierto_at,
           $finalizadoAt: row.finalizado_at,
           $updatedAt: row.updated_at,
           $deletedAt: row.deleted_at,

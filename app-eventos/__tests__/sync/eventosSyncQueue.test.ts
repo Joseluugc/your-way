@@ -99,6 +99,7 @@ describe('[US-07.1] [US-07.2] [US-07.3] cola de sincronización offline → onli
     expect(uploaded).toMatchObject({
       aforo_global: EVENTO.aforo_global,
       mapa_path: null,
+      abierto_at: null,
       organizador_id: EVENTO.organizador_id,
     });
     expect(uploaded).not.toHaveProperty('updated_at');
@@ -110,6 +111,7 @@ describe('[US-07.1] [US-07.2] [US-07.3] cola de sincronización offline → onli
       ...EVENTO,
       aforo_global: 742,
       mapa_path: `${EVENTO.id}/mapa-remoto.png`,
+      abierto_at: '2026-11-20T11:00:00.000Z',
       updated_at: '2026-11-20T12:00:00.000Z',
       deleted_at: null,
       finalizado_at: null,
@@ -154,6 +156,7 @@ describe('[US-07.1] [US-07.2] [US-07.3] cola de sincronización offline → onli
       {
         ...EVENTO,
         mapa_path: null,
+        abierto_at: null,
         titulo: 'Versión de otro dispositivo',
         updated_at: '2026-11-20T12:00:00.000Z',
         deleted_at: null,

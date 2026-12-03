@@ -733,6 +733,29 @@ const MIGRATIONS: string[] = [
       actualizado_at TEXT NOT NULL
     );
   `,
+  // 15 (Spec 12 / TASK-39): eventos antiguos quedan abiertos; los nuevos nacen en preparación.
+  `
+    ALTER TABLE eventos ADD COLUMN abierto_at TEXT;
+    UPDATE eventos
+    SET abierto_at = COALESCE(updated_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    WHERE abierto_at IS NULL;
+    DELETE FROM local_sync_state WHERE scope = 'eventos';
+  `,
+  // 16 (Spec 12 / TASK-39): salas poligonales; las filas antiguas conservan geometría NULL.
+  `
+    ALTER TABLE zones ADD COLUMN area_json TEXT
+      CHECK (
+        area_json IS NULL OR (
+          json_valid(area_json) AND json_type(area_json) = 'array'
+          AND json_array_length(area_json) BETWEEN 3 AND 20
+        )
+      );
+    ALTER TABLE zones ADD COLUMN creado_por TEXT;
+    ALTER TABLE zones ADD COLUMN updated_at TEXT;
+    ALTER TABLE zones ADD COLUMN deleted_at TEXT;
+    UPDATE zones
+    SET updated_at = COALESCE(updated_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+  `,
 ];
 
 /**

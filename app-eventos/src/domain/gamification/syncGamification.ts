@@ -1,0 +1,157 @@
+/**
+ * Sincronización de la gamificación con Supabase (Spec 14a, US-14a.2 y US-14a.3). Por ahora
+ * solo las valoraciones: sube `stand_ratings` y `event_ratings` pendientes, baja la media de cada
+ * estand del evento activo a `ranking_cache` y, en el móvil del ADMIN organizador, las
+ * valoraciones de su evento. Las demás tablas de gamificación se añadirán en sus tareas.
+ *
+ * TypeScript puro: los adaptadores (SQLite, Supabase, sesión) se inyectan.
+ */
+import type { PerfilActivo } from '../auth/authTypes.ts';
+import { eventoActivoDe, type EstadoEvento } from '../eventos/eventoActivo.ts';
+import type {
+  ClockPort,
+  GamificationRepositoryPort,
+  RatingsRemotePort,
+  SyncableGamificationTable,
+  UploadResult,
+} from './ports.ts';
+import type { UUID } from './types.ts';
+
+/** Evento cuyos datos se bajan y si quien sincroniza es su organizador. */
+export interface SyncGamificationContext {
+  /** `null`: sin evento activo, no se baja nada. */
+  eventoId: UUID | null;
+  /** ADMIN organizador del evento: baja también las `event_ratings`. */
+  esOrganizador: boolean;
+}
+
+export interface SyncGamificationDeps {
+  repository: Pick<
+    GamificationRepositoryPort,
+    | 'listPendingRatings'
+    | 'listPendingEventRatings'
+    | 'markSynced'
+    | 'replaceRankingCache'
+    | 'insertDownloadedEventRatings'
+  >;
+  remote: RatingsRemotePort;
+  clock: ClockPort;
+  /** Sesión de Supabase utilizable (Spec 08). Sin sesión no se llama al servidor. */
+  ensureSession: () => Promise<boolean>;
+  /** Aviso por cada fila descartada (por defecto, `console.warn`). */
+  warn?: (message: string) => void;
+}
+
+export interface SyncGamificationResult {
+  /** No había sesión: no se subió ni se bajó nada. */
+  sinSesion: boolean;
+  /** Filas confirmadas por el servidor (incluidas las que ya existían). */
+  subidas: number;
+  /** Filas rechazadas por RLS o por un CHECK: quedan marcadas y no se reintentan. */
+  descartadas: number;
+  /** Se reemplazó `ranking_cache` del evento activo. */
+  rankingActualizado: boolean;
+}
+
+/**
+ * Contexto de sincronización a partir del perfil: un `USER` baja el ranking de su evento; un
+ * `ADMIN` (que no es miembro de su evento) el de su evento activo, que sale de los eventos locales.
+ */
+export function contextoSyncGamification(
+  perfil: PerfilActivo | null,
+  eventos: readonly (EstadoEvento & { id: string; organizador_id: string | null })[],
+): SyncGamificationContext {
+  if (!perfil) return { eventoId: null, esOrganizador: false };
+  if (perfil.rol === 'ADMIN') {
+    const activo = eventoActivoDe(eventos, perfil.id);
+    return { eventoId: activo?.id ?? null, esOrganizador: activo !== null };
+  }
+  return { eventoId: perfil.evento?.id ?? null, esOrganizador: false };
+}
+
+/**
+ * Crea la función de sincronización. Solo hay una ejecución a la vez: si se pide otra mientras
+ * corre, se repite al terminar con el último contexto pedido (mismo patrón que `syncEventos`).
+ * Si algo falla, el error se propaga y las filas no confirmadas siguen con `synced = 0`.
+ */
+export function createSyncGamification(
+  deps: SyncGamificationDeps,
+): (context: SyncGamificationContext) => Promise<SyncGamificationResult> {
+  const warn = deps.warn ?? ((message: string) => console.warn(message));
+  let running: Promise<SyncGamificationResult> | null = null;
+  let rerun = false;
+  let ultimoContexto: SyncGamificationContext = { eventoId: null, esOrganizador: false };
+
+  async function ejecutarUnaVez(context: SyncGamificationContext): Promise<SyncGamificationResult> {
+    const resultado: SyncGamificationResult = {
+      sinSesion: false,
+      subidas: 0,
+      descartadas: 0,
+      rankingActualizado: false,
+    };
+    if (!(await deps.ensureSession())) {
+      return { ...resultado, sinSesion: true };
+    }
+
+    // Subida: primero los estands y después el evento.
+    const standRatings = await deps.repository.listPendingRatings();
+    if (standRatings.length > 0) {
+      await aplicarSubida('stand_ratings', await deps.remote.uploadStandRatings(standRatings), resultado);
+    }
+    const eventRatings = await deps.repository.listPendingEventRatings();
+    if (eventRatings.length > 0) {
+      await aplicarSubida('event_ratings', await deps.remote.uploadEventRatings(eventRatings), resultado);
+    }
+
+    // Bajada: si falla, la caché anterior queda intacta (el reemplazo es una transacción).
+    const { eventoId, esOrganizador } = context;
+    if (eventoId === null) return resultado;
+    const ranking = await deps.remote.downloadStandRanking(eventoId);
+    await deps.repository.replaceRankingCache(eventoId, ranking, deps.clock.now().toISOString());
+    resultado.rankingActualizado = true;
+
+    if (esOrganizador) {
+      await deps.repository.insertDownloadedEventRatings(
+        await deps.remote.downloadEventRatings(eventoId),
+      );
+    }
+    return resultado;
+  }
+
+  async function aplicarSubida(
+    table: Extract<SyncableGamificationTable, 'stand_ratings' | 'event_ratings'>,
+    upload: UploadResult,
+    resultado: SyncGamificationResult,
+  ): Promise<void> {
+    for (const { id, code } of upload.discarded) {
+      warn(`Valoración ${id} de ${table} rechazada por el servidor (${code}); se descarta.`);
+    }
+    await deps.repository.markSynced(table, [
+      ...upload.confirmed,
+      ...upload.discarded.map((fila) => fila.id),
+    ]);
+    resultado.subidas += upload.confirmed.length;
+    resultado.descartadas += upload.discarded.length;
+  }
+
+  return (context) => {
+    ultimoContexto = context;
+    if (running) {
+      rerun = true;
+      return running;
+    }
+    running = (async () => {
+      try {
+        let resultado: SyncGamificationResult;
+        do {
+          rerun = false;
+          resultado = await ejecutarUnaVez(ultimoContexto);
+        } while (rerun);
+        return resultado;
+      } finally {
+        running = null;
+      }
+    })();
+    return running;
+  };
+}

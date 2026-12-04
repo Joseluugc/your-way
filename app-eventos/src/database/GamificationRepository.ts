@@ -1,8 +1,10 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type {
+  EventRating,
   GamificationEvento,
   GamificationRepositoryPort,
   GamificationStand,
+  RemoteStandRankingRow,
   SyncableGamificationTable,
 } from '../domain/gamification/ports.ts';
 import type { StarRating } from '../domain/gamification/events.ts';
@@ -26,6 +28,7 @@ import {
   type UUID,
   type XpSource,
   type XpTransaction,
+  type IsoDateTime,
 } from '../domain/gamification/types.ts';
 import { RatingRepository } from './RatingRepository.ts';
 
@@ -39,6 +42,7 @@ const SYNCABLE_TABLES: ReadonlySet<SyncableGamificationTable> = new Set<Syncable
   'user_achievements',
   'roulette_spins',
   'xp_transactions',
+  'event_ratings',
 ]);
 
 // Los CHECK de la migración nº 4 garantizan los dominios de las columnas de texto,
@@ -119,6 +123,10 @@ const ACHIEVEMENT_COLUMNS = 'id, user_id, evento_id, code, unlocked_at';
 const SPIN_COLUMNS = `id, user_id, evento_id, trigger_stamp_count, status, reward_type,
   spun_at, resolved_at`;
 const ATTENDEE_FACTION_COLUMNS = 'id, user_id, evento_id, faction_id, assigned_at';
+const EVENT_RATING_COLUMNS = 'id, evento_id, user_id, stars, comment, created_at';
+
+/** Scope de `local_sync_state` con la hora de la última bajada del ranking (Spec 14a). */
+export const rankingSyncScope = (eventoId: UUID): string => `gamification_ranking:${eventoId}`;
 
 /** Implementación SQLite (`your-way-v2.db`) del puerto de persistencia del módulo. */
 export class GamificationRepository implements GamificationRepositoryPort {
@@ -324,6 +332,60 @@ export class GamificationRepository implements GamificationRepositoryPort {
     );
   }
 
+  async listPendingEventRatings(): Promise<EventRating[]> {
+    const rows = await this.database.getAllAsync<EventRating>(
+      `SELECT ${EVENT_RATING_COLUMNS} FROM event_ratings WHERE synced = 0 ORDER BY created_at, id`,
+    );
+    return rows.map(toEventRating);
+  }
+
+  async insertDownloadedEventRatings(rows: readonly EventRating[]): Promise<void> {
+    if (rows.length === 0) return;
+    await this.database.withTransactionAsync(async () => {
+      for (const row of rows) {
+        await this.database.runAsync(
+          `INSERT OR IGNORE INTO event_ratings (
+             id, evento_id, user_id, stars, comment, created_at, synced
+           ) VALUES (?, ?, ?, ?, ?, ?, 1)`,
+          row.id,
+          row.evento_id,
+          row.user_id,
+          row.stars,
+          row.comment,
+          row.created_at,
+        );
+      }
+    });
+  }
+
+  async replaceRankingCache(
+    eventoId: UUID,
+    rows: readonly RemoteStandRankingRow[],
+    syncedAt: IsoDateTime,
+  ): Promise<void> {
+    await this.database.withTransactionAsync(async () => {
+      await this.database.runAsync('DELETE FROM ranking_cache WHERE evento_id = ?', eventoId);
+      for (const row of rows) {
+        await this.database.runAsync(
+          `INSERT INTO ranking_cache (evento_id, stand_id, score, rating_count, average, stamp_count)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          eventoId,
+          row.stand_id,
+          row.bayesian_score,
+          row.rating_count,
+          row.average_stars,
+          row.stamp_count,
+        );
+      }
+      await this.database.runAsync(
+        `INSERT INTO local_sync_state (scope, last_synced_at) VALUES (?, ?)
+         ON CONFLICT(scope) DO UPDATE SET last_synced_at = excluded.last_synced_at`,
+        rankingSyncScope(eventoId),
+        syncedAt,
+      );
+    });
+  }
+
   async markSynced(table: SyncableGamificationTable, ids: readonly UUID[]): Promise<void> {
     // El nombre de tabla se interpola: solo se aceptan las de la lista blanca.
     if (!SYNCABLE_TABLES.has(table)) {
@@ -338,6 +400,18 @@ export class GamificationRepository implements GamificationRepositoryPort {
       );
     }
   }
+}
+
+/** Copia la fila a un objeto plano (los drivers pueden devolver objetos sin prototipo). */
+function toEventRating(row: EventRating): EventRating {
+  return {
+    id: row.id,
+    evento_id: row.evento_id,
+    user_id: row.user_id,
+    stars: row.stars,
+    comment: row.comment,
+    created_at: row.created_at,
+  };
 }
 
 function toStamp(row: StampRow): PassportStamp {

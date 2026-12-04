@@ -3,7 +3,7 @@
  * `src/sync/` (Supabase), `src/lib/` (reloj, aleatoriedad, ids) y el bus de eventos.
  */
 import type { EventBus } from '../events/eventBus.ts';
-import type { GamificationEventMap } from './events.ts';
+import type { GamificationEventMap, StarRating } from './events.ts';
 import type {
   AttendeeFaction,
   Faction,
@@ -64,7 +64,29 @@ export type SyncableGamificationTable =
   | 'stand_ratings'
   | 'user_achievements'
   | 'roulette_spins'
-  | 'xp_transactions';
+  | 'xp_transactions'
+  | 'event_ratings';
+
+/** Fila de `event_ratings` (Spec 14a). `comment` ya recortado: nunca cadena vacía. */
+export interface EventRating {
+  id: UUID;
+  evento_id: UUID;
+  user_id: UUID;
+  stars: StarRating;
+  comment: string | null;
+  created_at: IsoDateTime;
+}
+
+/**
+ * Resultado por fila de una subida (Spec 14a). Las filas que no aparecen en ninguna lista
+ * (error de red, 23503…) siguen pendientes para el siguiente intento.
+ */
+export interface UploadResult {
+  /** Insertadas o ya existentes en el servidor (23505 / `ON CONFLICT DO NOTHING`). */
+  confirmed: UUID[];
+  /** Rechazadas para siempre por RLS (42501) o por un `CHECK` (23514): no se reintentan. */
+  discarded: { id: UUID; code: string }[];
+}
 
 /**
  * Persistencia local del módulo (SQLite). Toda escritura deja la fila con `synced = 0`;
@@ -102,6 +124,17 @@ export interface GamificationRepositoryPort {
   listPendingSpins(): Promise<RouletteSpin[]>;
   listPendingXpTransactions(): Promise<XpTransaction[]>;
   markSynced(table: SyncableGamificationTable, ids: readonly UUID[]): Promise<void>;
+
+  /** Valoraciones del evento con `synced = 0` (Spec 14a). */
+  listPendingEventRatings(): Promise<EventRating[]>;
+  /** `INSERT OR IGNORE` con `synced = 1` (filas bajadas por el organizador). */
+  insertDownloadedEventRatings(rows: readonly EventRating[]): Promise<void>;
+  /** Borra y vuelve a insertar el ranking del evento y fija `local_sync_state`, en una transacción. */
+  replaceRankingCache(
+    eventoId: UUID,
+    rows: readonly RemoteStandRankingRow[],
+    syncedAt: IsoDateTime,
+  ): Promise<void>;
 }
 
 /** Resolución de la trivia de un sello que ya se subió con `PENDING`. */
@@ -120,7 +153,7 @@ export interface RouletteSpinStatusUpdate {
   resolved_at: IsoDateTime | null;
 }
 
-/** Fila de la view remota `stand_ranking`. */
+/** Fila de la RPC remota `ranking_stands` (Spec 14a; antes, la view `stand_ranking`). */
 export interface RemoteStandRankingRow {
   evento_id: UUID;
   stand_id: UUID;
@@ -148,7 +181,9 @@ export interface GamificationRemotePort {
   uploadUserStamps(rows: readonly PassportStamp[]): Promise<void>;
   /** Solo actualiza filas remotas que siguen en `PENDING`. */
   updateStampTrivia(rows: readonly StampTriviaUpdate[]): Promise<void>;
-  uploadStandRatings(rows: readonly StandRating[]): Promise<void>;
+  /** Sin `evento_id`: lo fija un trigger del servidor a partir del estand (Spec 14a). */
+  uploadStandRatings(rows: readonly StandRating[]): Promise<UploadResult>;
+  uploadEventRatings(rows: readonly EventRating[]): Promise<UploadResult>;
   uploadUserAchievements(rows: readonly UserAchievement[]): Promise<void>;
   uploadRouletteSpins(rows: readonly RouletteSpin[]): Promise<void>;
   updateRouletteSpinStatus(rows: readonly RouletteSpinStatusUpdate[]): Promise<void>;
@@ -158,9 +193,18 @@ export interface GamificationRemotePort {
   downloadFactions(eventoId: UUID): Promise<Faction[]>;
   downloadStandTrivia(eventoId: UUID): Promise<StandTrivia[]>;
   downloadConfig(eventoId: UUID): Promise<GamificationConfig | null>;
+  /** RPC `ranking_stands`: media de cada estand sin exponer quién votó qué. */
   downloadStandRanking(eventoId: UUID): Promise<RemoteStandRankingRow[]>;
+  /** Todas las valoraciones del evento; RLS solo se las da al ADMIN organizador. */
+  downloadEventRatings(eventoId: UUID): Promise<EventRating[]>;
   downloadFactionScores(eventoId: UUID): Promise<RemoteFactionScoreRow[]>;
 }
+
+/** Parte del servidor que usa hoy `syncGamification` (Spec 14a: solo valoraciones). */
+export type RatingsRemotePort = Pick<
+  GamificationRemotePort,
+  'uploadStandRatings' | 'uploadEventRatings' | 'downloadStandRanking' | 'downloadEventRatings'
+>;
 
 /**
  * Puerto de consulta, de solo lectura, para la pantalla de Ranking y el Dashboard de

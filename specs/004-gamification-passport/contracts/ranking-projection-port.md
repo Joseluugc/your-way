@@ -45,11 +45,13 @@ export interface IRankingProjectionPort {
 - Los métodos nunca acceden a la red: devuelven la última proyección guardada en local, combinada con los datos locales aún no sincronizados del propio dispositivo (valoraciones y XP pendientes), para que el asistente vea su aportación al momento.
 - `getLastUpdatedAt` permite a la UI mostrar «Actualizado a las HH:MM».
 
-## Origen remoto (views Supabase)
+## Origen remoto (Supabase)
 
 ```sql
--- stand_ranking: una fila por estand con bayesian_score, average_stars, rating_count, stamp_count
--- faction_scores: una fila por facción con total_xp, member_count
+-- RPC ranking_stands(p_evento_id) (Spec 14a, 0012_valoraciones.sql): una fila por estand no borrado
+--   con bayesian_score (m = 5), average_stars (NULL sin valoraciones), rating_count y stamp_count.
+--   Solo para el organizador y los miembros activos (42501 al resto); nunca devuelve user_id.
+-- view faction_scores: una fila por facción con total_xp, member_count (pendiente, T066).
 ```
 
-La sync baja ambas views por `evento_id` y reemplaza `ranking_cache` / `faction_score_cache` en una transacción.
+`syncGamification` (`src/domain/gamification/syncGamification.ts`) llama a la RPC con el evento activo y reemplaza `ranking_cache` de ese evento en una transacción, junto con `local_sync_state (scope = 'gamification_ranking:<eventoId>')`: si la bajada falla, la caché anterior queda intacta. Se sustituyó la view `stand_ranking` porque el SELECT de `stand_ratings` está cerrado a las filas propias (Spec 14a). `faction_score_cache` aún no se rellena.

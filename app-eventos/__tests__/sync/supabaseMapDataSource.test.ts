@@ -17,6 +17,8 @@ let mockUpsertError: { message: string } | null = null;
 let mockInsertError: { message: string } | null = null;
 let mockUpdateError: { message: string } | null = null;
 let mockRpcError: { message: string } | null = null;
+// Error de lectura por tabla (p. ej. `stand_retos` sin crear: PGRST205).
+const mockTableErrors: Record<string, { code: string; message: string }> = {};
 let mockRpcData: unknown = { resultado: 'borrado', deleted_at: '2026-12-01T10:00:00.000Z' };
 
 jest.mock('../../src/lib/supabase', () => {
@@ -49,6 +51,9 @@ jest.mock('../../src/lib/supabase', () => {
     is() {
       return this;
     }
+    order() {
+      return this;
+    }
     insert(rows: Row[]) {
       mockInserts.push({ table: this.table, rows });
       return Promise.resolve({ error: mockInsertError });
@@ -72,7 +77,7 @@ jest.mock('../../src/lib/supabase', () => {
       }
       return Promise.resolve({
         data: this.updateValues && mockUpdateError ? [] : rows.slice(this.from, this.to + 1),
-        error: this.updateValues ? mockUpdateError : null,
+        error: this.updateValues ? mockUpdateError : (mockTableErrors[this.table] ?? null),
       }).then(resolve);
     }
   }
@@ -360,5 +365,150 @@ describe('[US-03.4] adaptador remoto del plano (SupabaseMapDataSource)', () => {
     expect(mockUpserts[0].rows[0]).not.toHaveProperty('sync_status');
     expect(mockUpserts[0].rows[0]).not.toHaveProperty('updated_at');
     expect(mockUpserts[0].rows[0]).not.toHaveProperty('creado_por');
+  });
+});
+
+// Spec 13: retos de los stands en el snapshot del mapa.
+describe('[US-13.2] retos de los stands (SupabaseMapDataSource)', () => {
+  const source = new SupabaseMapDataSource();
+  const RETO = 'e1300000-0000-4000-8000-000000000001';
+  const remoteReto = (extra: Row = {}): Row => ({
+    id: RETO,
+    evento_id: DEMO_STANDS[0].evento_id,
+    stand_id: DEMO_STANDS[0].id,
+    tipo: 'CUESTIONARIO',
+    preguntas_json: [{ enunciado: '¿Qué vende?', opciones: ['Robots', 'Libros'], correcta: 0 }],
+    aciertos_minimos: 1,
+    segundos_por_pregunta: null,
+    minijuego_id: null,
+    puntuacion_minima: null,
+    limite_segundos: null,
+    creado_por: DEMO_STANDS[0].owner_id,
+    created_at: '2026-12-04T08:00:00.000Z',
+    updated_at: '2026-12-04T08:30:00.000Z',
+    deleted_at: null,
+    ...extra,
+  });
+
+  beforeEach(() => {
+    for (const key of Object.keys(mockTables)) delete mockTables[key];
+    for (const key of Object.keys(mockTableErrors)) delete mockTableErrors[key];
+    mockUpserts.length = 0;
+    mockUpsertError = null;
+    mockTables.stands = [];
+    mockTables.zones = [];
+    mockTables.access_logs = [];
+    mockTables.users = [];
+    mockTables.evento_miembros = [];
+  });
+
+  it('[US-13.2] baja los retos con sus metadatos', async () => {
+    mockTables.stand_retos = [remoteReto()];
+
+    const snapshot = await source.fetchSnapshot();
+
+    expect(snapshot.stand_retos).toEqual([
+      {
+        reto: {
+          id: RETO,
+          standId: DEMO_STANDS[0].id,
+          tipo: 'CUESTIONARIO',
+          preguntas: [{ enunciado: '¿Qué vende?', opciones: ['Robots', 'Libros'], correcta: 0 }],
+          aciertosMinimos: 1,
+          segundosPorPregunta: null,
+        },
+        eventoId: DEMO_STANDS[0].evento_id,
+        creadoPor: DEMO_STANDS[0].owner_id,
+        createdAt: '2026-12-04T08:00:00.000Z',
+        updatedAt: '2026-12-04T08:30:00.000Z',
+        deletedAt: null,
+      },
+    ]);
+  });
+
+  it('[US-13.2] omite un reto remoto inválido sin abortar la sincronización', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockTables.stand_retos = [remoteReto({ tipo: 'RULETA' }), remoteReto({ id: 'no-es-uuid' })];
+
+    const snapshot = await source.fetchSnapshot();
+
+    expect(snapshot.stand_retos).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+  });
+
+  it('[US-13.2] sin la tabla stand_retos en el servidor, el snapshot no trae retos', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockTableErrors.stand_retos = { code: 'PGRST205', message: 'no existe' };
+
+    const snapshot = await source.fetchSnapshot();
+
+    expect(snapshot).not.toHaveProperty('stand_retos');
+    warn.mockRestore();
+  });
+
+  it('[US-13.2] otro error al leer stand_retos aborta la sincronización', async () => {
+    mockTableErrors.stand_retos = { code: '42501', message: 'permiso denegado' };
+
+    await expect(source.fetchSnapshot()).rejects.toThrow(/stand_retos/);
+  });
+
+  it('[US-13.2] sube los retos sin creado_por ni marcas de tiempo del servidor', async () => {
+    await source.upsertRetos([
+      {
+        reto: {
+          id: RETO,
+          standId: DEMO_STANDS[0].id,
+          tipo: 'MINIJUEGO',
+          minijuegoId: 'caida',
+          puntuacionMinima: 40,
+          limiteSegundos: 60,
+        },
+        eventoId: DEMO_STANDS[0].evento_id,
+        creadoPor: DEMO_STANDS[0].owner_id,
+        createdAt: '2026-12-04T08:00:00.000Z',
+        updatedAt: '2026-12-04T08:30:00.000Z',
+        deletedAt: null,
+      },
+    ]);
+
+    expect(mockUpserts).toEqual([
+      {
+        table: 'stand_retos',
+        rows: [
+          {
+            id: RETO,
+            evento_id: DEMO_STANDS[0].evento_id,
+            stand_id: DEMO_STANDS[0].id,
+            tipo: 'MINIJUEGO',
+            preguntas_json: null,
+            aciertos_minimos: null,
+            segundos_por_pregunta: null,
+            minijuego_id: 'caida',
+            puntuacion_minima: 40,
+            limite_segundos: 60,
+            deleted_at: null,
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('[US-13.2] un error al subir los retos se propaga', async () => {
+    mockUpsertError = { message: 'RLS' };
+
+    await expect(source.upsertRetos([])).resolves.toBeUndefined();
+    await expect(
+      source.upsertRetos([
+        {
+          reto: { id: RETO, standId: DEMO_STANDS[0].id, tipo: 'MINIJUEGO', minijuegoId: 'caida', puntuacionMinima: 1, limiteSegundos: null },
+          eventoId: DEMO_STANDS[0].evento_id,
+          creadoPor: null,
+          createdAt: '2026-12-04T08:00:00.000Z',
+          updatedAt: '2026-12-04T08:00:00.000Z',
+          deletedAt: null,
+        },
+      ]),
+    ).rejects.toThrow(/retos pendientes/);
   });
 });

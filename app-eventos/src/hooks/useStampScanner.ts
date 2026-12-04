@@ -2,8 +2,10 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { NfcTagRepository } from '../database/NfcTagRepository';
+import { RetoRepository } from '../database/RetoRepository';
 import { StampRepository } from '../database/StampRepository';
 import type { StampedStand } from '../domain/gamification/stamp';
+import type { RetoStand } from '../domain/retos/reto';
 import {
   describeStampScan,
   processStampScan,
@@ -14,9 +16,19 @@ import { playHaptic } from '../lib/haptics';
 import { useAuth } from '../providers/AuthProvider';
 import { useNfcReader } from '../providers/NfcReaderProvider';
 
+/** Reto que el asistente debe superar antes del sello (Spec 13). */
+export interface RetoPendiente {
+  stand: StampedStand;
+  reto: RetoStand;
+  intentosRestantes: number;
+}
+
 /**
  * Escáner de sellos (TASK-22): lee el punto NFC de un estand (real o simulado) y guarda el
  * sello en SQLite. No usa la red, así que funciona en modo avión.
+ *
+ * Spec 13: si el estand tiene un reto sin superar, no se sella y `retoPendiente` indica qué reto
+ * jugar y cuántos intentos quedan; la pantalla del reto lo abre y lo cierra con `cerrarReto`.
  */
 export function useStampScanner() {
   const database = useSQLiteContext();
@@ -33,6 +45,7 @@ export function useStampScanner() {
    * `cerrarValoracion`. Si no se valora, queda «sin valorar» en el pasaporte.
    */
   const [standParaValorar, setStandParaValorar] = useState<StampedStand | null>(null);
+  const [retoPendiente, setRetoPendiente] = useState<RetoPendiente | null>(null);
 
   const player = perfil?.evento ? { userId: perfil.id, eventoId: perfil.evento.id } : null;
   const userId = player?.userId;
@@ -51,6 +64,7 @@ export function useStampScanner() {
       reader,
       tags: new NfcTagRepository(database),
       stamps: new StampRepository(database),
+      retos: new RetoRepository(database),
     }),
     [reader, database],
   );
@@ -60,6 +74,7 @@ export function useStampScanner() {
     setScanning(true);
     setError(null);
     setResult(null);
+    setRetoPendiente(null);
     try {
       const outcome = await processStampScan(deps, { userId, eventoId });
       if (!mounted.current) return;
@@ -67,6 +82,9 @@ export function useStampScanner() {
       setResult(next);
       if (outcome.kind === 'NEW_STAMP') {
         setStandParaValorar(outcome.stand);
+      }
+      if (outcome.kind === 'CHALLENGE_REQUIRED') {
+        setRetoPendiente({ stand: outcome.stand, reto: outcome.reto, intentosRestantes: outcome.intentosRestantes });
       }
       if (next) {
         // Las tres vías a la vez (Spec 06): texto en pantalla, vibración y lector de pantalla.
@@ -86,6 +104,7 @@ export function useStampScanner() {
 
   const clearResult = useCallback(() => setResult(null), []);
   const cerrarValoracion = useCallback(() => setStandParaValorar(null), []);
+  const cerrarReto = useCallback(() => setRetoPendiente(null), []);
 
   return {
     /** Solo un asistente con evento activo puede sellar. */
@@ -98,5 +117,8 @@ export function useStampScanner() {
     clearResult,
     standParaValorar,
     cerrarValoracion,
+    /** Reto que hay que superar para el sello del último estand escaneado (Spec 13). */
+    retoPendiente,
+    cerrarReto,
   };
 }

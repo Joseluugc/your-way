@@ -1,4 +1,5 @@
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import type { StampScanTone } from '../domain/nfc/stampScan';
 import { useStampScanner } from '../hooks/useStampScanner';
 
@@ -22,7 +23,16 @@ const TONE: Record<StampScanTone, { background: string; border: string; text: st
  * consigue su sello. Con el adaptador simulado se prueba en Expo Go y en web.
  */
 export default function ScannerScreen() {
-  const { canUse, scanning, result, error, scan, cancel, clearResult } = useStampScanner();
+  const { canUse, scanning, result, error, scan, cancel, clearResult, retoPendiente, cerrarReto } = useStampScanner();
+
+  // Spec 13: el reto se juega en su pantalla; al volver, el escáner queda listo para otro estand.
+  const empezarReto = () => {
+    if (!retoPendiente) return;
+    const standId = retoPendiente.stand.id;
+    cerrarReto();
+    clearResult();
+    router.push({ pathname: '/reto/[standId]', params: { standId } });
+  };
 
   if (!canUse) {
     return (
@@ -71,6 +81,16 @@ export default function ScannerScreen() {
           </View>
           {/* TASK-53: tras un sello nuevo, aquí se abrirá `ValorarStandModal` con el estand de
               `standParaValorar` (useStampScanner) y `cerrarValoracion` como «Ahora no». */}
+          {retoPendiente ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Empezar el reto de ${retoPendiente.stand.name}`}
+              onPress={empezarReto}
+              style={styles.challengeButton}
+            >
+              <Text style={styles.challengeButtonText}>Empezar reto</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Escanear otro estand"
@@ -117,6 +137,15 @@ export default function ScannerScreen() {
 }
 
 const styles = StyleSheet.create({
+  challengeButton: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    backgroundColor: COLORS.primary,
+  },
+  challengeButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
   screen: { flex: 1, backgroundColor: COLORS.background },
   container: { padding: 16, gap: 16 },
   centered: {

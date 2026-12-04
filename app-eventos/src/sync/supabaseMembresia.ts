@@ -41,7 +41,7 @@ export class SupabaseMembresia implements MembresiaRemotePort {
   async listarMiembros(eventoId: string): Promise<MiembroEvento[]> {
     const { data, error } = await supabase
       .from('evento_miembros')
-      .select('user_id, rol, users!inner(name)')
+      .select('user_id, rol, users!inner(name, email)')
       .eq('evento_id', eventoId)
       .is('deleted_at', null);
     if (error) throw error;
@@ -69,12 +69,17 @@ export class SupabaseMembresia implements MembresiaRemotePort {
 
 function aMiembro(fila: { user_id: unknown; rol: unknown; users: unknown }): MiembroEvento {
   const usuario: unknown = Array.isArray(fila.users) ? fila.users[0] : fila.users;
-  const nombre =
-    typeof usuario === 'object' && usuario !== null ? (usuario as Record<string, unknown>).name : undefined;
+  const datos = typeof usuario === 'object' && usuario !== null ? (usuario as Record<string, unknown>) : {};
+  const nombre = datos.name;
   if (typeof fila.user_id !== 'string' || typeof nombre !== 'string' || !esRolEvento(fila.rol)) {
     throw new Error('La fila de evento_miembros no tiene la forma esperada.');
   }
-  return { userId: fila.user_id, nombre, rol: fila.rol };
+  return {
+    userId: fila.user_id,
+    nombre,
+    rol: fila.rol,
+    ...(typeof datos.email === 'string' ? { email: datos.email } : {}),
+  };
 }
 
 /** Instancia única que usan los hooks de la app. */

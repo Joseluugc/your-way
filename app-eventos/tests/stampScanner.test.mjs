@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { NfcTagRepository } from '../src/database/NfcTagRepository.ts';
 import { RatingRepository } from '../src/database/RatingRepository.ts';
+import { RetoRepository } from '../src/database/RetoRepository.ts';
 import { StampRepository } from '../src/database/StampRepository.ts';
 import { DEMO_EVENTO, DEMO_NFC_TAGS, DEMO_STANDS, DEMO_USERS } from '../src/database/demoSeedData.ts';
 import { initializeAppDatabase } from '../src/database/initializeDatabase.ts';
@@ -37,7 +38,12 @@ const count = (sqlite, sql, ...params) => sqlite.prepare(sql).get(...params).n;
 /** Escaneo con el lector simulado, eligiendo la etiqueta `uid` (o cancelando con `null`). */
 async function scanWith(database, uid) {
   const reader = createSimulatedNfcReader();
-  const deps = { reader, tags: new NfcTagRepository(database), stamps: new StampRepository(database) };
+  const deps = {
+    reader,
+    tags: new NfcTagRepository(database),
+    stamps: new StampRepository(database),
+    retos: new RetoRepository(database),
+  };
   const pending = processStampScan(deps, PLAYER);
   if (uid === null) await reader.cancel();
   else reader.choose(uid);
@@ -48,7 +54,7 @@ async function scanWith(database, uid) {
 
 test('decideStamp exige un estand activo del evento y detecta el sello repetido', () => {
   const stand = { id: 's1', name: 'Tech', evento_id: 'e1' };
-  const stamp = createStamp({ id: 'x', userId: 'u', standId: 's1', eventoId: 'e1', scannedAt: 't', hasTrivia: false });
+  const stamp = createStamp({ id: 'x', userId: 'u', standId: 's1', eventoId: 'e1', scannedAt: 't' });
   assert.equal(decideStamp(null, 'e1', null), 'STAND_UNAVAILABLE');
   assert.equal(decideStamp({ ...stand, evento_id: 'e2' }, 'e1', null), 'STAND_UNAVAILABLE');
   assert.equal(decideStamp({ ...stand, deleted_at: '2026-12-01T00:00:00Z' }, 'e1', null), 'STAND_UNAVAILABLE');
@@ -56,11 +62,11 @@ test('decideStamp exige un estand activo del evento y detecta el sello repetido'
   assert.equal(decideStamp(stand, 'e1', null), 'NEW_STAMP');
 });
 
-test('createStamp deja la trivia PENDING solo si el estand tiene pregunta', () => {
-  const base = { id: 'x', userId: 'u', standId: 's', eventoId: 'e', scannedAt: 't' };
-  assert.equal(createStamp({ ...base, hasTrivia: true }).trivia_result, 'PENDING');
-  assert.equal(createStamp({ ...base, hasTrivia: false }).trivia_result, 'SKIPPED');
-  assert.equal(createStamp({ ...base, hasTrivia: false }).applied_multiplier, 1);
+test('[US-13.5] createStamp ya no usa la trivia: siempre SKIPPED y sin multiplicador', () => {
+  const stamp = createStamp({ id: 'x', userId: 'u', standId: 's', eventoId: 'e', scannedAt: 't' });
+  assert.equal(stamp.trivia_result, 'SKIPPED');
+  assert.equal(stamp.trivia_answered_at, null);
+  assert.equal(stamp.applied_multiplier, 1);
 });
 
 // --- StampRepository con SQLite real ---------------------------------------------------

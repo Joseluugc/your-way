@@ -15,6 +15,8 @@ export interface MiembroEvento {
   userId: string;
   nombre: string;
   rol: RolEvento;
+  /** Para guardar al expositor en el `users` local al asignarlo a un stand (Spec 13). */
+  email?: string;
 }
 
 /**

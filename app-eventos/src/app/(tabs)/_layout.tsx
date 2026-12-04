@@ -9,7 +9,7 @@ import { useAuth } from '../../providers/AuthProvider';
  * Pestañas según el perfil (Spec 08, US-08.4; Spec 09b). `Tabs.Protected` impide además abrir por
  * URL una ruta de otro perfil: se redirige a la pestaña inicial (Resumen o Pasaporte). Es solo
  * UX; la autorización real es RLS.
- * ADMIN y STAFF del evento: Resumen, Mapa y Puertas. ATTENDEE, VIP y EXHIBITOR: Pasaporte,
+ * ADMIN y STAFF del evento: Resumen, Mapa y Puertas. EXHIBITOR: además, Mi stand (Spec 13). ATTENDEE, VIP y EXHIBITOR: Pasaporte,
  * Escáner y Mapa. El orden de declaración es el orden de la barra (ver `pestanasPorPerfil`).
  */
 export default function TabsLayout() {
@@ -52,6 +52,13 @@ export default function TabsLayout() {
           name="mapa"
           options={{ title: 'Mapa', tabBarLabel: 'Mapa', tabBarIcon: icono({ ios: 'map', android: 'map', web: 'map' }) }}
         />
+      {/* Spec 13: el EXHIBITOR configura el reto de sus stands. */}
+      <Tabs.Protected guard={pestanas.includes('mi-stand')} redirectTo="/pasaporte">
+        <Tabs.Screen
+          name="mi-stand"
+          options={{ title: 'Mi stand', tabBarLabel: 'Mi stand', tabBarIcon: icono({ ios: 'storefront', android: 'storefront', web: 'storefront' }) }}
+        />
+      </Tabs.Protected>
       <Tabs.Protected guard={pestanas.includes('puertas')} redirectTo="/pasaporte">
         <Tabs.Screen
           name="puertas"
@@ -65,6 +72,16 @@ export default function TabsLayout() {
           title: 'NFC',
           tabBarLabel: 'NFC',
           tabBarIcon: icono({ ios: 'sensor.tag.radiowaves.forward', android: 'nfc', web: 'nfc' }),
+          href: __DEV__ ? undefined : null,
+        }}
+      />
+      {/* Prueba de los minijuegos del reto (Spec 13b): solo visible en desarrollo. */}
+      <Tabs.Screen
+        name="minijuegos"
+        options={{
+          title: 'Minijuegos',
+          tabBarLabel: 'Juegos',
+          tabBarIcon: icono({ ios: 'gamecontroller', android: 'sports_esports', web: 'sports_esports' }),
           href: __DEV__ ? undefined : null,
         }}
       />

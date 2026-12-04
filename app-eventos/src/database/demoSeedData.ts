@@ -6,10 +6,12 @@
  * `tests/demoSeed.test.mjs` falla si ambos divergen.
  *
  * Los UUID siguen el formato v4 (versión 4, variante 8) con un prefijo por entidad:
- * d1 = usuarios, d2 = zonas, d3 = estands, d4 = etiquetas NFC, d6 = registros de acceso.
+ * d1 = usuarios, d2 = zonas, d3 = estands, d4 = etiquetas NFC, d6 = registros de acceso,
+ * d7 = retos de los estands (Spec 13).
  */
 import { MAP_SEED_EVENTS } from '../domain/map/mapMockData.ts';
 import type { AccessLog, UserRole } from '../domain/map/mapTypes.ts';
+import type { RetoStand } from '../domain/retos/reto.ts';
 
 export type NfcTagType = 'USER_WRISTBAND' | 'STAND_POINT' | 'ZONE_CHECKPOINT';
 
@@ -96,6 +98,34 @@ export const DEMO_STANDS: DemoStand[] = [
   { id: uuid('d3', 2), name: 'AI & Data Lab', owner_id: EXHIBITOR_ID, map_x: 42, map_y: 74, evento_id: DEMO_EVENTO.id, zone_id: uuid('d2', 1) },
   { id: uuid('d3', 3), name: 'Rincón Sostenible', owner_id: null, map_x: 66, map_y: 60, evento_id: DEMO_EVENTO.id, zone_id: uuid('d2', 1) },
   { id: uuid('d3', 4), name: 'Lounge Partners', owner_id: null, map_x: 84, map_y: 78, evento_id: DEMO_EVENTO.id, zone_id: uuid('d2', 2) },
+];
+
+/**
+ * Retos de la demo (Spec 13): un cuestionario en «AI & Data Lab» (de Carlos, que puede editarlo
+ * desde «Mi stand») y un minijuego en «Rincón Sostenible». «Tech Solutions» y «Lounge Partners»
+ * no tienen reto: se sellan al escanearlos.
+ */
+export const DEMO_RETOS: RetoStand[] = [
+  {
+    id: uuid('d7', 1),
+    standId: uuid('d3', 2),
+    tipo: 'CUESTIONARIO',
+    preguntas: [
+      { enunciado: '¿Qué significa IA?', opciones: ['Inteligencia artificial', 'Internet avanzado', 'Interfaz automática'], correcta: 0 },
+      { enunciado: '¿Qué lenguaje se usa más en ciencia de datos?', opciones: ['COBOL', 'Python', 'Pascal', 'Fortran'], correcta: 1 },
+      { enunciado: '¿Qué es un dataset?', opciones: ['Un conjunto de datos', 'Un tipo de procesador'], correcta: 0 },
+    ],
+    aciertosMinimos: 2,
+    segundosPorPregunta: 20,
+  },
+  {
+    id: uuid('d7', 2),
+    standId: uuid('d3', 3),
+    tipo: 'MINIJUEGO',
+    minijuegoId: 'serpentina',
+    puntuacionMinima: 50,
+    limiteSegundos: 90,
+  },
 ];
 
 /** Número de un UUID de la demo (sus últimas 12 cifras). */

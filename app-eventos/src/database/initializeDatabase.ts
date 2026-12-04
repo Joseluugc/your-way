@@ -10,6 +10,7 @@ import {
   DEMO_ACCESS_LOGS,
   DEMO_EVENTO,
   DEMO_NFC_TAGS,
+  DEMO_RETOS,
   DEV_USERS_WITHOUT_WRISTBAND,
   DEMO_STANDS,
   DEMO_USERS,
@@ -821,6 +822,59 @@ const MIGRATIONS: string[] = [
     DROP TABLE user_achievements_v17;
     CREATE INDEX idx_user_achievements_synced ON user_achievements(synced);
   `,
+  // 19 (Spec 13; `user_version` 18): retos de los stands e intentos de los asistentes.
+  // `stand_retos` sigue el patrón PENDING/SYNCED de stands y salas. `reto_intentos` solo se
+  // sube: un intento nace `ABANDONADO` y `en_curso = 1` al empezar, y se cierra al terminar.
+  // Sin FK: el `users` local no guarda a todos y los retos pueden bajar antes que sus stands.
+  `
+    CREATE TABLE stand_retos (
+      id TEXT PRIMARY KEY NOT NULL,
+      evento_id TEXT NOT NULL,
+      stand_id TEXT NOT NULL,
+      tipo TEXT NOT NULL CHECK (tipo IN ('CUESTIONARIO', 'MINIJUEGO')),
+      preguntas_json TEXT,
+      aciertos_minimos INTEGER,
+      segundos_por_pregunta INTEGER CHECK (segundos_por_pregunta BETWEEN 5 AND 120),
+      minijuego_id TEXT,
+      puntuacion_minima INTEGER CHECK (puntuacion_minima > 0),
+      limite_segundos INTEGER CHECK (limite_segundos BETWEEN 10 AND 600),
+      creado_por TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT,
+      sync_status TEXT NOT NULL DEFAULT 'SYNCED' CHECK (sync_status IN ('PENDING', 'SYNCED')),
+      CHECK (
+        (tipo = 'CUESTIONARIO'
+          AND json_valid(preguntas_json) AND json_type(preguntas_json) = 'array'
+          AND json_array_length(preguntas_json) BETWEEN 1 AND 10
+          AND aciertos_minimos BETWEEN 1 AND json_array_length(preguntas_json)
+          AND minijuego_id IS NULL AND puntuacion_minima IS NULL AND limite_segundos IS NULL)
+        OR
+        (tipo = 'MINIJUEGO'
+          AND minijuego_id IS NOT NULL AND puntuacion_minima IS NOT NULL
+          AND preguntas_json IS NULL AND aciertos_minimos IS NULL AND segundos_por_pregunta IS NULL)
+      )
+    );
+    CREATE UNIQUE INDEX idx_stand_retos_stand_activo ON stand_retos(stand_id) WHERE deleted_at IS NULL;
+    CREATE INDEX idx_stand_retos_evento ON stand_retos(evento_id);
+    CREATE INDEX idx_stand_retos_sync ON stand_retos(sync_status);
+
+    CREATE TABLE reto_intentos (
+      id TEXT PRIMARY KEY NOT NULL,
+      reto_id TEXT NOT NULL,
+      stand_id TEXT NOT NULL,
+      evento_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      resultado TEXT NOT NULL CHECK (resultado IN ('SUPERADO', 'FALLADO', 'ABANDONADO')),
+      aciertos INTEGER CHECK (aciertos >= 0),
+      puntuacion INTEGER CHECK (puntuacion >= 0),
+      created_at TEXT NOT NULL,
+      en_curso INTEGER NOT NULL DEFAULT 1 CHECK (en_curso IN (0, 1)),
+      synced INTEGER NOT NULL DEFAULT 0 CHECK (synced IN (0, 1))
+    );
+    CREATE INDEX idx_reto_intentos_user_stand ON reto_intentos(user_id, stand_id);
+    CREATE INDEX idx_reto_intentos_subida ON reto_intentos(synced, en_curso);
+  `,
 ];
 
 /**
@@ -949,6 +1003,9 @@ export async function seedBaseMapData(database: SQLiteDatabase): Promise<void> {
  * Usa los mismos UUID fijos que `supabase/seed.sql` (fuente: `demoSeedData.ts`).
  * Idempotente: `INSERT OR IGNORE` por clave primaria.
  */
+/** Fecha fija de los retos de la demo en local (en Supabase la pone el servidor al sembrar). */
+const DEMO_SEED_TIMESTAMP = '2026-12-04T00:00:00.000Z';
+
 export async function seedDevData(database: SQLiteDatabase): Promise<void> {
   await database.withTransactionAsync(async () => {
     await database.runAsync(
@@ -1009,6 +1066,31 @@ export async function seedDevData(database: SQLiteDatabase): Promise<void> {
         stand.map_y,
         stand.evento_id,
         stand.zone_id,
+      );
+    }
+
+    // Spec 13: retos de la demo, también ya en Supabase tras seed.sql. Fecha fija: no es un cambio local.
+    for (const reto of DEMO_RETOS) {
+      const cuestionario = reto.tipo === 'CUESTIONARIO' ? reto : null;
+      const minijuego = reto.tipo === 'MINIJUEGO' ? reto : null;
+      await database.runAsync(
+        `INSERT OR IGNORE INTO stand_retos (
+           id, evento_id, stand_id, tipo, preguntas_json, aciertos_minimos, segundos_por_pregunta,
+           minijuego_id, puntuacion_minima, limite_segundos, creado_por, created_at, updated_at,
+           deleted_at, sync_status
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL, 'SYNCED')`,
+        reto.id,
+        DEMO_EVENTO.id,
+        reto.standId,
+        reto.tipo,
+        cuestionario ? JSON.stringify(cuestionario.preguntas) : null,
+        cuestionario?.aciertosMinimos ?? null,
+        cuestionario?.segundosPorPregunta ?? null,
+        minijuego?.minijuegoId ?? null,
+        minijuego?.puntuacionMinima ?? null,
+        minijuego?.limiteSegundos ?? null,
+        DEMO_SEED_TIMESTAMP,
+        DEMO_SEED_TIMESTAMP,
       );
     }
 

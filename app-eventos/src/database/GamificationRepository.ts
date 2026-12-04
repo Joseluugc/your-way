@@ -22,7 +22,6 @@ import {
   type RouletteWeights,
   type SpinStatus,
   type StandRating,
-  type StandTrivia,
   type TriviaResult,
   type UserAchievement,
   type UUID,
@@ -30,6 +29,7 @@ import {
   type XpTransaction,
   type IsoDateTime,
 } from '../domain/gamification/types.ts';
+import type { RetoIntento } from '../domain/retos/sincronizacion.ts';
 import { RatingRepository } from './RatingRepository.ts';
 
 /** Máximo de ids por `UPDATE … IN (…)`, por debajo del límite de variables de SQLite. */
@@ -43,6 +43,7 @@ const SYNCABLE_TABLES: ReadonlySet<SyncableGamificationTable> = new Set<Syncable
   'roulette_spins',
   'xp_transactions',
   'event_ratings',
+  'reto_intentos',
 ]);
 
 // Los CHECK de la migración nº 4 garantizan los dominios de las columnas de texto,
@@ -57,15 +58,6 @@ interface StampRow {
   applied_multiplier: number;
   trivia_result: TriviaResult;
   trivia_answered_at: string | null;
-}
-
-interface TriviaRow {
-  id: string;
-  stand_id: string;
-  question: string;
-  options_json: string;
-  correct_option_index: number;
-  bonus_xp: number;
 }
 
 interface RatingRow {
@@ -219,15 +211,6 @@ export class GamificationRepository implements GamificationRepositoryPort {
     );
   }
 
-  async getTrivia(standId: UUID): Promise<StandTrivia | null> {
-    const row = await this.database.getFirstAsync<TriviaRow>(
-      `SELECT id, stand_id, question, options_json, correct_option_index, bonus_xp
-       FROM stand_trivia
-       WHERE stand_id = ?`,
-      standId,
-    );
-    return row ? toTrivia(row) : null;
-  }
 
   getRating(userId: UUID, standId: UUID): Promise<StandRating | null> {
     return this.ratings.getRating(userId, standId);
@@ -339,6 +322,15 @@ export class GamificationRepository implements GamificationRepositoryPort {
     return rows.map(toEventRating);
   }
 
+  /** Solo los intentos cerrados: uno en curso aún puede cambiar de resultado (Spec 13). */
+  async listPendingRetoIntentos(): Promise<RetoIntento[]> {
+    const rows = await this.database.getAllAsync<RetoIntento>(
+      `SELECT id, reto_id, stand_id, evento_id, user_id, resultado, aciertos, puntuacion, created_at
+       FROM reto_intentos WHERE synced = 0 AND en_curso = 0 ORDER BY created_at, id`,
+    );
+    return rows.map((row) => ({ ...row }));
+  }
+
   async insertDownloadedEventRatings(rows: readonly EventRating[]): Promise<void> {
     if (rows.length === 0) return;
     await this.database.withTransactionAsync(async () => {
@@ -426,36 +418,6 @@ function toStamp(row: StampRow): PassportStamp {
     trivia_result: row.trivia_result,
     trivia_answered_at: row.trivia_answered_at,
   };
-}
-
-/** Una trivia con opciones corruptas se trata como inexistente (el sello queda `SKIPPED`). */
-function toTrivia(row: TriviaRow): StandTrivia | null {
-  const options = parseTriviaOptions(row.options_json);
-  const index = row.correct_option_index;
-  if (!options || (index !== 0 && index !== 1 && index !== 2)) {
-    console.warn(`La trivia del estand ${row.stand_id} tiene un formato inválido; se omite.`);
-    return null;
-  }
-  return {
-    id: row.id,
-    stand_id: row.stand_id,
-    question: row.question,
-    options,
-    correct_option_index: index,
-    bonus_xp: row.bonus_xp,
-  };
-}
-
-function parseTriviaOptions(json: string): [string, string, string] | null {
-  const value = parseJson(json);
-  if (
-    !Array.isArray(value) ||
-    value.length !== 3 ||
-    !value.every((option): option is string => typeof option === 'string' && option.trim() !== '')
-  ) {
-    return null;
-  }
-  return [value[0], value[1], value[2]];
 }
 
 /** Pesos inválidos (no enteros, negativos o que no suman 100) → valores por defecto. */

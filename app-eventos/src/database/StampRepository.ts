@@ -1,13 +1,17 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { completarReto, type CompletarRetoInput } from '../domain/gamification/completarReto.ts';
 import type { ClockPort, IdGeneratorPort } from '../domain/gamification/ports.ts';
 import {
+  previewStamp,
   stampStand,
+  type StampPreview,
   type StampStandInput,
   type StampStandResult,
 } from '../domain/gamification/stamp.ts';
 import type { PassportStamp, UUID } from '../domain/gamification/types.ts';
 import { cryptoIds, systemClock } from '../lib/systemAdapters.ts';
 import { GamificationRepository } from './GamificationRepository.ts';
+import { RetoRepository } from './RetoRepository.ts';
 
 /**
  * `UNIQUE (user_id, stand_id)` de `user_stamps` (mismo texto en expo-sqlite y node:sqlite).
@@ -26,6 +30,7 @@ function isUniqueViolation(error: unknown): boolean {
  */
 export class StampRepository {
   private readonly gamification: GamificationRepository;
+  private readonly retos: RetoRepository;
   private readonly ids: IdGeneratorPort;
   private readonly clock: ClockPort;
 
@@ -35,6 +40,7 @@ export class StampRepository {
     clock: ClockPort = systemClock,
   ) {
     this.gamification = new GamificationRepository(database);
+    this.retos = new RetoRepository(database, clock, ids);
     this.ids = ids;
     this.clock = clock;
   }
@@ -52,6 +58,25 @@ export class StampRepository {
       // La transacción se deshizo: se repite y ahora encuentra el sello que ganó la carrera.
       return stampStand(deps, input);
     }
+  }
+
+  /**
+   * Reto superado (Spec 13): cierra el intento como `SUPERADO` y sella, en una transacción.
+   * Si otra lectura selló a la vez, se repite: el intento vuelve a estar en curso tras el rollback.
+   */
+  async completarReto(input: CompletarRetoInput): Promise<StampStandResult> {
+    const deps = { repository: this.gamification, ids: this.ids, clock: this.clock, intentos: this.retos };
+    try {
+      return await completarReto(deps, input);
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      return completarReto(deps, input);
+    }
+  }
+
+  /** Qué pasaría al sellar, sin escribir (Spec 13: antes se comprueba el reto). */
+  previewStamp(input: StampStandInput): Promise<StampPreview> {
+    return previewStamp(this.gamification, input);
   }
 
   getStamp(userId: UUID, standId: UUID): Promise<PassportStamp | null> {

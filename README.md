@@ -32,6 +32,8 @@ Todas las lecturas y cambios se guardan primero en SQLite local y se sincronizan
 | Lectura NFC (Spec 02) | 🟡 Prueba de concepto (pestaña *NFC* solo en desarrollo) |
 | Gamificación y pasaporte (Spec 04) | 🟡 Base: tablas, bus de eventos y módulo registrado; sin casos de uso |
 | Leads B2B y control de accesos (Spec 05) | 🟡 Dominio y repositorio de accesos; pantallas pendientes |
+| Retos de los stands: cuestionario o minijuego antes del sello, 3 intentos, pestaña «Mi stand» del expositor (Spec 13) | ✅ (pendiente de validar en dispositivo; migración `0013` pendiente de aplicar en Supabase) |
+| Catálogo de minijuegos del reto: serpentina y caída, sin conexión (Spec 13b) | ✅ (pendiente de validar en dispositivo; pestaña *Juegos* solo en desarrollo) |
 
 ## Stack
 
@@ -45,6 +47,7 @@ Todas las lecturas y cambios se guardan primero en SQLite local y se sincronizan
 | Mapa | `react-native-svg` |
 | Notificaciones | `expo-notifications` |
 | NFC | `react-native-nfc-manager` (requiere development build) |
+| Minijuegos | `react-native-webview` (incluido en Expo Go) con HTML empaquetado con `esbuild` |
 | QR y códigos de evento | `react-native-qrcode-svg` (mostrar), `expo-camera` (escanear, requiere development build), `expo-crypto` (generar códigos sin conexión) |
 
 ## Estructura del repositorio
@@ -52,11 +55,14 @@ Todas las lecturas y cambios se guardan primero en SQLite local y se sincronizan
 ```
 your-way/
 ├── app-eventos/        # App móvil (Expo)
-│   ├── src/app/        # Rutas (Expo Router): `login`, `unirse`, `unirse-qr` y `(tabs)/` (index, mapa, puertas, pasaporte, escaner, nfc)
-│   ├── src/screens/    # Pantallas: login, unirse (código y QR), dashboard del organizador, crear evento, mapa, PoC NFC
-│   ├── src/components/ # Componentes de UI (plano SVG, centro de notificaciones…)
+│   ├── src/app/        # Rutas (Expo Router): `login`, `unirse`, `unirse-qr` y `(tabs)/` (index, mapa, puertas, pasaporte, escaner, nfc, minijuegos)
+│   ├── src/screens/    # Pantallas: login, unirse (código y QR), dashboard del organizador, crear evento, mapa, PoC NFC, prueba de minijuegos
+│   ├── src/components/ # Componentes de UI (plano SVG, centro de notificaciones, minijuegos…)
+│   ├── src/minijuegos/ # HTML generado de los minijuegos (no se edita a mano)
+│   ├── minijuegos/     # Fuente de los minijuegos (copia de arcade-vault + runtime de la WebView)
+│   ├── scripts/        # build-minijuegos.mjs (esbuild)
 │   ├── src/hooks/      # Hooks que conectan UI y persistencia
-│   ├── src/domain/     # Lógica sin React Native (auth, eventos, map, nfc, b2b, gamification, events, sync…)
+│   ├── src/domain/     # Lógica sin React Native (auth, eventos, map, nfc, b2b, gamification, minijuegos, events, sync…)
 │   ├── src/database/   # Esquema SQLite y repositorios
 │   ├── src/sync/       # Adaptadores Supabase (eventos, mapa, auth, membresía)
 │   ├── src/nfc/        # Adaptador de `react-native-nfc-manager`
@@ -202,7 +208,7 @@ erDiagram
     eventos ||--o| gamification_config : "configura"
     factions ||--o{ attendee_factions : "agrupa"
     factions |o--o{ xp_transactions : "suma a"
-    stands ||--o| stand_trivia : "pregunta"
+    stands ||--o| stand_trivia : "pregunta (sin uso, Spec 13)"
     stands ||--o{ user_stamps : "sella"
     stands ||--o{ stand_ratings : "recibe"
     eventos ||--o{ stand_ratings : ""
@@ -288,9 +294,49 @@ erDiagram
 
 `xp_transactions` es un libro mayor append-only (sin `UPDATE` ni `DELETE`). Las valoraciones (`stand_ratings`, `event_ratings`) también son inmutables. Solo valora un `ATTENDEE`, `VIP` o `EXHIBITOR` del evento abierto (`puede_valorar_evento`); cada uno lee solo sus valoraciones, el organizador lee las `event_ratings` de su evento y la media de cada stand se obtiene con la RPC `ranking_stands`, sin exponer quién votó qué (Spec 14a).
 
+### Retos de los stands (Spec 13)
+
+```mermaid
+erDiagram
+    users |o--o{ stands : "expositor (owner_id)"
+    stands ||--o| stand_retos : "reto activo"
+    eventos ||--o{ stand_retos : ""
+    stand_retos ||--o{ reto_intentos : "intentos"
+    stands ||--o{ reto_intentos : ""
+    eventos ||--o{ reto_intentos : ""
+    users ||--o{ reto_intentos : "juega"
+
+    stand_retos {
+        uuid id PK
+        uuid evento_id FK "trigger, del stand"
+        uuid stand_id FK "UK parcial: un reto activo"
+        enum tipo "CUESTIONARIO | MINIJUEGO"
+        json preguntas_json "1-10 preguntas, 2-4 opciones"
+        int aciertos_minimos
+        int segundos_por_pregunta "5-120, opcional"
+        string minijuego_id "catálogo de la Spec 13b"
+        int puntuacion_minima "> 0"
+        int limite_segundos "10-600, opcional"
+        uuid creado_por FK "trigger"
+        timestamptz deleted_at "quitar el reto"
+    }
+    reto_intentos {
+        uuid id PK
+        uuid reto_id FK
+        uuid stand_id FK "trigger, del reto"
+        uuid evento_id FK "trigger, del reto"
+        uuid user_id FK
+        enum resultado "SUPERADO | FALLADO | ABANDONADO"
+        int aciertos "solo cuestionario"
+        int puntuacion "solo minijuego"
+    }
+```
+
+El expositor de un stand es `stands.owner_id`. Editan el reto el `STAFF` del evento, el `ADMIN` organizador y el `EXHIBITOR` dueño del stand (`puede_editar_reto`); lo leen el organizador y los miembros. `reto_intentos` es append-only: cada asistente inserta solo los suyos y los lee él o quien gestiona el evento. Superar el reto lo decide el móvil, sin red: el sello (+100 XP) se crea en la misma transacción que el intento `SUPERADO`. Hay como mucho 3 intentos por persona y stand. El reto sustituye a la Micro-Trivia: `stand_trivia` sigue en el esquema, pero ya no se usa.
 ### Solo en local (SQLite, `your-way-v2.db`)
 
-- `sync_status` en `eventos` (`'pending' | 'synced'`) y `stands` (`'PENDING' | 'SYNCED'`); `synced` en las tablas de gamificación (cola de subida).
+- `sync_status` en `eventos` (`'pending' | 'synced'`), `stands` y `stand_retos` (`'PENDING' | 'SYNCED'`); `synced` en las tablas de gamificación y en `reto_intentos` (cola de subida).
+- `reto_intentos.en_curso`: el intento se guarda al empezar como `ABANDONADO` y en curso; solo se sube ya cerrado. Al abrir la app, los que quedaron a medias se cierran como `ABANDONADO`.
 - `local_sync_state` (cursores de bajada), `local_map_metadata` y `cached_notifications`.
 - Cachés de gamificación: `ranking_cache` y `faction_score_cache`. La ocupación de zonas se calcula desde `access_logs`; no hay bonos de gamificación por zona.
 - Migraciones versionadas con `PRAGMA user_version` en `src/database/initializeDatabase.ts`.

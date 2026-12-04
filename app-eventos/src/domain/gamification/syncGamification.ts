@@ -2,7 +2,8 @@
  * Sincronización de la gamificación con Supabase (Spec 14a, US-14a.2 y US-14a.3). Por ahora
  * solo las valoraciones: sube `stand_ratings` y `event_ratings` pendientes, baja la media de cada
  * estand del evento activo a `ranking_cache` y, en el móvil del ADMIN organizador, las
- * valoraciones de su evento. Las demás tablas de gamificación se añadirán en sus tareas.
+ * valoraciones de su evento. También sube los intentos de reto cerrados (Spec 13), que no se bajan.
+ * Las demás tablas de gamificación se añadirán en sus tareas.
  *
  * TypeScript puro: los adaptadores (SQLite, Supabase, sesión) se inyectan.
  */
@@ -30,6 +31,7 @@ export interface SyncGamificationDeps {
     GamificationRepositoryPort,
     | 'listPendingRatings'
     | 'listPendingEventRatings'
+    | 'listPendingRetoIntentos'
     | 'markSynced'
     | 'replaceRankingCache'
     | 'insertDownloadedEventRatings'
@@ -102,6 +104,11 @@ export function createSyncGamification(
     if (eventRatings.length > 0) {
       await aplicarSubida('event_ratings', await deps.remote.uploadEventRatings(eventRatings), resultado);
     }
+    // Intentos de reto (Spec 13): solo los cerrados, una sola vez.
+    const intentos = await deps.repository.listPendingRetoIntentos();
+    if (intentos.length > 0) {
+      await aplicarSubida('reto_intentos', await deps.remote.uploadRetoIntentos(intentos), resultado);
+    }
 
     // Bajada: si falla, la caché anterior queda intacta (el reemplazo es una transacción).
     const { eventoId, esOrganizador } = context;
@@ -119,12 +126,13 @@ export function createSyncGamification(
   }
 
   async function aplicarSubida(
-    table: Extract<SyncableGamificationTable, 'stand_ratings' | 'event_ratings'>,
+    table: Extract<SyncableGamificationTable, 'stand_ratings' | 'event_ratings' | 'reto_intentos'>,
     upload: UploadResult,
     resultado: SyncGamificationResult,
   ): Promise<void> {
     for (const { id, code } of upload.discarded) {
-      warn(`Valoración ${id} de ${table} rechazada por el servidor (${code}); se descarta.`);
+      const fila = table === 'reto_intentos' ? `Intento ${id} de ${table} rechazado` : `Valoración ${id} de ${table} rechazada`;
+      warn(`${fila} por el servidor (${code}); se descarta.`);
     }
     await deps.repository.markSynced(table, [
       ...upload.confirmed,

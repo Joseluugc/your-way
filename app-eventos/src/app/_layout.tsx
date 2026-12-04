@@ -38,12 +38,18 @@ export default function RootLayout() {
  */
 function RootNavigator() {
   const { estado, perfil } = useAuth();
-  const conPestanas = perfil !== null && pestanasPorPerfil(perfil).length > 0;
+  const pestanas = perfil ? pestanasPorPerfil(perfil) : [];
+  const conPestanas = pestanas.length > 0;
+  const puedeSellar = pestanas.includes('escaner');
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={estado === 'con-sesion' && conPestanas}>
         <Stack.Screen name="(tabs)" />
+      </Stack.Protected>
+      {/* Reto de un estand (Spec 13): solo para quien tiene el escáner de sellos. */}
+      <Stack.Protected guard={estado === 'con-sesion' && puedeSellar}>
+        <Stack.Screen name="reto/[standId]" />
       </Stack.Protected>
       <Stack.Protected guard={estado === 'con-sesion' && !conPestanas}>
         <Stack.Screen name="unirse" />

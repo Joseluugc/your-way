@@ -1,0 +1,102 @@
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo } from 'react-native';
+import { NfcTagRepository } from '../database/NfcTagRepository';
+import { StampRepository } from '../database/StampRepository';
+import type { StampedStand } from '../domain/gamification/stamp';
+import {
+  describeStampScan,
+  processStampScan,
+  type StampScanDependencies,
+  type StampScanView,
+} from '../domain/nfc/stampScan';
+import { playHaptic } from '../lib/haptics';
+import { useAuth } from '../providers/AuthProvider';
+import { useNfcReader } from '../providers/NfcReaderProvider';
+
+/**
+ * Escáner de sellos (TASK-22): lee el punto NFC de un estand (real o simulado) y guarda el
+ * sello en SQLite. No usa la red, así que funciona en modo avión.
+ */
+export function useStampScanner() {
+  const database = useSQLiteContext();
+  const { perfil } = useAuth();
+  const { reader } = useNfcReader();
+  const mounted = useRef(true);
+
+  const [scanning, setScanning] = useState(false);
+  const [result, setResult] = useState<StampScanView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  /**
+   * Estand recién sellado, para valorarlo (Spec 14b, US-14b.2). Cuando la TASK-53 entregue
+   * `ValorarStandModal`, `ScannerScreen` lo abrirá con este estand y lo cerrará con
+   * `cerrarValoracion`. Si no se valora, queda «sin valorar» en el pasaporte.
+   */
+  const [standParaValorar, setStandParaValorar] = useState<StampedStand | null>(null);
+
+  const player = perfil?.evento ? { userId: perfil.id, eventoId: perfil.evento.id } : null;
+  const userId = player?.userId;
+  const eventoId = player?.eventoId;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      void reader.cancel();
+    };
+  }, [reader]);
+
+  const deps = useMemo<StampScanDependencies>(
+    () => ({
+      reader,
+      tags: new NfcTagRepository(database),
+      stamps: new StampRepository(database),
+    }),
+    [reader, database],
+  );
+
+  const scan = useCallback(async () => {
+    if (!userId || !eventoId || scanning) return;
+    setScanning(true);
+    setError(null);
+    setResult(null);
+    try {
+      const outcome = await processStampScan(deps, { userId, eventoId });
+      if (!mounted.current) return;
+      const next = describeStampScan(outcome);
+      setResult(next);
+      if (outcome.kind === 'NEW_STAMP') {
+        setStandParaValorar(outcome.stand);
+      }
+      if (next) {
+        // Las tres vías a la vez (Spec 06): texto en pantalla, vibración y lector de pantalla.
+        AccessibilityInfo.announceForAccessibility(next.announcement);
+        void playHaptic(next.haptic);
+      }
+    } catch {
+      if (mounted.current) setError('No se pudo guardar el sello. Inténtalo de nuevo.');
+    } finally {
+      if (mounted.current) setScanning(false);
+    }
+  }, [deps, userId, eventoId, scanning]);
+
+  const cancel = useCallback(() => {
+    void reader.cancel();
+  }, [reader]);
+
+  const clearResult = useCallback(() => setResult(null), []);
+  const cerrarValoracion = useCallback(() => setStandParaValorar(null), []);
+
+  return {
+    /** Solo un asistente con evento activo puede sellar. */
+    canUse: player !== null,
+    scanning,
+    result,
+    error,
+    scan,
+    cancel,
+    clearResult,
+    standParaValorar,
+    cerrarValoracion,
+  };
+}

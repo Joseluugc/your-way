@@ -1,0 +1,240 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { NfcTagRepository } from '../src/database/NfcTagRepository.ts';
+import { RatingRepository } from '../src/database/RatingRepository.ts';
+import { StampRepository } from '../src/database/StampRepository.ts';
+import { DEMO_EVENTO, DEMO_NFC_TAGS, DEMO_STANDS, DEMO_USERS } from '../src/database/demoSeedData.ts';
+import { initializeAppDatabase } from '../src/database/initializeDatabase.ts';
+import { createStamp, decideStamp } from '../src/domain/gamification/stamp.ts';
+import { describeStampScan, processStampScan } from '../src/domain/nfc/stampScan.ts';
+import { createSimulatedNfcReader } from '../src/nfc/SimulatedNfcReader.ts';
+import { createTempDatabase } from './sqliteHarness.mjs';
+
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const PLAYER = { userId: DEMO_USERS[0].id, eventoId: DEMO_EVENTO.id };
+const STAND = DEMO_STANDS[0];
+const tagOf = (predicate) => DEMO_NFC_TAGS.find(predicate).uid;
+const STAND_TAG = tagOf((tag) => tag.stand_id === STAND.id);
+const WRISTBAND_TAG = tagOf((tag) => tag.type === 'USER_WRISTBAND');
+const DOOR_TAG = tagOf((tag) => tag.type === 'ZONE_CHECKPOINT');
+
+async function createSeededDatabase() {
+  const temp = createTempDatabase('your-way-stamps-');
+  const wasDev = globalThis.__DEV__;
+  globalThis.__DEV__ = true;
+  try {
+    await initializeAppDatabase(temp.database);
+  } finally {
+    globalThis.__DEV__ = wasDev;
+  }
+  // El seed trae sellos de la demo: se parte de un pasaporte vacío para este asistente.
+  temp.sqlite.prepare('DELETE FROM user_stamps WHERE user_id = ?').run(PLAYER.userId);
+  return temp;
+}
+
+const count = (sqlite, sql, ...params) => sqlite.prepare(sql).get(...params).n;
+
+/** Escaneo con el lector simulado, eligiendo la etiqueta `uid` (o cancelando con `null`). */
+async function scanWith(database, uid) {
+  const reader = createSimulatedNfcReader();
+  const deps = { reader, tags: new NfcTagRepository(database), stamps: new StampRepository(database) };
+  const pending = processStampScan(deps, PLAYER);
+  if (uid === null) await reader.cancel();
+  else reader.choose(uid);
+  return pending;
+}
+
+// --- reglas puras ----------------------------------------------------------------------
+
+test('decideStamp exige un estand activo del evento y detecta el sello repetido', () => {
+  const stand = { id: 's1', name: 'Tech', evento_id: 'e1' };
+  const stamp = createStamp({ id: 'x', userId: 'u', standId: 's1', eventoId: 'e1', scannedAt: 't', hasTrivia: false });
+  assert.equal(decideStamp(null, 'e1', null), 'STAND_UNAVAILABLE');
+  assert.equal(decideStamp({ ...stand, evento_id: 'e2' }, 'e1', null), 'STAND_UNAVAILABLE');
+  assert.equal(decideStamp({ ...stand, deleted_at: '2026-12-01T00:00:00Z' }, 'e1', null), 'STAND_UNAVAILABLE');
+  assert.equal(decideStamp(stand, 'e1', stamp), 'ALREADY_STAMPED');
+  assert.equal(decideStamp(stand, 'e1', null), 'NEW_STAMP');
+});
+
+test('createStamp deja la trivia PENDING solo si el estand tiene pregunta', () => {
+  const base = { id: 'x', userId: 'u', standId: 's', eventoId: 'e', scannedAt: 't' };
+  assert.equal(createStamp({ ...base, hasTrivia: true }).trivia_result, 'PENDING');
+  assert.equal(createStamp({ ...base, hasTrivia: false }).trivia_result, 'SKIPPED');
+  assert.equal(createStamp({ ...base, hasTrivia: false }).applied_multiplier, 1);
+});
+
+// --- StampRepository con SQLite real ---------------------------------------------------
+
+test('StampRepository guarda el sello con UUID v4, synced = 0 y +100 XP pendiente de subir', async () => {
+  const temp = await createSeededDatabase();
+  try {
+    const result = await new StampRepository(temp.database).stampStand({ ...PLAYER, standId: STAND.id });
+
+    assert.equal(result.kind, 'NEW_STAMP');
+    assert.deepEqual(result.stand, { id: STAND.id, name: STAND.name });
+    assert.match(result.stamp.id, UUID_V4);
+    const row = temp.sqlite.prepare('SELECT * FROM user_stamps WHERE id = ?').get(result.stamp.id);
+    assert.equal(row.synced, 0);
+    assert.equal(row.user_id, PLAYER.userId);
+    assert.equal(row.evento_id, PLAYER.eventoId);
+
+    const xp = temp.sqlite.prepare('SELECT * FROM xp_transactions WHERE reference_id = ?').get(result.stamp.id);
+    assert.equal(xp.source_type, 'STAMP');
+    assert.equal(xp.final_xp, 100);
+    assert.equal(xp.synced, 0);
+    assert.match(xp.id, UUID_V4);
+  } finally {
+    temp.cleanup();
+  }
+});
+
+test('StampRepository no duplica el sello ni los puntos al escanear dos veces', async () => {
+  const temp = await createSeededDatabase();
+  try {
+    const repository = new StampRepository(temp.database);
+    const first = await repository.stampStand({ ...PLAYER, standId: STAND.id });
+    const second = await repository.stampStand({ ...PLAYER, standId: STAND.id });
+
+    assert.equal(second.kind, 'ALREADY_STAMPED');
+    assert.equal(second.stamp.id, first.stamp.id);
+    assert.equal(count(temp.sqlite, 'SELECT COUNT(*) AS n FROM user_stamps WHERE user_id = ?', PLAYER.userId), 1);
+    assert.equal(count(temp.sqlite, "SELECT COUNT(*) AS n FROM xp_transactions WHERE user_id = ? AND source_type = 'STAMP'", PLAYER.userId), 1);
+  } finally {
+    temp.cleanup();
+  }
+});
+
+test('StampRepository convierte la carrera contra el UNIQUE en ALREADY_STAMPED', async () => {
+  const temp = await createSeededDatabase();
+  try {
+    const winner = await new StampRepository(temp.database).stampStand({ ...PLAYER, standId: STAND.id });
+
+    // La primera consulta de user_stamps "no ve" el sello, como si otra lectura lo hubiera
+    // guardado justo después: el INSERT choca con el UNIQUE y se repite la operación.
+    let staleReads = 1;
+    const racing = {
+      ...temp.database,
+      getFirstAsync: async (sql, ...params) => {
+        if (staleReads > 0 && sql.includes('FROM user_stamps')) {
+          staleReads -= 1;
+          return null;
+        }
+        return temp.database.getFirstAsync(sql, ...params);
+      },
+    };
+    const result = await new StampRepository(racing).stampStand({ ...PLAYER, standId: STAND.id });
+
+    assert.equal(result.kind, 'ALREADY_STAMPED');
+    assert.equal(result.stamp.id, winner.stamp.id);
+    assert.equal(count(temp.sqlite, "SELECT COUNT(*) AS n FROM xp_transactions WHERE user_id = ? AND source_type = 'STAMP'", PLAYER.userId), 1);
+  } finally {
+    temp.cleanup();
+  }
+});
+
+test('StampRepository no sella estands borrados ni de otro evento', async () => {
+  const temp = await createSeededDatabase();
+  try {
+    const repository = new StampRepository(temp.database);
+    assert.deepEqual(
+      await repository.stampStand({ ...PLAYER, eventoId: '00000000-0000-4000-8000-0000000000ff', standId: STAND.id }),
+      { kind: 'STAND_UNAVAILABLE' },
+    );
+    temp.sqlite.prepare("UPDATE stands SET deleted_at = '2026-12-01T00:00:00Z' WHERE id = ?").run(STAND.id);
+    assert.deepEqual(await repository.stampStand({ ...PLAYER, standId: STAND.id }), { kind: 'STAND_UNAVAILABLE' });
+    assert.equal(count(temp.sqlite, 'SELECT COUNT(*) AS n FROM user_stamps WHERE user_id = ?', PLAYER.userId), 0);
+  } finally {
+    temp.cleanup();
+  }
+});
+
+// --- escáner completo con el lector simulado (sin red) ---------------------------------
+
+test('escanear el punto NFC de un estand da el sello y el estand queda sin valorar', async () => {
+  const temp = await createSeededDatabase();
+  try {
+    const result = await scanWith(temp.database, STAND_TAG);
+    assert.deepEqual(result, { kind: 'NEW_STAMP', stand: { id: STAND.id, name: STAND.name }, xp: 100 });
+
+    // «Ahora no»: no hay valoración, y el sello permite valorarlo después (Spec 10).
+    const ratings = new RatingRepository(temp.database);
+    assert.equal(await ratings.getRating(PLAYER.userId, STAND.id), null);
+    const rating = await ratings.rateStand({ userId: PLAYER.userId, standId: STAND.id, score: 4 });
+    assert.equal(rating.stars, 4);
+  } finally {
+    temp.cleanup();
+  }
+});
+
+test('reescanear el mismo estand muestra «Ya tenías este sello» sin error', async () => {
+  const temp = await createSeededDatabase();
+  try {
+    await scanWith(temp.database, STAND_TAG);
+    const again = await scanWith(temp.database, STAND_TAG);
+    assert.equal(again.kind, 'ALREADY_STAMPED');
+    assert.equal(describeStampScan(again).title, 'Ya tenías este sello');
+    assert.equal(describeStampScan(again).tone, 'info');
+  } finally {
+    temp.cleanup();
+  }
+});
+
+test('una pulsera o una puerta no son un estand y no crean sellos', async () => {
+  const temp = await createSeededDatabase();
+  try {
+    const wristband = await scanWith(temp.database, WRISTBAND_TAG);
+    const door = await scanWith(temp.database, DOOR_TAG);
+    assert.deepEqual(wristband, { kind: 'NOT_A_STAND', tagType: 'USER_WRISTBAND' });
+    assert.deepEqual(door, { kind: 'NOT_A_STAND', tagType: 'ZONE_CHECKPOINT' });
+    assert.match(describeStampScan(wristband).message, /Has escaneado una pulsera/);
+    assert.match(describeStampScan(door).message, /control de una puerta/);
+    assert.equal(describeStampScan(door).title, 'No es un estand');
+    assert.equal(count(temp.sqlite, 'SELECT COUNT(*) AS n FROM user_stamps WHERE user_id = ?', PLAYER.userId), 0);
+  } finally {
+    temp.cleanup();
+  }
+});
+
+test('una etiqueta desconocida o una lectura cancelada no escriben nada', async () => {
+  const temp = await createSeededDatabase();
+  try {
+    assert.deepEqual(await scanWith(temp.database, '04:FF:FF:FF:FF:FF'), { kind: 'UNKNOWN_TAG' });
+    const cancelled = await scanWith(temp.database, null);
+    assert.deepEqual(cancelled, { kind: 'CANCELLED' });
+    assert.equal(describeStampScan(cancelled), null);
+    assert.equal(count(temp.sqlite, 'SELECT COUNT(*) AS n FROM user_stamps WHERE user_id = ?', PLAYER.userId), 0);
+  } finally {
+    temp.cleanup();
+  }
+});
+
+test('describeStampScan: sello nuevo con vibración de éxito; el resto, aviso con texto', () => {
+  const stand = { id: 's1', name: 'Tech Solutions' };
+  const nuevo = describeStampScan({ kind: 'NEW_STAMP', stand, xp: 100 });
+  assert.deepEqual(
+    { tone: nuevo.tone, haptic: nuevo.haptic, title: nuevo.title, message: nuevo.message },
+    {
+      tone: 'success',
+      haptic: 'success',
+      title: '¡Sello conseguido!',
+      message: 'Has conseguido el sello de Tech Solutions. +100 XP.',
+    },
+  );
+  assert.equal(nuevo.announcement, '¡Sello conseguido! Has conseguido el sello de Tech Solutions. +100 XP.');
+  assert.equal(
+    describeStampScan({ kind: 'UNKNOWN_TAG' }).announcement,
+    'Etiqueta desconocida. Esta etiqueta no pertenece a ningún estand del evento.',
+  );
+
+  for (const result of [
+    { kind: 'ALREADY_STAMPED', stand },
+    { kind: 'UNKNOWN_TAG' },
+    { kind: 'STAND_UNAVAILABLE' },
+    { kind: 'READ_FAILED', reason: 'TIMEOUT' },
+  ]) {
+    const view = describeStampScan(result);
+    assert.equal(view.haptic, 'warning', result.kind);
+    assert.ok(view.message.length > 0);
+    assert.notEqual(view.icon, nuevo.icon, 'el icono distingue el resultado sin depender del color');
+  }
+});

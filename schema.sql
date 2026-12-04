@@ -1,5 +1,5 @@
 -- Esquema base de la base central (Supabase / PostgreSQL).
--- Refleja el resultado de aplicar supabase/migrations/0001 a 0011 sobre el esquema inicial.
+-- Refleja el resultado de aplicar supabase/migrations/0001 a 0012 sobre el esquema inicial.
 -- Datos de la demo: supabase/seed.sql.
 
 -- Extensión usada por el valor por defecto de `eventos.id`.
@@ -321,15 +321,19 @@ CREATE TABLE user_stamps (
 CREATE INDEX idx_user_stamps_user_evento ON user_stamps(user_id, evento_id);
 CREATE INDEX idx_user_stamps_stand_id ON user_stamps(stand_id);
 
+-- Valoraciones inmutables (sin UPDATE ni DELETE). RLS, trigger de evento_id y ranking en la
+-- sección 15 (Spec 14a, 0012_valoraciones.sql).
 CREATE TABLE stand_ratings (
     id UUID PRIMARY KEY,
     user_id UUID NOT NULL,
     stand_id UUID NOT NULL REFERENCES stands(id),
+    evento_id UUID NOT NULL REFERENCES eventos(id),  -- Spec 14a: lo fija un trigger desde el stand
     stars SMALLINT NOT NULL CHECK (stars BETWEEN 1 AND 5),
     created_at TIMESTAMPTZ NOT NULL,
     CONSTRAINT stand_ratings_user_stand_key UNIQUE (user_id, stand_id)
 );
 CREATE INDEX idx_stand_ratings_stand_id ON stand_ratings(stand_id);
+CREATE INDEX idx_stand_ratings_evento ON stand_ratings(evento_id);
 
 -- Libro mayor append-only: sin policies de UPDATE ni DELETE.
 CREATE TABLE xp_transactions (
@@ -353,8 +357,11 @@ CREATE TABLE user_achievements (
     id UUID PRIMARY KEY,
     user_id UUID NOT NULL,
     evento_id UUID NOT NULL REFERENCES eventos(id),
+    -- CRITICO_* (Spec 14b, 0012); EXPERT_CRITIC solo para filas históricas.
     code TEXT NOT NULL
-        CHECK (code IN ('EARLY_BIRD', 'EXPERT_CRITIC', 'SPEEDRUNNER')),
+        CONSTRAINT user_achievements_code_check
+        CHECK (code IN ('EARLY_BIRD', 'EXPERT_CRITIC', 'SPEEDRUNNER',
+                        'CRITICO_BRONCE', 'CRITICO_PLATA', 'CRITICO_ORO')),
     unlocked_at TIMESTAMPTZ NOT NULL,
     CONSTRAINT user_achievements_user_evento_code_key UNIQUE (user_id, evento_id, code)
 );
@@ -381,7 +388,7 @@ CREATE TABLE gamification_config (
         CHECK (jsonb_typeof(roulette_weights_json) = 'object')
 );
 
--- RLS: SELECT e INSERT para authenticated (incluye sesiones anónimas) en todas las tablas;
+-- RLS: SELECT e INSERT para authenticated en todas las tablas salvo stand_ratings (sección 15);
 -- UPDATE solo donde el estado avanza (trivia del sello y estado de la tirada). Sin DELETE.
 ALTER TABLE factions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE attendee_factions ENABLE ROW LEVEL SECURITY;
@@ -402,8 +409,6 @@ CREATE POLICY stand_trivia_insert ON stand_trivia FOR INSERT TO authenticated WI
 CREATE POLICY user_stamps_select ON user_stamps FOR SELECT TO authenticated USING (true);
 CREATE POLICY user_stamps_insert ON user_stamps FOR INSERT TO authenticated WITH CHECK (true);
 CREATE POLICY user_stamps_update ON user_stamps FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
-CREATE POLICY stand_ratings_select ON stand_ratings FOR SELECT TO authenticated USING (true);
-CREATE POLICY stand_ratings_insert ON stand_ratings FOR INSERT TO authenticated WITH CHECK (true);
 CREATE POLICY xp_transactions_select ON xp_transactions FOR SELECT TO authenticated USING (true);
 CREATE POLICY xp_transactions_insert ON xp_transactions FOR INSERT TO authenticated WITH CHECK (true);
 CREATE POLICY user_achievements_select ON user_achievements FOR SELECT TO authenticated USING (true);
@@ -1060,3 +1065,109 @@ REVOKE EXECUTE ON FUNCTION borrar_stand(UUID) FROM PUBLIC, anon;
 REVOKE EXECUTE ON FUNCTION borrar_sala(UUID) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION borrar_stand(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION borrar_sala(UUID) TO authenticated;
+
+-- 15. Valoraciones (Spec 14a, 0012_valoraciones.sql)
+-- Solo valora un ATTENDEE/VIP/EXHIBITOR del evento abierto, activo o dado de baja al finalizarlo.
+-- Cada uno lee solo sus valoraciones; el ADMIN organizador, las event_ratings de su evento.
+-- La media de cada stand se sirve con la RPC ranking_stands, sin exponer quién votó qué.
+CREATE FUNCTION public.fijar_evento_stand_rating() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  SELECT s.evento_id INTO NEW.evento_id FROM public.stands s WHERE s.id = NEW.stand_id;
+  RETURN NEW;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.fijar_evento_stand_rating() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER trg_stand_ratings_evento BEFORE INSERT ON public.stand_ratings
+FOR EACH ROW EXECUTE FUNCTION public.fijar_evento_stand_rating();
+
+-- Valoración del evento.
+CREATE TABLE public.event_ratings (
+  id UUID PRIMARY KEY,
+  evento_id UUID NOT NULL REFERENCES public.eventos(id),
+  user_id UUID NOT NULL REFERENCES public.users(id),
+  stars SMALLINT NOT NULL CHECK (stars BETWEEN 1 AND 5),
+  comment TEXT CHECK (comment IS NULL OR char_length(comment) BETWEEN 1 AND 500),
+  created_at TIMESTAMPTZ NOT NULL,
+  CONSTRAINT event_ratings_evento_user_key UNIQUE (evento_id, user_id)
+);
+CREATE INDEX idx_event_ratings_user ON public.event_ratings(user_id);
+ALTER TABLE public.event_ratings ENABLE ROW LEVEL SECURITY;
+
+-- ¿Puede auth.uid() valorar en este evento? Miembro asistente del evento abierto, activo o
+--    dado de baja por finalizar_evento (que pone deleted_at = finalizado_at = now()).
+CREATE FUNCTION public.puede_valorar_evento(p_evento_id UUID) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.evento_miembros m
+    JOIN public.eventos e ON e.id = m.evento_id
+    WHERE m.evento_id = p_evento_id
+      AND m.user_id = auth.uid()
+      AND m.rol IN ('ATTENDEE', 'VIP', 'EXHIBITOR')
+      AND e.deleted_at IS NULL
+      AND e.abierto_at IS NOT NULL
+      AND (m.deleted_at IS NULL
+           OR (e.finalizado_at IS NOT NULL AND m.deleted_at >= e.finalizado_at))
+  );
+$$;
+REVOKE EXECUTE ON FUNCTION public.puede_valorar_evento(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.puede_valorar_evento(UUID) TO authenticated;
+
+-- RLS. Sin UPDATE ni DELETE (inmutables).
+CREATE POLICY stand_ratings_select ON public.stand_ratings FOR SELECT TO authenticated
+  USING (user_id = auth.uid());
+CREATE POLICY stand_ratings_insert ON public.stand_ratings FOR INSERT TO authenticated
+  WITH CHECK (
+    user_id = auth.uid()
+    AND EXISTS (SELECT 1 FROM public.stands s
+                WHERE s.id = stand_id
+                  AND s.deleted_at IS NULL
+                  AND public.puede_valorar_evento(s.evento_id))
+  );
+
+CREATE POLICY event_ratings_select ON public.event_ratings FOR SELECT TO authenticated
+  USING (user_id = auth.uid() OR public.es_organizador(evento_id));
+CREATE POLICY event_ratings_insert ON public.event_ratings FOR INSERT TO authenticated
+  WITH CHECK (user_id = auth.uid() AND public.puede_valorar_evento(evento_id));
+
+REVOKE UPDATE, DELETE, TRUNCATE ON public.stand_ratings, public.event_ratings
+  FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT ON public.stand_ratings, public.event_ratings TO authenticated;
+
+-- Media de cada stand para los miembros activos y el organizador. Media bayesiana con
+--    m = 5 y C = media de todas las valoraciones del evento; sin user_id ni filas individuales.
+CREATE FUNCTION public.ranking_stands(p_evento_id UUID)
+RETURNS TABLE (evento_id UUID, stand_id UUID, bayesian_score NUMERIC, average_stars NUMERIC,
+               rating_count INTEGER, stamp_count INTEGER)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+#variable_conflict use_column
+BEGIN
+  IF NOT (public.es_organizador(p_evento_id) OR public.es_miembro(p_evento_id)) THEN
+    RAISE EXCEPTION 'no_autorizado' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY
+  WITH r AS (
+    SELECT sr.stand_id AS sid, sr.stars
+    FROM public.stand_ratings sr
+    JOIN public.stands s ON s.id = sr.stand_id AND s.deleted_at IS NULL
+    WHERE sr.evento_id = p_evento_id
+  ), c AS (
+    SELECT COALESCE(AVG(r.stars), 0) AS media FROM r
+  )
+  SELECT p_evento_id,
+         s.id,
+         ROUND((COUNT(r.stars) * COALESCE(AVG(r.stars), 0) + 5 * c.media) / (COUNT(r.stars) + 5), 2),
+         ROUND(AVG(r.stars), 2),
+         COUNT(r.stars)::INTEGER,
+         (SELECT COUNT(*)::INTEGER FROM public.user_stamps us WHERE us.stand_id = s.id)
+  FROM public.stands s
+  CROSS JOIN c
+  LEFT JOIN r ON r.sid = s.id
+  WHERE s.evento_id = p_evento_id AND s.deleted_at IS NULL
+  GROUP BY s.id, c.media;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.ranking_stands(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.ranking_stands(UUID) TO authenticated;

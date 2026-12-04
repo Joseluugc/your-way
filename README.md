@@ -194,7 +194,7 @@ erDiagram
 
 Autenticación y roles (Spec 08 y 09b): cada cuenta de Supabase Auth tiene su fila en `users` (trigger `handle_new_user`, siempre como `USER`); solo un `ADMIN` puede cambiar `role` (`proteger_role`). El rol en cada evento está en `evento_miembros.rol`: se entra con `codigo` (`ATTENDEE`) o `codigo_staff` (`STAFF`) mediante la RPC `unirse_a_evento`, se sale con `abandonar_evento` y el organizador cierra el evento con `finalizar_evento`. RLS: `eventos`, `stands` y `evento_miembros` solo visibles para el organizador y los miembros activos; sin `INSERT` en `evento_miembros` desde el cliente; el resto de tablas, `SELECT`/`INSERT`/`UPDATE` para `authenticated`. Nunca `DELETE`.
 
-### Gamificación y pasaporte (Spec 04)
+### Gamificación, pasaporte y valoraciones (Spec 04 y 14a)
 
 ```mermaid
 erDiagram
@@ -205,6 +205,9 @@ erDiagram
     stands ||--o| stand_trivia : "pregunta"
     stands ||--o{ user_stamps : "sella"
     stands ||--o{ stand_ratings : "recibe"
+    eventos ||--o{ stand_ratings : ""
+    eventos ||--o{ event_ratings : "recibe"
+    users ||--o{ event_ratings : "valora"
     eventos ||--o{ user_stamps : ""
     eventos ||--o{ xp_transactions : ""
     eventos ||--o{ user_achievements : ""
@@ -243,7 +246,15 @@ erDiagram
         uuid id PK
         uuid user_id "UK con stand_id"
         uuid stand_id FK
+        uuid evento_id FK "trigger, del stand"
         int stars "1-5"
+    }
+    event_ratings {
+        uuid id PK
+        uuid evento_id FK "UK con user_id"
+        uuid user_id FK
+        int stars "1-5"
+        string comment "1-500, opcional"
     }
     xp_transactions {
         uuid id PK
@@ -258,7 +269,7 @@ erDiagram
         uuid id PK
         uuid user_id
         uuid evento_id FK
-        enum code "EARLY_BIRD | EXPERT_CRITIC | SPEEDRUNNER"
+        enum code "EARLY_BIRD | EXPERT_CRITIC | SPEEDRUNNER | CRITICO_BRONCE | CRITICO_PLATA | CRITICO_ORO"
     }
     roulette_spins {
         uuid id PK
@@ -275,7 +286,7 @@ erDiagram
     }
 ```
 
-`xp_transactions` es un libro mayor append-only (sin `UPDATE` ni `DELETE`).
+`xp_transactions` es un libro mayor append-only (sin `UPDATE` ni `DELETE`). Las valoraciones (`stand_ratings`, `event_ratings`) también son inmutables. Solo valora un `ATTENDEE`, `VIP` o `EXHIBITOR` del evento abierto (`puede_valorar_evento`); cada uno lee solo sus valoraciones, el organizador lee las `event_ratings` de su evento y la media de cada stand se obtiene con la RPC `ranking_stands`, sin exponer quién votó qué (Spec 14a).
 
 ### Solo en local (SQLite, `your-way-v2.db`)
 

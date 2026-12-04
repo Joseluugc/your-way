@@ -783,6 +783,44 @@ const MIGRATIONS: string[] = [
     DROP TABLE user_achievements_v16;
     CREATE INDEX idx_user_achievements_synced ON user_achievements(synced);
   `,
+  // 18 (Spec 14a / TASK-51; `user_version` 17, porque los comentarios se saltan el 9):
+  // valoración del evento (`event_ratings`) e insignia «Crítico de stands» (`CRITICO_*`,
+  // Spec 14b) en `user_achievements`. Sin FK a `users`: el `users` local
+  // no guarda al ADMIN ni a todos los asistentes. En el móvil del organizador también guarda
+  // las valoraciones bajadas (`synced = 1`). SQLite no permite cambiar un CHECK, así que
+  // `user_achievements` se reconstruye como en la nº 17, conservando todas sus filas.
+  `
+    CREATE TABLE event_ratings (
+      id TEXT PRIMARY KEY NOT NULL,
+      evento_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      stars INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+      comment TEXT CHECK (comment IS NULL OR length(comment) BETWEEN 1 AND 500),
+      created_at TEXT NOT NULL,
+      synced INTEGER NOT NULL DEFAULT 0 CHECK (synced IN (0, 1)),
+      UNIQUE (evento_id, user_id)
+    );
+    CREATE INDEX idx_event_ratings_synced ON event_ratings(synced);
+
+    DROP INDEX IF EXISTS idx_user_achievements_synced;
+    ALTER TABLE user_achievements RENAME TO user_achievements_v17;
+    CREATE TABLE user_achievements (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL,
+      evento_id TEXT NOT NULL,
+      code TEXT NOT NULL
+        CHECK (code IN ('EARLY_BIRD', 'EXPERT_CRITIC', 'SPEEDRUNNER',
+                        'CRITICO_BRONCE', 'CRITICO_PLATA', 'CRITICO_ORO')),
+      unlocked_at TEXT NOT NULL,
+      synced INTEGER NOT NULL DEFAULT 0 CHECK (synced IN (0, 1)),
+      UNIQUE (user_id, evento_id, code)
+    );
+    INSERT INTO user_achievements (id, user_id, evento_id, code, unlocked_at, synced)
+    SELECT id, user_id, evento_id, code, unlocked_at, synced
+    FROM user_achievements_v17;
+    DROP TABLE user_achievements_v17;
+    CREATE INDEX idx_user_achievements_synced ON user_achievements(synced);
+  `,
 ];
 
 /**

@@ -1,6 +1,15 @@
-import { createContext, useContext, useEffect, useMemo, type PropsWithChildren } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  type PropsWithChildren,
+} from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
 import { GamificationRepository } from '../database/GamificationRepository';
+import { getEventos } from '../database/eventQueries';
 import { createEventBus } from '../domain/events/eventBus';
 import type { GamificationEventMap } from '../domain/gamification/events';
 import type { EventBusPort } from '../domain/gamification/ports';
@@ -8,7 +17,15 @@ import {
   registerGamificationModule,
   type GamificationModuleDeps,
 } from '../domain/gamification/registerGamificationModule';
+import {
+  contextoSyncGamification,
+  createSyncGamification,
+} from '../domain/gamification/syncGamification';
+import { useConexion } from '../hooks/useConexion';
+import { ensureSession } from '../lib/supabase';
 import { cryptoIds, mathRandom, systemClock } from '../lib/systemAdapters';
+import { supabaseRatingsRemote } from '../sync/supabaseGamificationRemote';
+import { useAuth } from './AuthProvider';
 
 /** Casos de uso expuestos a la UI. Cada historia (US1…US5) añade los suyos. */
 export type GamificationUseCases = Record<string, never>;
@@ -16,6 +33,11 @@ export type GamificationUseCases = Record<string, never>;
 interface GamificationContextValue {
   bus: EventBusPort;
   useCases: GamificationUseCases;
+  /**
+   * Sube las valoraciones pendientes y baja el ranking si hay conexión (Spec 14a). La Spec 14b
+   * la llama tras cada valoración. Nunca lanza: un fallo deja las filas con `synced = 0`.
+   */
+  sincronizarValoraciones: () => void;
 }
 
 const GamificationContext = createContext<GamificationContextValue | null>(null);
@@ -23,10 +45,14 @@ const GamificationContext = createContext<GamificationContextValue | null>(null)
 /**
  * Compone el módulo de Gamificación: crea el bus de eventos, el repositorio SQLite y los
  * adaptadores de sistema, y registra los handlers del módulo mientras está montado.
- * Debe montarse dentro de `SQLiteProvider`.
+ * Sincroniza las valoraciones al montar (con perfil) y al recuperar la conexión (Spec 14a).
+ * Debe montarse dentro de `SQLiteProvider` y `AuthProvider`.
  */
 export function GamificationProvider({ children }: PropsWithChildren) {
   const database = useSQLiteContext();
+  const { perfil } = useAuth();
+  const online = useConexion();
+  const wasOnline = useRef<boolean | null>(null);
 
   const deps = useMemo<GamificationModuleDeps>(
     () => ({
@@ -41,9 +67,47 @@ export function GamificationProvider({ children }: PropsWithChildren) {
 
   useEffect(() => registerGamificationModule(deps), [deps]);
 
+  const syncGamification = useMemo(
+    () =>
+      createSyncGamification({
+        repository: new GamificationRepository(database),
+        remote: supabaseRatingsRemote,
+        clock: systemClock,
+        ensureSession,
+      }),
+    [database],
+  );
+
+  const lanzarSync = useCallback(() => {
+    if (!perfil) return;
+    (async () => {
+      // El ADMIN no es miembro de su evento: su evento activo sale de los eventos locales.
+      const eventos = perfil.rol === 'ADMIN' ? await getEventos(database) : [];
+      await syncGamification(contextoSyncGamification(perfil, eventos));
+    })().catch((error: unknown) => {
+      console.warn('Sincronización de valoraciones fallida; se reintentará más tarde.', error);
+    });
+  }, [database, perfil, syncGamification]);
+
+  // Al montar y al cambiar de perfil o de evento (login, unirse, abandonar).
+  useEffect(() => {
+    lanzarSync();
+  }, [lanzarSync]);
+
+  useEffect(() => {
+    const previous = wasOnline.current;
+    wasOnline.current = online;
+    // Solo al pasar de desconectado a conectado; el montaje ya sincroniza arriba.
+    if (online && previous === false) lanzarSync();
+  }, [online, lanzarSync]);
+
+  const sincronizarValoraciones = useCallback(() => {
+    if (online) lanzarSync();
+  }, [online, lanzarSync]);
+
   const value = useMemo<GamificationContextValue>(
-    () => ({ bus: deps.bus, useCases: {} }),
-    [deps],
+    () => ({ bus: deps.bus, useCases: {}, sincronizarValoraciones }),
+    [deps, sincronizarValoraciones],
   );
 
   return <GamificationContext.Provider value={value}>{children}</GamificationContext.Provider>;

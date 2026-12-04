@@ -138,13 +138,187 @@ class QueryBuilder implements PromiseLike<Result> {
   }
 }
 
+/**
+ * Valoraciones (Spec 14a): `stand_ratings` y `event_ratings` con la semántica de Postgres.
+ *
+ * - `upsert(…, { onConflict, ignoreDuplicates: true })` ignora las filas cuya clave natural ya
+ *   existe; un `id` repetido con otra clave natural da 23505.
+ * - `rejectRow(id, code)`: el servidor rechaza siempre esa fila con ese SQLSTATE (42501 RLS,
+ *   23514 CHECK, 23503 FK…). Como en Postgres, una fila rechazada hace fallar el lote entero.
+ * - `online = false` o `failNextUpsert()`: error de red (sin `code`).
+ * - `ranking` y `eventRatings`: lo que devuelven la RPC `ranking_stands` y el SELECT.
+ */
+type RatingTable = 'stand_ratings' | 'event_ratings';
+type RatingRow = Record<string, unknown> & { id: string };
+type RemoteError = { message: string; code: string };
+
+const NATURAL_KEY: Record<RatingTable, (row: RatingRow) => string> = {
+  stand_ratings: (row) => `${row.user_id}|${row.stand_id}`,
+  event_ratings: (row) => `${row.evento_id}|${row.user_id}`,
+};
+const ON_CONFLICT: Record<RatingTable, string> = {
+  stand_ratings: 'user_id,stand_id',
+  event_ratings: 'evento_id,user_id',
+};
+
+class FakeValoracionesRemote {
+  online = true;
+  readonly tables: Record<RatingTable, Map<string, RatingRow>> = {
+    stand_ratings: new Map(),
+    event_ratings: new Map(),
+  };
+  readonly upserts: { table: RatingTable; rows: RatingRow[] }[] = [];
+  readonly rejections = new Map<string, string>();
+  ranking: Record<string, unknown>[] = [];
+  rankingError: RemoteError | null = null;
+  eventRatings: RatingRow[] = [];
+  readonly selects: { table: string; eventoId: unknown; from: number; to: number }[] = [];
+  private failUpserts = 0;
+
+  reset(): void {
+    this.online = true;
+    this.tables.stand_ratings.clear();
+    this.tables.event_ratings.clear();
+    this.upserts.length = 0;
+    this.rejections.clear();
+    this.ranking = [];
+    this.rankingError = null;
+    this.eventRatings = [];
+    this.selects.length = 0;
+    this.failUpserts = 0;
+  }
+
+  rejectRow(id: string, code: string): this {
+    this.rejections.set(id, code);
+    return this;
+  }
+
+  failNextUpsert(): void {
+    this.failUpserts += 1;
+  }
+
+  upsert(
+    table: RatingTable,
+    rows: RatingRow[],
+    options: { onConflict?: string; ignoreDuplicates?: boolean },
+  ): { error: RemoteError | null } {
+    if (options.onConflict !== ON_CONFLICT[table] || options.ignoreDuplicates !== true) {
+      throw new Error(`Upsert de ${table} sin ON CONFLICT (${ON_CONFLICT[table]}) DO NOTHING.`);
+    }
+    for (const row of rows) {
+      if ('synced' in row) throw new Error(`La columna local «synced» no debe subirse (${table}).`);
+      if (table === 'stand_ratings' && 'evento_id' in row) {
+        throw new Error('stand_ratings no debe subir evento_id: lo fija el servidor.');
+      }
+    }
+    this.upserts.push({ table, rows });
+    if (!this.online || this.failUpserts > 0) {
+      if (this.failUpserts > 0) this.failUpserts -= 1;
+      return { error: { message: 'TypeError: Network request failed', code: '' } };
+    }
+
+    // Todo o nada, como una sentencia INSERT de Postgres.
+    const stored = this.tables[table];
+    const staged = new Map(stored);
+    for (const row of rows) {
+      const code = this.rejections.get(row.id);
+      if (code) return { error: { message: `rechazada (${code})`, code } };
+      const key = NATURAL_KEY[table](row);
+      if (staged.has(key)) continue;
+      if ([...staged.values()].some((existing) => existing.id === row.id)) {
+        return { error: { message: 'duplicate key value violates unique constraint', code: '23505' } };
+      }
+      staged.set(key, { ...row });
+    }
+    stored.clear();
+    for (const [key, row] of staged) stored.set(key, row);
+    return { error: null };
+  }
+
+  rpcRanking(parameters: Record<string, unknown>): { data: unknown; error: RemoteError | null } {
+    if (!this.online) return { data: null, error: { message: 'Network request failed', code: '' } };
+    if (this.rankingError) return { data: null, error: this.rankingError };
+    return {
+      data: this.ranking.filter((row) => row.evento_id === parameters.p_evento_id),
+      error: null,
+    };
+  }
+
+  select(eventoId: unknown, from: number, to: number): { data: RatingRow[] | null; error: RemoteError | null } {
+    this.selects.push({ table: 'event_ratings', eventoId, from, to });
+    if (!this.online) return { data: null, error: { message: 'Network request failed', code: '' } };
+    const data = this.eventRatings
+      .filter((row) => row.evento_id === eventoId)
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .slice(from, to + 1)
+      .map((row) => ({ ...row }));
+    return { data, error: null };
+  }
+}
+
+export const mockValoracionesRemote = new FakeValoracionesRemote();
+
+class ValoracionesQuery implements PromiseLike<{ data: RatingRow[] | null; error: RemoteError | null }> {
+  private eventoId: unknown = null;
+  private from = 0;
+  private to = Number.MAX_SAFE_INTEGER;
+  private readonly table: RatingTable;
+
+  constructor(table: RatingTable) {
+    this.table = table;
+  }
+
+  upsert(
+    rows: RatingRow[],
+    options: { onConflict?: string; ignoreDuplicates?: boolean } = {},
+  ): Promise<{ error: RemoteError | null }> {
+    return Promise.resolve(mockValoracionesRemote.upsert(this.table, rows, options));
+  }
+
+  select(): this {
+    return this;
+  }
+
+  eq(_column: string, value: unknown): this {
+    this.eventoId = value;
+    return this;
+  }
+
+  order(): this {
+    return this;
+  }
+
+  range(from: number, to: number): this {
+    this.from = from;
+    this.to = to;
+    return this;
+  }
+
+  then<TResult1 = { data: RatingRow[] | null; error: RemoteError | null }, TResult2 = never>(
+    onfulfilled?:
+      | ((value: { data: RatingRow[] | null; error: RemoteError | null }) => TResult1 | PromiseLike<TResult1>)
+      | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ): PromiseLike<TResult1 | TResult2> {
+    return Promise.resolve(mockValoracionesRemote.select(this.eventoId, this.from, this.to)).then(
+      onfulfilled,
+      onrejected,
+    );
+  }
+}
+
 /** Sustituto del módulo `src/lib/supabase` (se usa con `jest.mock`). */
 export const fakeSupabaseModule = {
   ensureSession: async (): Promise<boolean> => mockEventosRemote.hasSession,
   supabase: {
     rpc: (functionName: string, parameters: Record<string, unknown>) =>
-      Promise.resolve(mockEventosRemote.rpc(functionName, parameters)),
+      Promise.resolve(
+        functionName === 'ranking_stands'
+          ? mockValoracionesRemote.rpcRanking(parameters)
+          : mockEventosRemote.rpc(functionName, parameters),
+      ),
     from: (table: string) => {
+      if (table === 'stand_ratings' || table === 'event_ratings') return new ValoracionesQuery(table);
       if (table !== 'eventos') throw new Error(`Tabla no simulada: ${table}`);
       return new QueryBuilder();
     },

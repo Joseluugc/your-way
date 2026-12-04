@@ -133,6 +133,7 @@ test('[US-06.1] una base en versión 4 migra a la versión actual sin perder fil
     const expectedCounts = {
       ...before,
       evento_miembros_resumen_local: 0,
+      event_ratings: 0,
     };
     delete expectedCounts.zone_occupancy_cache;
     delete expectedCounts.flash_mission_alerts;

@@ -92,6 +92,8 @@ const SPIN_STATUS_ORDER = { PENDING: 0, SPUN: 1, CONSUMED: 2, CLAIMED: 2 };
  * - `connected = false` hace fallar todas las llamadas (modo avión).
  * - `failOn(method, { call })` hace fallar la n-ésima llamada (1-based) a ese método;
  *   sin `call`, falla la siguiente.
+ * - `rejectRow(id, code)` hace que el servidor rechace siempre esa valoración con ese código
+ *   (42501 RLS, 23514 CHECK → descartada; cualquier otro → sigue pendiente). Spec 14a.
  */
 export class InMemoryRemote {
   constructor({ connected = true } = {}) {
@@ -106,8 +108,11 @@ export class InMemoryRemote {
       user_achievements: new Map(),
       roulette_spins: new Map(),
       xp_transactions: new Map(),
+      event_ratings: new Map(),
     };
+    this.rejections = new Map();
     this.downloads = {
+      eventRatings: [],
       factions: [],
       standTrivia: [],
       configs: [],
@@ -125,6 +130,11 @@ export class InMemoryRemote {
   /** Datos que devuelven las descargas. */
   seed(downloads) {
     Object.assign(this.downloads, downloads);
+    return this;
+  }
+
+  rejectRow(id, code) {
+    this.rejections.set(id, code);
     return this;
   }
 
@@ -156,7 +166,24 @@ export class InMemoryRemote {
 
   async uploadStandRatings(rows) {
     this.#enter('uploadStandRatings', rows);
-    this.#insertIgnoringDuplicates('stand_ratings', rows, (row) => `${row.user_id}|${row.stand_id}`);
+    for (const row of rows) {
+      if ('evento_id' in row) {
+        throw new Error('stand_ratings no debe subir evento_id: lo fija el servidor.');
+      }
+    }
+    return this.#uploadRatings('stand_ratings', rows, (row) => `${row.user_id}|${row.stand_id}`);
+  }
+
+  async uploadEventRatings(rows) {
+    this.#enter('uploadEventRatings', rows);
+    return this.#uploadRatings('event_ratings', rows, (row) => `${row.evento_id}|${row.user_id}`);
+  }
+
+  async downloadEventRatings(eventoId) {
+    this.#enter('downloadEventRatings', eventoId);
+    return this.downloads.eventRatings
+      .filter((row) => row.evento_id === eventoId)
+      .map((row) => ({ ...row }));
   }
 
   async uploadUserAchievements(rows) {
@@ -240,6 +267,21 @@ export class InMemoryRemote {
       this.failures.delete(method);
       throw new Error(`Fallo simulado en ${method} (llamada ${count})`);
     }
+  }
+
+  /** Valoraciones (Spec 14a): resultado por fila, con las rechazadas por `rejectRow`. */
+  #uploadRatings(table, rows, naturalKey) {
+    const result = { confirmed: [], discarded: [] };
+    for (const row of rows) {
+      const code = this.rejections.get(row.id);
+      if (code === '42501' || code === '23514') {
+        result.discarded.push({ id: row.id, code });
+      } else if (code === undefined) {
+        this.#insertIgnoringDuplicates(table, [row], naturalKey);
+        result.confirmed.push(row.id);
+      }
+    }
+    return result;
   }
 
   #insertIgnoringDuplicates(table, rows, naturalKey) {

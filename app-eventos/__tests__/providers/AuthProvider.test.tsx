@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { render, screen, waitFor } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Pressable, Text } from 'react-native';
 import type { PerfilActivo } from '../../src/domain/auth/authTypes';
 import type { EventRating } from '../../src/domain/gamification/ports';
 import { AuthProvider, useAuth } from '../../src/providers/AuthProvider';
@@ -38,8 +38,16 @@ jest.mock('../../src/database/GamificationRepository', () => ({
 }));
 
 function EventoActual() {
-  const { perfil } = useAuth();
-  return <Text>{perfil?.evento?.titulo ?? 'Sin evento'}</Text>;
+  const { perfil, actualizarEvento } = useAuth();
+  return (
+    <>
+      <Text>{perfil?.evento?.titulo ?? 'Sin evento'}</Text>
+      {/* Lo que hace `useMembresia().abandonar` tras la RPC. */}
+      <Pressable accessibilityRole="button" onPress={() => actualizarEvento(null)}>
+        <Text>Abandonar</Text>
+      </Pressable>
+    </>
+  );
 }
 
 const montar = () =>
@@ -125,5 +133,24 @@ describe('[US-14b.5] AuthProvider guarda el aviso de valorar el evento', () => {
     expect(almacen.has(CLAVE_AVISO)).toBe(false);
     expect(almacen.has(CLAVE_PERFIL)).toBe(true);
     warn.mockRestore();
+  });
+
+  it('quien abandona el evento por su cuenta no recibe el aviso al releer el perfil', async () => {
+    let terminarLectura: (perfil: PerfilActivo) => void = () => undefined;
+    mockLeerPerfil.mockImplementation(
+      () => new Promise((resolve) => {
+        terminarLectura = resolve;
+      }),
+    );
+    await montar();
+    expect(screen.getByText('Feria Tech')).toBeTruthy();
+
+    // Abandona (actualizarEvento(null)) y después llega la relectura del perfil sin evento.
+    await fireEvent.press(screen.getByRole('button', { name: 'Abandonar' }));
+    expect(screen.getByText('Sin evento')).toBeTruthy();
+    await act(async () => terminarLectura(conEvento(null)));
+
+    expect(almacen.has(CLAVE_AVISO)).toBe(false);
+    expect(mockGetEventRating).not.toHaveBeenCalled();
   });
 });

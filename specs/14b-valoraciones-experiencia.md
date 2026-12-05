@@ -269,7 +269,7 @@ Cada paso deja el sistema funcionando y con `npm run test:domain`, `npx tsc --no
 - [x] Un comentario de solo espacios se guarda como `NULL`. Con 501 caracteres no se puede enviar y se avisa con texto.
 - [x] `eventRating.ts` tiene tests para cada código de `EventRatingError`.
 - [x] Al llegar la finalización desde el servidor, un asistente que no ha valorado ve una sola vez en `unirse` el aviso «Valora [título]», que abre `ValorarEventoModal`.
-- [ ] Quien abandonó el evento por su cuenta, o ya lo valoró, no ve el aviso.
+- [x] Quien abandonó el evento por su cuenta, o ya lo valoró, no ve el aviso.
 
 ### [US-14b.6] Valoraciones en el Resumen (TASK-56)
 - **Como** organizador

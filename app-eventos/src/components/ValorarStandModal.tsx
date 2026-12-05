@@ -59,6 +59,7 @@ function FormularioValoracion({ stand, onCerrar }: { stand: StandAValorar; onCer
       <View style={styles.botones}>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel="Ahora no"
           disabled={enviando}
           accessibilityState={{ disabled: enviando }}
           onPress={onCerrar}
@@ -68,6 +69,7 @@ function FormularioValoracion({ stand, onCerrar }: { stand: StandAValorar; onCer
         </Pressable>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel="Enviar"
           disabled={enviarDesactivado}
           accessibilityState={{ disabled: enviarDesactivado }}
           onPress={() => void alEnviar()}

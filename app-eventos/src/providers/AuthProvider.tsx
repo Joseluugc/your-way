@@ -9,6 +9,8 @@ import {
   type PropsWithChildren,
 } from 'react';
 import { useNetworkState } from 'expo-network';
+import { useSQLiteContext } from 'expo-sqlite';
+import { GamificationRepository } from '../database/GamificationRepository';
 import {
   AuthError,
   type EventoDelPerfil,
@@ -22,6 +24,12 @@ import {
   parsearPerfil,
   serializarPerfil,
 } from '../domain/auth/sesion';
+import {
+  CLAVE_VALORAR_EVENTO,
+  avisoDesdePerfil,
+  debeOfrecerValorarEvento,
+  serializarAviso,
+} from '../domain/gamification/valoracionPendiente';
 import { SupabaseAuth } from '../sync/supabaseAuth';
 
 /** Clave del perfil activo en el `localStorage` de expo-sqlite (instalado por src/lib/supabase.ts). */
@@ -52,6 +60,7 @@ const authRemote = new SupabaseAuth();
  * dispositivo, no de la validez del token. Debe montarse dentro de `SQLiteProvider`.
  */
 export function AuthProvider({ children }: PropsWithChildren) {
+  const database = useSQLiteContext();
   const networkState = useNetworkState();
   // El localStorage de expo-sqlite es síncrono: el perfil guardado está disponible desde el
   // primer render, sin red y sin estado intermedio de carga.
@@ -138,7 +147,23 @@ export function AuthProvider({ children }: PropsWithChildren) {
     let activo = true;
     authRemote
       .leerPerfil()
-      .then((actualizado) => {
+      .then(async (actualizado) => {
+        if (!activo) return;
+        // Spec 14b (US-14b.5): si el evento se perdió sin abandonarlo (finalización), se guarda el
+        // aviso «Valora [título]» antes de entrar, para que `unirse` ya lo encuentre.
+        const previo = parsearPerfil(localStorage.getItem(CLAVE_PERFIL));
+        const aviso = avisoDesdePerfil(previo);
+        if (previo && aviso) {
+          try {
+            const valoracion = await new GamificationRepository(database).getEventRating(previo.id, aviso.eventoId);
+            const yaValorado = valoracion !== null;
+            if (debeOfrecerValorarEvento({ previo, nuevo: actualizado, abandonoPropio: false, yaValorado })) {
+              localStorage.setItem(CLAVE_VALORAR_EVENTO, serializarAviso(aviso));
+            }
+          } catch (error) {
+            console.warn('No se pudo comprobar la valoración del evento.', error);
+          }
+        }
         if (activo) entrar(actualizado);
       })
       .catch((error: unknown) => {
@@ -153,7 +178,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return () => {
       activo = false;
     };
-  }, [online, conSesion, entrar, cerrar]);
+  }, [online, conSesion, entrar, cerrar, database]);
 
   const value = useMemo(
     () => ({

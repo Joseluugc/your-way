@@ -11,9 +11,11 @@ export const BASE_XP = Object.freeze({
   ROULETTE_XP: 200,
 });
 
-export const ACHIEVEMENT_XP: Readonly<Record<AchievementCode, number>> = Object.freeze({
+/** Insignias que dan XP. Los niveles de «Crítico de stands» no dan XP (Spec 14b). */
+export type XpAchievementCode = Extract<AchievementCode, 'EARLY_BIRD' | 'SPEEDRUNNER'>;
+
+export const ACHIEVEMENT_XP: Readonly<Record<XpAchievementCode, number>> = Object.freeze({
   EARLY_BIRD: 150,
-  EXPERT_CRITIC: 200,
   SPEEDRUNNER: 250,
 });
 

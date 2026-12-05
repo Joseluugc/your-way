@@ -19,6 +19,11 @@ import {
   type GamificationModuleDeps,
 } from '../domain/gamification/registerGamificationModule';
 import {
+  submitStandRating,
+  type SubmitStandRatingInput,
+  type SubmitStandRatingResult,
+} from '../domain/gamification/submitStandRating';
+import {
   contextoSyncGamification,
   createSyncGamification,
 } from '../domain/gamification/syncGamification';
@@ -30,7 +35,13 @@ import { supabaseRatingsRemote } from '../sync/supabaseGamificationRemote';
 import { useAuth } from './AuthProvider';
 
 /** Casos de uso expuestos a la UI. Cada historia (US1…US5) añade los suyos. */
-export type GamificationUseCases = Record<string, never>;
+export interface GamificationUseCases {
+  /**
+   * Valora un stand sellado: valoración, +25 XP e insignia en una transacción (Spec 14b).
+   * Lanza `RatingError` si no se puede valorar. Al terminar pide la sincronización.
+   */
+  submitStandRating: (input: SubmitStandRatingInput) => Promise<SubmitStandRatingResult>;
+}
 
 interface GamificationContextValue {
   bus: EventBusPort;
@@ -126,9 +137,20 @@ export function GamificationProvider({ children }: PropsWithChildren) {
     if (online) lanzarSync();
   }, [online, lanzarSync]);
 
-  const value = useMemo<GamificationContextValue>(
-    () => ({ bus: deps.bus, useCases: {}, sincronizar }),
+  const useCases = useMemo<GamificationUseCases>(
+    () => ({
+      submitStandRating: async (input) => {
+        const result = await submitStandRating(deps, input);
+        sincronizar();
+        return result;
+      },
+    }),
     [deps, sincronizar],
+  );
+
+  const value = useMemo<GamificationContextValue>(
+    () => ({ bus: deps.bus, useCases, sincronizar }),
+    [deps, useCases, sincronizar],
   );
 
   return <GamificationContext.Provider value={value}>{children}</GamificationContext.Provider>;

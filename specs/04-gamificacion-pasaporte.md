@@ -65,7 +65,7 @@ Todo funciona sin conexión: se guarda primero en SQLite y se sube a Supabase cu
 **Criterios de Aceptación (Definition of Done):**
 - [ ] Se calculan en el móvil, sin conexión, después de cada sello o valoración:
   - `EARLY_BIRD`: primer sello en los primeros 15 min desde el inicio del evento (**+150 XP**).
-  - `EXPERT_CRITIC`: 5 estands distintos valorados (**+200 XP**).
+  - «Crítico de stands» (`CRITICO_BRONCE`, `CRITICO_PLATA`, `CRITICO_ORO`): Bronce, Plata y Oro al valorar el 25 %, 50 % y 100 % de los estands del evento; visible con su progreso y sin XP. Sustituye a `EXPERT_CRITIC` (Spec 14b, US-14b.3).
   - `SPEEDRUNNER`: 3 sellos seguidos de estands distintos con 5 minutos o menos entre el primero y el tercero (**+250 XP**).
 - [ ] Cada insignia se consigue una sola vez y se muestra oculta («???») hasta desbloquearla.
 - [ ] Al desbloquear una insignia se publica el evento de vibración `ACHIEVEMENT_UNLOCKED`.

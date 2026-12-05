@@ -211,10 +211,10 @@ Cada paso deja el sistema funcionando y con `npm run test:domain`, `npx tsc --no
 - **Para** saber qué me falta por visitar y valorar
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] `PassportScreen` lee de SQLite mediante `usePassport`; ya no usa el mock ni muestra el selector de escenarios.
-- [ ] Hay una tarjeta por stand activo del evento: bloqueada sin sello y desbloqueada con sello, mostrando la fecha, la XP y las estrellas o «Sin valorar».
-- [ ] El total de XP es la suma de `xp_transactions` del asistente en el evento.
-- [ ] Tras valorar, la tarjeta y el total se actualizan sin reiniciar la app.
+- [x] `PassportScreen` lee de SQLite mediante `usePassport`; ya no usa el mock ni muestra el selector de escenarios.
+- [x] Hay una tarjeta por stand activo del evento: bloqueada sin sello y desbloqueada con sello, mostrando la fecha, la XP y las estrellas o «Sin valorar».
+- [x] El total de XP es la suma de `xp_transactions` del asistente en el evento.
+- [x] Tras valorar, la tarjeta y el total se actualizan sin reiniciar la app.
 - [ ] Funciona en modo avión.
 
 ### [US-14b.2] Valorar un stand que he sellado (TASK-53)
@@ -223,12 +223,12 @@ Cada paso deja el sistema funcionando y con `npm run test:domain`, `npx tsc --no
 - **Para** dar mi opinión y ayudar a que se vean los mejores
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] Tocar una tarjeta sellada y sin valorar abre `ValorarStandModal`; «Ahora no» lo cierra sin guardar nada.
-- [ ] Al enviar se crean una fila en `stand_ratings` y una `xp_transactions` `RATING` de 25 (ambas con `synced = 0`), se publica `StandRatingSubmitted` y se pide la sincronización.
-- [ ] Sin estrella elegida, «Enviar» está desactivado.
-- [ ] Ante un `RatingError` el modal muestra su mensaje como texto y no crea filas.
-- [ ] Una tarjeta ya valorada abre la ficha de solo lectura (`PassportStampDetailModal`), no el modal de valorar.
-- [ ] El modal y `submitStandRating` se exportan para que la #31 los use tras el sello.
+- [x] Tocar una tarjeta sellada y sin valorar abre `ValorarStandModal`; «Ahora no» lo cierra sin guardar nada.
+- [x] Al enviar se crean una fila en `stand_ratings` y una `xp_transactions` `RATING` de 25 (ambas con `synced = 0`), se publica `StandRatingSubmitted` y se pide la sincronización.
+- [x] Sin estrella elegida, «Enviar» está desactivado.
+- [x] Ante un `RatingError` el modal muestra su mensaje como texto y no crea filas.
+- [x] Una tarjeta ya valorada abre la ficha de solo lectura (`PassportStampDetailModal`), no el modal de valorar.
+- [x] El modal y `submitStandRating` se exportan para que la #31 los use tras el sello.
 
 ### [US-14b.3] Insignia «Crítico de stands» (TASK-53)
 - **Como** asistente
@@ -236,14 +236,14 @@ Cada paso deja el sistema funcionando y con `npm run test:domain`, `npx tsc --no
 - **Para** tener un motivo para valorarlos todos
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] El pasaporte muestra siempre la insignia con el nivel actual (o «Sin nivel»), «N de M valorados» y cuántos faltan para el siguiente nivel.
-- [ ] Con 8 stands:
+- [x] El pasaporte muestra siempre la insignia con el nivel actual (o «Sin nivel»), «N de M valorados» y cuántos faltan para el siguiente nivel.
+- [x] Con 8 stands:
   - la 2.ª valoración da bronce;
   - la 4.ª, plata;
   - la 8.ª, oro.
-- [ ] Con 1 stand, su valoración da los tres niveles.
-- [ ] Cada nivel crea una sola fila en `user_achievements` (`synced = 0`), no crea `xp_transactions` y publica `HapticFeedbackRequested` `ACHIEVEMENT_UNLOCKED`.
-- [ ] Si se añade un stand después de conseguir oro, el oro se mantiene y el progreso pasa a «8 de 9».
+- [x] Con 1 stand, su valoración da los tres niveles.
+- [x] Cada nivel crea una sola fila en `user_achievements` (`synced = 0`), no crea `xp_transactions` y publica `HapticFeedbackRequested` `ACHIEVEMENT_UNLOCKED`.
+- [x] Si se añade un stand después de conseguir oro, el oro se mantiene y el progreso pasa a «8 de 9».
 - [ ] El dominio ya no genera `EXPERT_CRITIC` y la Spec 04 está actualizada.
 
 ### [US-14b.4] Ranking de stands en el pasaporte (TASK-54)
@@ -285,10 +285,10 @@ Cada paso deja el sistema funcionando y con `npm run test:domain`, `npx tsc --no
 
 ### [US-14b.7] Accesibilidad de las valoraciones (TASK-53, TASK-54, TASK-55)
 **Criterios de Aceptación (Definition of Done):**
-- [ ] Cada estrella de `SelectorEstrellas` es un botón de al menos 44 pt, con `accessibilityLabel` «N estrellas» y `accessibilityState.selected`. Con lector de pantalla se elige igual que tocando.
-- [ ] La nota elegida se anuncia con texto («4 de 5 estrellas»); las estrellas nunca son la única pista visual.
+- [x] Cada estrella de `SelectorEstrellas` es un botón de al menos 44 pt, con `accessibilityLabel` «N estrellas» y `accessibilityState.selected`. Con lector de pantalla se elige igual que tocando.
+- [x] La nota elegida se anuncia con texto («4 de 5 estrellas»); las estrellas nunca son la única pista visual.
 - [ ] El contador «N/500» es visible y se anuncia; los errores se muestran con texto y no solo con color.
-- [ ] Los niveles de la insignia se nombran con texto (Bronce, Plata, Oro), no solo con su color.
+- [x] Los niveles de la insignia se nombran con texto (Bronce, Plata, Oro), no solo con su color.
 
 ## 6. Decisiones Tomadas y Descartadas
 

@@ -48,6 +48,11 @@ let mockState = baseState();
 
 jest.mock('../../src/hooks/useStampScanner', () => ({ useStampScanner: () => mockState }));
 jest.mock('expo-router', () => ({ router: { push: (...args: unknown[]) => mockPush(...args) } }));
+// `ValorarStandModal` (Spec 14b) lee el perfil y el caso de uso de valorar.
+jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: null }) }));
+jest.mock('../../src/providers/GamificationProvider', () => ({
+    useGamification: () => ({ useCases: { submitStandRating: jest.fn() } }),
+}));
 
 const conResultado = (result: StampScanResult) => ({ ...baseState(), result: describeStampScan(result) });
 
@@ -100,6 +105,24 @@ describe('[TASK-22] pantalla del escáner de sellos', () => {
         expect(mockClearResult).toHaveBeenCalled();
     });
 
+    it('[US-14b.2] tras un sello nuevo ofrece valorar el estand y «Ahora no» lo cierra', async () => {
+        mockState = { ...conResultado({ kind: 'NEW_STAMP', stand: STAND, xp: 100, logros: [] }), standParaValorar: STAND };
+        await render(<ScannerScreen />);
+
+        expect(screen.getByText('¿Qué te ha parecido este estand?')).toBeTruthy();
+        expect(screen.getByRole('header', { name: 'Tech Solutions' })).toBeTruthy();
+        await fireEvent.press(screen.getByRole('button', { name: 'Ahora no' }));
+
+        expect(mockCerrarValoracion).toHaveBeenCalledTimes(1);
+    });
+
+    it('sin estand para valorar no muestra el modal', async () => {
+        mockState = conResultado({ kind: 'ALREADY_STAMPED', stand: STAND });
+        await render(<ScannerScreen />);
+
+        expect(screen.queryByText('¿Qué te ha parecido este estand?')).toBeNull();
+    });
+
     it('un sello repetido muestra «Ya tenías este sello», no un error', async () => {
         mockState = conResultado({ kind: 'ALREADY_STAMPED', stand: STAND });
         await render(<ScannerScreen />);
@@ -127,6 +150,7 @@ describe('[TASK-22] pantalla del escáner de sellos', () => {
             { ...baseState(), scanning: true },
             { ...baseState(), error: 'No se pudo guardar el sello. Inténtalo de nuevo.' },
             conResultado({ kind: 'NEW_STAMP', stand: STAND, xp: 100, logros: [] }),
+            { ...conResultado({ kind: 'NEW_STAMP', stand: STAND, xp: 100, logros: [] }), standParaValorar: STAND },
             conResultado({ kind: 'ALREADY_STAMPED', stand: STAND }),
             conResultado({ kind: 'NOT_A_STAND', tagType: 'ZONE_CHECKPOINT' }),
             conResultado({ kind: 'READ_FAILED', reason: 'TIMEOUT' }),

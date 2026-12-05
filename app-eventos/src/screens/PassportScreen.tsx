@@ -1,33 +1,47 @@
 import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import InsigniaCriticoStands from '../components/InsigniaCriticoStands';
 import PassportHeader from '../components/PassportHeader';
 import PassportLogros from '../components/logros/PassportLogros';
 import PassportStampCard from '../components/PassportStampCard';
 import PassportStampDetailModal from '../components/PassportStampDetailModal';
-import {
-  calcularProgreso,
-  type PassportStampCardData,
-  type PassportViewData,
-} from '../domain/gamification/passportView';
+import ValorarStandModal, { type StandAValorar } from '../components/ValorarStandModal';
+import type { PassportScreenData } from '../domain/gamification/passportData';
+import { calcularProgreso, type PassportStampCardData } from '../domain/gamification/passportView';
 import { useLogrosPasaporte } from '../hooks/useLogrosPasaporte';
-import { usePasaporte } from '../hooks/usePasaporte';
+import { usePassport } from '../hooks/usePassport';
 import { useAuth } from '../providers/AuthProvider';
 
 interface PassportViewProps {
-  data: PassportViewData;
+  data: PassportScreenData;
   /** Contenido tras los sellos (los logros del evento, Spec 12). */
   pie?: ReactNode;
 }
 
-/** Vista presentacional del pasaporte (Spec 09a). Recibe sus datos por props. */
+/**
+ * Vista presentacional del pasaporte (Spec 09a). Recibe sus datos por props desde
+ * `usePassport` (Spec 14b), lo que permite probarla con datos de prueba.
+ */
 export function PassportView({ data, pie }: PassportViewProps) {
   const [seleccionado, setSeleccionado] = useState<PassportStampCardData | null>(null);
+  const [paraValorar, setParaValorar] = useState<StandAValorar | null>(null);
   const progreso = calcularProgreso(data.sellos, data.tramos);
+
+  // Sellada y sin valorar: se valora (Spec 14b, US-14b.2). El resto abre la ficha de solo lectura.
+  const alPulsarTarjeta = (card: PassportStampCardData) => {
+    if (card.estado === 'DESBLOQUEADO' && card.estrellas === null) {
+      setParaValorar({ id: card.standId, name: card.standName });
+    } else {
+      setSeleccionado(card);
+    }
+  };
   const sinEstands = progreso.total === 0;
 
   const cabecera = (
     <View>
       <PassportHeader xpTotal={data.xpTotal} progreso={progreso} />
+      {/* Sin stands no hay insignia (Spec 14b). */}
+      {!sinEstands ? <InsigniaCriticoStands progreso={data.critico} /> : null}
       {!sinEstands && progreso.conseguidos === 0 ? (
         <Text style={styles.aviso}>Visita un estand y acerca tu móvil a su NFC para tu primer sello</Text>
       ) : null}
@@ -60,41 +74,73 @@ export function PassportView({ data, pie }: PassportViewProps) {
             card={item}
             indice={index}
             total={progreso.total}
-            onPress={setSeleccionado}
+            onPress={alPulsarTarjeta}
           />
         )}
       />
       <PassportStampDetailModal card={seleccionado} onClose={() => setSeleccionado(null)} />
+      <ValorarStandModal stand={paraValorar} onCerrar={() => setParaValorar(null)} />
     </View>
   );
 }
 
 /**
- * Contenedor de la pestaña Pasaporte: sellos, progreso y logros del evento leídos de SQLite
- * (Spec 12, US-12.5 y US-12.6).
+ * Contenedor de la pestaña Pasaporte: lee SQLite con `usePassport` (Spec 14b, US-14b.1) y
+ * muestra los logros del evento al pie (Spec 12, US-12.5).
  */
 export default function PassportScreen() {
   const { perfil } = useAuth();
-  const userId = perfil?.id ?? null;
-  const eventoId = perfil?.evento?.id ?? null;
-  const pasaporte = usePasaporte(userId, eventoId);
-  const logros = useLogrosPasaporte(userId, eventoId);
+  const { data, loading, error, refresh } = usePassport();
+  const logros = useLogrosPasaporte(perfil?.evento ? perfil.id : null, perfil?.evento?.id ?? null);
 
-  if (!pasaporte) {
+  if (error) {
     return (
       <View style={[styles.contenedor, styles.vacio]}>
-        <ActivityIndicator accessibilityLabel="Cargando el pasaporte" />
+        <Text style={styles.textoVacio}>{error}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Reintentar"
+          onPress={refresh}
+          style={styles.boton}
+        >
+          <Text style={styles.textoBoton}>Reintentar</Text>
+        </Pressable>
       </View>
     );
   }
 
-  return <PassportView data={pasaporte} pie={<PassportLogros logros={logros} />} />;
+  if (loading && !data) {
+    return (
+      <View style={[styles.contenedor, styles.vacio]}>
+        <ActivityIndicator size="large" color="#13695F" accessibilityLabel="Cargando el pasaporte" />
+        <Text style={styles.textoVacio}>Cargando pasaporte…</Text>
+      </View>
+    );
+  }
+
+  if (!data) {
+    return (
+      <View style={[styles.contenedor, styles.vacio]}>
+        <Text style={styles.textoVacio}>Únete a un evento para ver tu pasaporte</Text>
+      </View>
+    );
+  }
+
+  return <PassportView data={data} pie={<PassportLogros logros={logros} />} />;
 }
 
 const styles = StyleSheet.create({
   contenedor: { flex: 1, backgroundColor: '#FFFFFF' },
   lista: { padding: 10 },
   aviso: { fontSize: 15, color: '#304A44', textAlign: 'center', marginHorizontal: 6, marginVertical: 8 },
-  vacio: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  vacio: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
   textoVacio: { fontSize: 16, color: '#304A44', textAlign: 'center' },
+  boton: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    backgroundColor: '#13695F',
+    justifyContent: 'center',
+  },
+  textoBoton: { fontSize: 16, color: '#FFFFFF', fontWeight: '700' },
 });

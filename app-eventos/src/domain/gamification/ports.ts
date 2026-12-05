@@ -114,7 +114,16 @@ export interface GamificationRepositoryPort extends LogrosConseguidosPort {
 
   /** Inserta si no existe la clave `(source_type, reference_id)`. Devuelve si se insertó. */
   insertXpTransaction(transaction: XpTransaction): Promise<boolean>;
+
+  /** Stands del evento sin borrar (base del porcentaje de «Crítico de stands», Spec 14b). */
+  countActiveStands(eventoId: UUID): Promise<number>;
+  /** Insignias del asistente en el evento. */
+  listAchievements(userId: UUID, eventoId: UUID): Promise<UserAchievement[]>;
+  /** `INSERT OR IGNORE` con `synced = 0`. Devuelve si se insertó. */
+  insertAchievement(achievement: UserAchievement): Promise<boolean>;
+
   sumXp(userId: UUID, eventoId: UUID): Promise<number>;
+
 
   /** Configuración del evento o los valores por defecto si no hay fila (o es inválida). */
   getConfig(eventoId: UUID): Promise<GamificationConfig>;

@@ -11,6 +11,7 @@ import {
 import { useNetworkState } from 'expo-network';
 import { useSQLiteContext } from 'expo-sqlite';
 import { GamificationRepository } from '../database/GamificationRepository';
+import { prepararSincronizacionDelUsuario } from '../database/syncOwner';
 import {
   AuthError,
   type EventoDelPerfil,
@@ -84,13 +85,21 @@ export function AuthProvider({ children }: PropsWithChildren) {
     async (operacion: () => Promise<PerfilActivo>): Promise<string | null> => {
       if (offline) return mensajeErrorAuth('sin-red');
       try {
-        entrar(await operacion());
+        const nuevo = await operacion();
+        // Antes de entrar (y de que se monten las pantallas que sincronizan): si el usuario no es
+        // el último de este dispositivo, la siguiente bajada es completa.
+        try {
+          await prepararSincronizacionDelUsuario(database, nuevo.id, localStorage);
+        } catch (error) {
+          console.warn('No se pudieron reiniciar los cursores de sincronización.', error);
+        }
+        entrar(nuevo);
         return null;
       } catch (error) {
         return mensajeErrorAuth(error instanceof AuthError ? error.tipo : 'desconocido');
       }
     },
-    [offline, entrar],
+    [offline, entrar, database],
   );
 
   const login = useCallback(

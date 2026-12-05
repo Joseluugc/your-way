@@ -350,7 +350,13 @@ export default function OrganizerDashboardScreen() {
                 ))}
               </View>
             ) : (
-              <EmptyPanel text="Los estands aparecerán aquí cuando estén registrados." />
+              <EmptyPanel
+                text={
+                  eventoResumenId === null
+                    ? 'No hay un evento activo'
+                    : 'Los estands aparecerán aquí cuando estén registrados.'
+                }
+              />
             )}
             {ranking ? <Text style={styles.rowDetail}>{textoActualizacion(ranking.actualizadoAt)}</Text> : null}
 

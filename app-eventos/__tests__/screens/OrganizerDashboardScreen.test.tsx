@@ -533,6 +533,31 @@ describe('[US-01.3] dashboard del organizador', () => {
       }
     });
 
+    it('[US-14b.6] sin evento activo el ranking dice «No hay un evento activo»', async () => {
+      // Sin `crearEventoDeIrene`: el ADMIN no tiene evento activo en local.
+      await renderLoaded();
+
+      expect(screen.getByText('No hay un evento activo')).toBeOnTheScreen();
+      expect(screen.queryByText('Los estands aparecerán aquí cuando estén registrados.')).toBeNull();
+      expect(screen.queryByText('Valoración del evento')).toBeNull();
+    });
+
+    it('[US-14b.6] con evento activo y sin stands mantiene «Los estands aparecerán aquí…»', async () => {
+      temp.sqlite.exec(`
+        INSERT INTO eventos (
+          id, titulo, fecha_inicio, fecha_fin, ubicacion, codigo, codigo_staff, organizador_id,
+          aforo_global, updated_at, sync_status
+        ) VALUES (
+          'evento-vacio', 'Feria vacía', '2026-12-01T10:00:00.000Z', '2026-12-01T12:00:00.000Z',
+          'Sala', 'VAC234', 'VAC789', 'admin-1', 100, '2026-11-30T10:00:00.000Z', 'synced'
+        );
+      `);
+      await renderLoaded();
+
+      expect(await screen.findByText('Los estands aparecerán aquí cuando estén registrados.')).toBeOnTheScreen();
+      expect(screen.queryByText('No hay un evento activo')).toBeNull();
+    });
+
     it('[US-14b.6] sin ranking bajado muestra «Sin sincronizar»', async () => {
       // La cabecera sí se ha sincronizado: el «Sin sincronizar» que queda es el del ranking.
       mockLastSyncedAt = new Date(2026, 11, 5, 9, 0);

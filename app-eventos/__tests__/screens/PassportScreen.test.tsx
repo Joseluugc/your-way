@@ -1,0 +1,138 @@
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import type { PerfilActivo } from '../../src/domain/auth/authTypes';
+import type { PassportSource } from '../../src/domain/gamification/passportData';
+import type { PassportStamp, StandRating } from '../../src/domain/gamification/types';
+import PassportScreen from '../../src/screens/PassportScreen';
+
+const EVENTO = 'evento-demo';
+const ANA = 'u-ana';
+
+let mockPerfil: PerfilActivo | null = null;
+const mockLoad = jest.fn<(userId: string, eventoId: string) => Promise<PassportSource>>();
+
+// Objeto estable: uno nuevo en cada render repetiría el efecto de carga sin fin.
+const mockDb = {};
+jest.mock('expo-sqlite', () => ({
+  useSQLiteContext: () => mockDb,
+  addDatabaseChangeListener: () => ({ remove: () => undefined }),
+}));
+jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
+jest.mock('../../src/database/PassportRepository', () => ({
+  PassportRepository: jest.fn().mockImplementation(() => ({ load: mockLoad })),
+}));
+
+/** `total` stands: los `sellados` primeros con sello (100 XP) y los `valorados` primeros valorados. */
+function fuente(total: number, sellados: number, valorados: number): PassportSource {
+  const stands = Array.from({ length: total }, (_, i) => ({
+    id: `s${i + 1}`,
+    name: `Stand ${i + 1}`,
+    evento_id: EVENTO,
+    deleted_at: null,
+  }));
+  const stamps: PassportStamp[] = stands.slice(0, sellados).map((stand) => ({
+    id: `st-${stand.id}`,
+    user_id: ANA,
+    stand_id: stand.id,
+    evento_id: EVENTO,
+    scanned_at: '2026-12-05T10:30:00.000Z',
+    zone_level_at_scan: null,
+    applied_multiplier: 1,
+    trivia_result: 'SKIPPED',
+    trivia_answered_at: null,
+  }));
+  const ratings: StandRating[] = stands.slice(0, valorados).map((stand) => ({
+    id: `r-${stand.id}`,
+    user_id: ANA,
+    stand_id: stand.id,
+    stars: 4,
+    created_at: '2026-12-05T10:35:00.000Z',
+  }));
+  return {
+    eventoId: EVENTO,
+    stands,
+    stamps,
+    ratings,
+    stampXp: new Map(stamps.map((stamp) => [stamp.id, 100])),
+    xpTotal: sellados * 100 + valorados * 25,
+    achievementCodes: [],
+  };
+}
+
+describe('[US-14b.1] pasaporte con datos reales', () => {
+  beforeEach(() => {
+    mockPerfil = {
+      id: ANA,
+      nombre: 'Ana',
+      email: 'ana@ejemplo.com',
+      rol: 'USER',
+      evento: { id: EVENTO, titulo: 'Demo', rol: 'ATTENDEE' },
+    };
+    mockLoad.mockReset();
+  });
+
+  it('lee de SQLite el XP y las tarjetas del asistente, sin selector de escenarios', async () => {
+    mockLoad.mockResolvedValue(fuente(3, 2, 1));
+    await render(<PassportScreen />);
+
+    expect(await screen.findByText('225 XP')).toBeTruthy();
+    expect(mockLoad).toHaveBeenCalledWith(ANA, EVENTO);
+    expect(screen.getByText('Stand 1')).toBeTruthy();
+    expect(screen.getByText('Stand 2')).toBeTruthy();
+    expect(screen.queryByText('Stand 3')).toBeNull();
+    expect(screen.getByText('Sin valorar')).toBeTruthy();
+    expect(screen.queryByLabelText(/^Escenario /)).toBeNull();
+  });
+
+  it('[US-14b.3] sin valoraciones la insignia está «Sin nivel»', async () => {
+    mockLoad.mockResolvedValue(fuente(8, 0, 0));
+    await render(<PassportScreen />);
+
+    expect(await screen.findByText('Crítico de stands')).toBeTruthy();
+    expect(screen.getByText('Sin nivel · 0 de 8 valorados · Bronce al valorar 2 más')).toBeTruthy();
+  });
+
+  it('[US-14b.3] [US-14b.7] con 3 de 8 valorados muestra Bronce y lo anuncia con texto', async () => {
+    mockLoad.mockResolvedValue(fuente(8, 3, 3));
+    await render(<PassportScreen />);
+
+    expect(await screen.findByText('Bronce · 3 de 8 valorados · Plata al valorar 1 más')).toBeTruthy();
+    expect(
+      screen.getByLabelText('Insignia Crítico de stands: Bronce, 3 de 8 valorados, Plata al valorar 1 más'),
+    ).toBeTruthy();
+  });
+
+  it('[US-14b.3] con todos valorados muestra Oro sin siguiente nivel', async () => {
+    mockLoad.mockResolvedValue(fuente(8, 8, 8));
+    await render(<PassportScreen />);
+
+    expect(await screen.findByText('Oro · 8 de 8 valorados')).toBeTruthy();
+  });
+
+  it('sin stands avisa y no muestra la insignia', async () => {
+    mockLoad.mockResolvedValue(fuente(0, 0, 0));
+    await render(<PassportScreen />);
+
+    expect(await screen.findByText('Este evento aún no tiene estands')).toBeTruthy();
+    expect(screen.queryByText('Crítico de stands')).toBeNull();
+  });
+
+  it('si falla la lectura muestra el error y «Reintentar» vuelve a cargar', async () => {
+    mockLoad.mockRejectedValueOnce(new Error('disco')).mockResolvedValue(fuente(2, 1, 0));
+    await render(<PassportScreen />);
+
+    expect(await screen.findByText('No se pudo cargar el pasaporte.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Reintentar' }));
+
+    expect(await screen.findByText('Stand 1')).toBeTruthy();
+    expect(mockLoad).toHaveBeenCalledTimes(2);
+  });
+
+  it('sin evento activo no lee SQLite y lo indica', async () => {
+    mockPerfil = { id: ANA, nombre: 'Ana', email: 'ana@ejemplo.com', rol: 'USER', evento: null };
+    await render(<PassportScreen />);
+
+    expect(screen.getByText('Únete a un evento para ver tu pasaporte')).toBeTruthy();
+    expect(mockLoad).not.toHaveBeenCalled();
+  });
+});

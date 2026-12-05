@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
 import UnirseEventoScreen from '../../src/screens/UnirseEventoScreen';
 import { borrarCursorEventos } from '../../src/database/eventQueries';
 import type { ResultadoUnion } from '../../src/domain/eventos/membresia';
@@ -34,6 +35,20 @@ jest.mock('../../src/lib/supabase', () => ({ ensureSession: jest.fn(async () => 
 jest.mock('../../src/database/eventQueries', () => ({ borrarCursorEventos: jest.fn(async () => undefined) }));
 jest.mock('../../src/sync/supabaseMembresia', () => ({ membresiaRemota: { unirse: jest.fn() } }));
 jest.mock('../../src/utils/dialogs', () => ({ showMessage: jest.fn() }));
+// Spec 14b (US-14b.5): el aviso de valorar el evento usa el localStorage de expo-sqlite y el
+// modal llama al caso de uso de la gamificación.
+const mockSubmitEventRating = jest.fn<(input: unknown) => Promise<unknown>>();
+jest.mock('../../src/providers/GamificationProvider', () => ({
+  useGamification: () => ({ useCases: { submitEventRating: mockSubmitEventRating } }),
+}));
+const almacen = new Map<string, string>();
+(globalThis as { localStorage?: unknown }).localStorage = {
+  getItem: (clave: string) => almacen.get(clave) ?? null,
+  setItem: (clave: string, valor: string) => void almacen.set(clave, valor),
+  removeItem: (clave: string) => void almacen.delete(clave),
+};
+const CLAVE_AVISO = 'yourway:valorar-evento';
+const AVISO = { eventoId: 'ev-fin', titulo: 'Feria Tech', rol: 'VIP' };
 
 const mockedUnirse = jest.mocked(membresiaRemota.unirse);
 const TITULO = 'Presentación Your Way';
@@ -192,5 +207,60 @@ describe('[US-09b.2] unirse a un evento con código', () => {
 
     await waitFor(() => expect(mockActualizarEvento).toHaveBeenCalledTimes(1));
     expect(mockedUnirse).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('[US-14b.5] aviso «Valora [título]» tras la finalización', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    almacen.clear();
+    jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+  });
+
+  it('sin la clave no muestra el aviso', async () => {
+    await render(<UnirseEventoScreen />);
+
+    expect(screen.queryByTestId('aviso-valorar-evento')).toBeNull();
+  });
+
+  it('«Ahora no» oculta el aviso y borra la clave para que no vuelva a salir', async () => {
+    almacen.set(CLAVE_AVISO, JSON.stringify(AVISO));
+    await render(<UnirseEventoScreen />);
+
+    expect(screen.getByText('Valora Feria Tech')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Ahora no' }));
+
+    expect(screen.queryByTestId('aviso-valorar-evento')).toBeNull();
+    expect(almacen.has(CLAVE_AVISO)).toBe(false);
+    expect(mockSubmitEventRating).not.toHaveBeenCalled();
+  });
+
+  it('«Valorar» abre ValorarEventoModal y al enviar se borra la clave', async () => {
+    almacen.set(CLAVE_AVISO, JSON.stringify(AVISO));
+    mockSubmitEventRating.mockResolvedValue({});
+    await render(<UnirseEventoScreen />);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Valorar Feria Tech' }));
+    await fireEvent.press(screen.getByRole('button', { name: '4 estrellas' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Enviar' }));
+
+    expect(mockSubmitEventRating).toHaveBeenCalledWith({
+      userId: 'nora',
+      eventoId: 'ev-fin',
+      rol: 'VIP',
+      score: 4,
+      comment: '',
+    });
+    await waitFor(() => expect(almacen.has(CLAVE_AVISO)).toBe(false));
+    expect(screen.queryByTestId('aviso-valorar-evento')).toBeNull();
+  });
+
+  it('[US-06.3] el aviso pasa la auditoría de etiquetas y contraste', async () => {
+    almacen.set(CLAVE_AVISO, JSON.stringify(AVISO));
+    await render(<UnirseEventoScreen />);
+
+    const raiz = screen.container as unknown as HostNode;
+    expect(findUnlabeledInteractive(raiz)).toEqual([]);
+    expect(formatContrastIssues(findContrastIssues(raiz))).toEqual([]);
   });
 });

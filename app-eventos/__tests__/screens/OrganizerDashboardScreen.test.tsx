@@ -78,6 +78,24 @@ jest.mock('../../src/components/premios/EditorTramosModal', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
   return { __esModule: true, default: () => <Text>Editor de premios</Text> };
 });
+// Ranking real (`SqliteRankingProjection`) sobre la BD de prueba, estable mientras no cambie la BD.
+jest.mock('../../src/providers/GamificationProvider', () => {
+  const { SqliteRankingProjection } = jest.requireActual<
+    typeof import('../../src/database/SqliteRankingProjection')
+  >('../../src/database/SqliteRankingProjection');
+  let cache: { database: unknown; ranking: unknown } | null = null;
+  return {
+    useGamification: () => {
+      if (cache === null || cache.database !== mockDatabase) {
+        cache = {
+          database: mockDatabase,
+          ranking: new SqliteRankingProjection(mockDatabase as ConstructorParameters<typeof SqliteRankingProjection>[0]),
+        };
+      }
+      return { ranking: cache.ranking };
+    },
+  };
+});
 jest.mock('../../src/utils/dialogs', () => ({
   showMessage: jest.fn(),
   // El usuario confirma siempre.
@@ -470,6 +488,48 @@ describe('[US-01.3] dashboard del organizador', () => {
         expect(await screen.findByText('Editor de premios')).toBeOnTheScreen();
         await unmount();
       }
+    });
+
+    /** Dos stands de Feria Irene con su media bajada del servidor y la hora de la bajada. */
+    const crearRankingDeIrene = () =>
+      temp.sqlite.exec(`
+        INSERT INTO stands (id, name, map_x, map_y, evento_id) VALUES
+          ('s-cafe', 'Café', 10, 10, 'evento-irene'),
+          ('s-robotica', 'Robótica', 20, 20, 'evento-irene');
+        INSERT INTO ranking_cache (evento_id, stand_id, score, rating_count, average, stamp_count) VALUES
+          ('evento-irene', 's-cafe', 3.2, 1, 3, 4),
+          ('evento-irene', 's-robotica', 4.3, 10, 4.5, 12);
+        INSERT INTO local_sync_state (scope, last_synced_at)
+          VALUES ('gamification_ranking:evento-irene', '${new Date(2026, 11, 5, 10, 5).toISOString()}');
+      `);
+
+    it('[US-14b.6] el ADMIN organizador y el STAFF ven el ranking con posición, media y valoraciones', async () => {
+      crearEventoDeIrene();
+      crearRankingDeIrene();
+      for (const perfil of [ADMIN, STAFF]) {
+        mockPerfil = perfil;
+        const { unmount } = await render(<OrganizerDashboardScreen />);
+
+        expect(
+          await screen.findByLabelText('Posición 1, Robótica, media 4,5 de 5, 10 valoraciones'),
+        ).toBeOnTheScreen();
+        expect(screen.getByLabelText('Posición 2, Café, media 3,0 de 5, 1 valoración')).toBeOnTheScreen();
+        expect(screen.getByText('4,5')).toBeOnTheScreen();
+        expect(screen.getByText('1 valoración')).toBeOnTheScreen();
+        expect(screen.getByText('Actualizado a las 10:05')).toBeOnTheScreen();
+        // Ya no se muestran los sellos de la tabla antigua en cada fila.
+        expect(screen.queryByText(/\d+ sellos$/)).toBeNull();
+        await unmount();
+      }
+    });
+
+    it('[US-14b.6] sin ranking bajado muestra «Sin sincronizar»', async () => {
+      // La cabecera sí se ha sincronizado: el «Sin sincronizar» que queda es el del ranking.
+      mockLastSyncedAt = new Date(2026, 11, 5, 9, 0);
+      crearEventoDeIrene();
+      await renderLoaded();
+
+      expect(await screen.findByText('Sin sincronizar')).toBeOnTheScreen();
     });
 
     it('[US-12.7] otro ADMIN no ve los premios de salida', async () => {

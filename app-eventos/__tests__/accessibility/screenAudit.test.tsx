@@ -45,6 +45,13 @@ jest.mock('../../src/providers/SyncProvider', () => ({
   useSync: () => ({ requestSync: jest.fn(), lastSyncedAt: null }),
 }));
 jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
+// El Resumen lee el ranking de stands por `GamificationProvider` (Spec 14b, US-14b.6), que esta
+// auditoría no monta: un ranking vacío basta para revisar etiquetas y contraste. Objeto estable
+// para que el efecto de carga no se repita en cada render.
+jest.mock('../../src/providers/GamificationProvider', () => {
+  const ranking = { getStandRanking: async () => [], getLastUpdatedAt: async () => null };
+  return { useGamification: () => ({ ranking }) };
+});
 jest.mock('../../src/providers/NotificationProvider', () => ({
   useEventNotifications: () => ({
     notifications: [],

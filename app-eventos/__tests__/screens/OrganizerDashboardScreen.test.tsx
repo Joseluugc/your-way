@@ -9,6 +9,7 @@ import { membresiaRemota } from '../../src/sync/supabaseMembresia';
 import { confirmAction, showMessage } from '../../src/utils/dialogs';
 import { createAppDatabase } from '../helpers/appDatabase';
 import { cacheActiveMemberCount } from '../../src/database/eventMemberCountCache';
+import { MAP_SEED_EVENT_IDS } from '../../src/domain/map/mapMockData';
 
 /**
  * Integración del dashboard del organizador: hooks y repositorios reales sobre SQLite de
@@ -105,6 +106,10 @@ jest.mock('../../src/utils/dialogs', () => ({
 }));
 
 /** Simula el aviso de cambios de `expo-sqlite` (en la app lo emite el motor nativo). */
+/** El ADMIN organiza los dos eventos semilla; su evento activo es el primero, el de las salas. */
+const organizarEventosSemilla = (sqlite: { exec: (sql: string) => void }) =>
+  sqlite.exec("UPDATE eventos SET organizador_id = 'admin-1' WHERE organizador_id IS NULL");
+
 const emitChange = (tableName: string) =>
   act(async () => {
     for (const listener of mockListeners) listener({ tableName });
@@ -125,10 +130,10 @@ describe('[US-01.3] dashboard del organizador', () => {
     mockRequestMediaLibraryPermissionsAsync.mockResolvedValue({ granted: true });
     temp = await createAppDatabase();
     temp.sqlite.exec(`
-      INSERT INTO users (id, name, email, role) VALUES
-        ('u1', 'Ana', 'a@t.com', 'ATTENDEE'),
-        ('u2', 'Luis', 'l@t.com', 'ATTENDEE'),
-        ('u3', 'María', 'm@t.com', 'VIP');
+      INSERT INTO users (id, name, email, role, evento_id) VALUES
+        ('u1', 'Ana', 'a@t.com', 'ATTENDEE', '${MAP_SEED_EVENT_IDS[0]}'),
+        ('u2', 'Luis', 'l@t.com', 'ATTENDEE', '${MAP_SEED_EVENT_IDS[0]}'),
+        ('u3', 'María', 'm@t.com', 'VIP', '${MAP_SEED_EVENT_IDS[0]}');
       INSERT INTO leads (id, scanner_user_id, scanned_user_id) VALUES ('lead-1', 'u3', 'u1');
     `);
     mockDatabase = temp.database;
@@ -146,16 +151,18 @@ describe('[US-01.3] dashboard del organizador', () => {
   };
 
   it('[US-01.3] resume los datos guardados en el dispositivo', async () => {
+    organizarEventosSemilla(temp.sqlite);
     await renderLoaded();
 
     expect(screen.getByText('USUARIOS')).toBeOnTheScreen();
     expect(screen.getByText('Asistentes')).toBeOnTheScreen();
-    expect(screen.getByText('VIP')).toBeOnTheScreen();
+    expect(screen.getAllByText('VIP').length).toBeGreaterThan(0);
     expect(screen.getByText('Datos locales')).toBeOnTheScreen();
     expect(screen.getByText('Resumen calculado desde la base local del dispositivo.')).toBeOnTheScreen();
   });
 
   it('[US-01.3] muestra el aforo de cada zona', async () => {
+    organizarEventosSemilla(temp.sqlite);
     await renderLoaded();
 
     expect(screen.getByText('Sala al 95%')).toBeOnTheScreen();
@@ -164,8 +171,9 @@ describe('[US-01.3] dashboard del organizador', () => {
 
   it('[TASK-27] dashboard y mapa calculan las mismas cifras desde access_logs', async () => {
     const mapSnapshot = await getMapSnapshot(new MapRepository(temp.database));
-    const dashboardStats = await new OrganizerDashboardRepository(temp.database).getStats();
+    const dashboardStats = await new OrganizerDashboardRepository(temp.database).getStats(MAP_SEED_EVENT_IDS[0]);
 
+    expect(dashboardStats.zones.length).toBeGreaterThan(0);
     for (const mapZone of mapSnapshot.zones) {
       const dashboardZone = dashboardStats.zones.find((zone) => zone.id === mapZone.zone.id);
       expect(dashboardZone).toBeDefined();
@@ -178,13 +186,14 @@ describe('[US-01.3] dashboard del organizador', () => {
   it('[US-14b.6] el repositorio ya no consulta la tabla antigua ratings', async () => {
     temp.sqlite.exec('DROP TABLE ratings');
 
-    const stats = await new OrganizerDashboardRepository(temp.database).getStats();
+    const stats = await new OrganizerDashboardRepository(temp.database).getStats(MAP_SEED_EVENT_IDS[0]);
 
     expect(stats.totalStands).toBe(stats.stands.length);
     expect(stats.stands[0]).not.toHaveProperty('averageRating');
   });
 
   it('[TASK-27] recalcula el aforo cuando SQLite recibe un nuevo access_log', async () => {
+    organizarEventosSemilla(temp.sqlite);
     await renderLoaded();
 
     temp.sqlite
@@ -205,9 +214,11 @@ describe('[US-01.3] dashboard del organizador', () => {
   });
 
   it('[US-07.1] lista los eventos programados y marca los pendientes de sincronizar', async () => {
+    organizarEventosSemilla(temp.sqlite);
     await renderLoaded();
 
-    await waitFor(() => expect(screen.getByText('Presentación Your Way')).toBeOnTheScreen());
+    // «Presentación Your Way» también es el evento activo de la tarjeta superior.
+    await waitFor(() => expect(screen.getAllByText('Presentación Your Way').length).toBeGreaterThan(0));
     expect(screen.getByText('Taller de Networking')).toBeOnTheScreen();
     expect(screen.getAllByText('Pendiente de sincronizar')).toHaveLength(2);
   });
@@ -220,6 +231,7 @@ describe('[US-01.3] dashboard del organizador', () => {
   });
 
   it('[US-07.1] mantener pulsado un evento lo borra (borrado lógico) y pide sincronizar', async () => {
+    organizarEventosSemilla(temp.sqlite);
     await renderLoaded();
     await waitFor(() => expect(screen.getByText('Taller de Networking')).toBeOnTheScreen());
 
@@ -237,6 +249,16 @@ describe('[US-01.3] dashboard del organizador', () => {
     expect(row.sync_status).toBe('pending');
   });
 
+  it('[US-01.3] no muestra eventos ni cifras de otro organizador del dispositivo', async () => {
+    temp.sqlite.exec("UPDATE eventos SET organizador_id = 'otra-admin' WHERE organizador_id IS NULL");
+    await renderLoaded();
+
+    expect(screen.queryByText('Presentación Your Way')).toBeNull();
+    expect(screen.queryByText('Taller de Networking')).toBeNull();
+    expect(screen.queryByText('Sala al 95%')).toBeNull();
+    expect(screen.getByText('Todavía no hay eventos. Crea el primero con el botón de arriba.')).toBeOnTheScreen();
+  });
+
   it('[US-07.1] "+ Crear Nuevo Evento" abre el formulario y "Cancelar" lo cierra', async () => {
     await renderLoaded();
 
@@ -249,6 +271,8 @@ describe('[US-01.3] dashboard del organizador', () => {
   });
 
   it('[US-01.3] si la base local falla muestra el error y permite reintentar', async () => {
+    // El STAFF tiene evento aunque la lista de eventos no cargue.
+    mockPerfil = STAFF;
     const failing = () => Promise.reject(new Error('base corrupta'));
     mockDatabase = {
       getAllAsync: failing,

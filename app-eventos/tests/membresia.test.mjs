@@ -4,6 +4,7 @@ import {
   AVISO_EVENTO_ACTIVO,
   eventoActivoDe,
   eventosDelPerfil,
+  eventosGestionados,
   puedeCrearEvento,
 } from '../src/domain/eventos/eventoActivo.ts';
 import {
@@ -149,6 +150,31 @@ test('[US-09b.2] una respuesta de unirse_a_evento mal formada es un error', () =
   ]) {
     assert.throws(() => parsearResultadoUnion(valor), /forma esperada/);
   }
+});
+
+test('[US-01.3] «Eventos programados» solo lista los eventos que gestiona el perfil', () => {
+  const irene = 'd1000000-0000-4000-8000-000000000011';
+  const eventos = [
+    { id: 'demo', organizador_id: 'elena', finalizado_at: null, deleted_at: null },
+    { id: 'viejo', organizador_id: irene, finalizado_at: '2026-11-29T10:00:00.000Z', deleted_at: null },
+    { id: 'borrado', organizador_id: irene, finalizado_at: null, deleted_at: '2026-12-02T10:00:00.000Z' },
+    { id: 'feria', organizador_id: irene, finalizado_at: null, deleted_at: null },
+  ];
+  const base = { id: 'u', nombre: 'U', email: 'u@t.com' };
+
+  // ADMIN: los suyos (también los finalizados), nunca los de otra organizadora ni los borrados.
+  assert.deepEqual(
+    eventosGestionados(eventos, { ...base, id: irene, rol: 'ADMIN', evento: null }).map((e) => e.id),
+    ['viejo', 'feria'],
+  );
+  // STAFF: solo su evento.
+  assert.deepEqual(
+    eventosGestionados(eventos, { ...base, rol: 'USER', evento: { id: 'demo', titulo: 'Demo', rol: 'STAFF' } }).map(
+      (e) => e.id,
+    ),
+    ['demo'],
+  );
+  assert.deepEqual(eventosGestionados(eventos, null), []);
 });
 
 test('[US-09b.2] el mapa solo ofrece el evento del perfil, o el activo del ADMIN', () => {

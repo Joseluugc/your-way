@@ -507,7 +507,7 @@ async function fetchReferencedUsers(ids: string[]): Promise<MapSyncUser[]> {
     const pageIds = ids.slice(offset, offset + PAGE_SIZE);
     const [usersResult, membersResult] = await Promise.all([
       supabase.from('users').select('id, name, email, company, linkedin_url, created_at').in('id', pageIds),
-      supabase.from('evento_miembros').select('user_id, rol').in('user_id', pageIds).is('deleted_at', null),
+      supabase.from('evento_miembros').select('user_id, rol, evento_id').in('user_id', pageIds).is('deleted_at', null),
     ]);
     if (usersResult.error) {
       throw new Error(`No se pudieron sincronizar los usuarios relacionados: ${usersResult.error.message}`);
@@ -521,8 +521,8 @@ async function fetchReferencedUsers(ids: string[]): Promise<MapSyncUser[]> {
     if (!Array.isArray(rows) || !Array.isArray(memberRows)) {
       throw new Error('La respuesta remota de usuarios no tiene el formato esperado.');
     }
-    const roleByUser = new Map(memberRows.map(parseMemberRole));
-    users.push(...rows.map((row) => parseMapUser(row, roleByUser)));
+    const memberByUser = new Map(memberRows.map(parseMember));
+    users.push(...rows.map((row) => parseMapUser(row, memberByUser)));
   }
 
   return users;
@@ -618,14 +618,25 @@ function parseAccessLog(value: unknown): AccessLog {
   };
 }
 
-function parseMemberRole(value: unknown): [string, UserRole] {
-  if (!isRecord(value) || !isUuid(value.user_id) || !isUserRole(value.rol) || value.rol === null) {
-    throw new Error('La respuesta remota contiene un miembro de evento con datos inválidos.');
-  }
-  return [value.user_id, value.rol];
+interface MiembroEvento {
+  role: UserRole;
+  eventoId: string;
 }
 
-function parseMapUser(value: unknown, roleByUser: ReadonlyMap<string, UserRole>): MapSyncUser {
+function parseMember(value: unknown): [string, MiembroEvento] {
+  if (
+    !isRecord(value) ||
+    !isUuid(value.user_id) ||
+    !isUserRole(value.rol) ||
+    value.rol === null ||
+    !isUuid(value.evento_id)
+  ) {
+    throw new Error('La respuesta remota contiene un miembro de evento con datos inválidos.');
+  }
+  return [value.user_id, { role: value.rol, eventoId: value.evento_id }];
+}
+
+function parseMapUser(value: unknown, memberByUser: ReadonlyMap<string, MiembroEvento>): MapSyncUser {
   if (
     !isRecord(value) ||
     !isUuid(value.id) ||
@@ -638,14 +649,16 @@ function parseMapUser(value: unknown, roleByUser: ReadonlyMap<string, UserRole>)
     throw new Error('La respuesta remota contiene un usuario relacionado con datos inválidos.');
   }
 
+  const miembro = memberByUser.get(value.id);
   return {
     id: value.id,
     name: value.name,
     email: value.email,
-    role: roleByUser.get(value.id) ?? 'ATTENDEE',
+    role: miembro?.role ?? 'ATTENDEE',
     company: value.company,
     linkedin_url: value.linkedin_url,
     created_at: value.created_at,
+    evento_id: miembro?.eventoId ?? null,
   };
 }
 

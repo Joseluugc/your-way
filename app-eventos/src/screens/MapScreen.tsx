@@ -220,7 +220,10 @@ export default function MapScreen() {
         if (!elegido.email) {
           throw new Error('No se pudo leer el correo del expositor. Vuelve a cargar la lista.');
         }
-        await repository.guardarExpositorLocal({ id: elegido.userId, nombre: elegido.nombre, email: elegido.email });
+        await repository.guardarExpositorLocal(
+          { id: elegido.userId, nombre: elegido.nombre, email: elegido.email },
+          activeEventId,
+        );
       }
       await createOrUpdateStand(
         // Spec 09b: el ADMIN organizador puede modificar lo mismo que el STAFF del evento.
@@ -925,10 +928,6 @@ export default function MapScreen() {
           {notificationError ? <Text style={styles.warningText}>{notificationError}</Text> : null}
         </View>
 
-        <Text style={styles.dataNote}>
-          La base de datos actual no incluye la geometría de salas ni el servicio backend de avisos.
-          Las zonas se muestran como marcadores sin geometría de contorno.
-        </Text>
       </ScrollView>
 
       <NotificationCenter
@@ -1233,7 +1232,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   settingsButtonText: { color: '#526B63', fontSize: 11, fontWeight: '700' },
-  dataNote: { color: '#5A6A64', fontSize: 10, lineHeight: 15, marginTop: 13 },
   rationaleBackdrop: {
     flex: 1,
     justifyContent: 'center',

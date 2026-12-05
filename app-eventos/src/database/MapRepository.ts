@@ -68,13 +68,18 @@ export class MapRepository implements MapSyncRepositoryPort {
    * `stands.owner_id` pueda referenciarlo sin esperar a la sincronización del mapa. El `role`
    * local es su rol en el evento.
    */
-  async guardarExpositorLocal(expositor: { id: string; nombre: string; email: string }): Promise<void> {
+  async guardarExpositorLocal(
+    expositor: { id: string; nombre: string; email: string },
+    eventoId: string,
+  ): Promise<void> {
     await this.database.runAsync(
-      `INSERT INTO users (id, name, email, role) VALUES (?, ?, ?, 'EXHIBITOR')
-       ON CONFLICT(id) DO UPDATE SET name = excluded.name, email = excluded.email, role = 'EXHIBITOR'`,
+      `INSERT INTO users (id, name, email, role, evento_id) VALUES (?, ?, ?, 'EXHIBITOR', ?)
+       ON CONFLICT(id) DO UPDATE SET
+         name = excluded.name, email = excluded.email, role = 'EXHIBITOR', evento_id = excluded.evento_id`,
       expositor.id,
       expositor.nombre,
       expositor.email,
+      eventoId,
     );
   }
 
@@ -379,15 +384,16 @@ export class MapRepository implements MapSyncRepositoryPort {
     await this.database.withTransactionAsync(async () => {
       for (const user of snapshot.users) {
         await this.database.runAsync(
-          `INSERT INTO users (id, name, email, role, company, linkedin_url, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO users (id, name, email, role, company, linkedin_url, created_at, evento_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
              email = excluded.email,
              role = excluded.role,
              company = excluded.company,
              linkedin_url = excluded.linkedin_url,
-             created_at = excluded.created_at`,
+             created_at = excluded.created_at,
+             evento_id = excluded.evento_id`,
           user.id,
           user.name,
           user.email,
@@ -395,6 +401,7 @@ export class MapRepository implements MapSyncRepositoryPort {
           user.company,
           user.linkedin_url,
           user.created_at,
+          user.evento_id ?? null,
         );
       }
 

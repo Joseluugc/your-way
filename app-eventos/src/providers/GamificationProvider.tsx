@@ -155,7 +155,7 @@ export function GamificationProvider({ children }: PropsWithChildren) {
       },
       submitEventRating: async (input) => {
         const rating = await submitEventRating(deps, input);
-        sincronizarValoraciones();
+        sincronizar();
         return rating;
       },
     }),

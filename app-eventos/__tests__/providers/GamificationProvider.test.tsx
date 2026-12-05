@@ -33,6 +33,11 @@ jest.mock('../../src/database/eventQueries', () => ({ getEventos: async () => mo
 jest.mock('../../src/domain/gamification/registerGamificationModule', () => ({
   registerGamificationModule: () => () => {},
 }));
+// Spec 14b (US-14b.2): el caso de uso de valorar se sustituye por un espía.
+const mockSubmitStandRating = jest.fn<(deps: unknown, input: unknown) => Promise<unknown>>();
+jest.mock('../../src/domain/gamification/submitStandRating', () => ({
+  submitStandRating: (deps: unknown, input: unknown) => mockSubmitStandRating(deps, input),
+}));
 jest.mock('../../src/domain/gamification/syncGamification', () => ({
   ...jest.requireActual<object>('../../src/domain/gamification/syncGamification'),
   createSyncGamification: () => mockSync,
@@ -61,6 +66,20 @@ const montar = () =>
       <BotonValorar />
     </GamificationProvider>,
   );
+
+const VALORACION = { userId: 'ana', eventoId: 'evento-demo', standId: 's-1', score: 4 };
+
+function BotonEnviarValoracion() {
+  const { useCases } = useGamification();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => void useCases.submitStandRating(VALORACION).catch(() => undefined)}
+    >
+      <Text>Enviar valoración</Text>
+    </Pressable>
+  );
+}
 
 describe('[US-14a.2] GamificationProvider lanza la sincronización de valoraciones', () => {
   beforeEach(() => {
@@ -129,5 +148,51 @@ describe('[US-14a.2] GamificationProvider lanza la sincronización de valoracion
     await fireEvent.press(screen.getByRole('button', { name: 'Valorar' }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(mockSync).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('[US-14b.2] useCases.submitStandRating pide la sincronización', () => {
+  beforeEach(() => {
+    mockSync.mockClear();
+    mockSubmitStandRating.mockReset();
+    mockPerfil = ANA;
+    mockOnline = true;
+  });
+
+  const montarConEnvio = () =>
+    render(
+      <GamificationProvider>
+        <BotonEnviarValoracion />
+      </GamificationProvider>,
+    );
+
+  it('llama a sincronizarValoraciones después de guardar la valoración, no antes', async () => {
+    let terminarGuardado: (valor: unknown) => void = () => undefined;
+    mockSubmitStandRating.mockImplementation(
+      () => new Promise((resolve) => {
+        terminarGuardado = resolve;
+      }),
+    );
+    await montarConEnvio();
+    await waitFor(() => expect(mockSync).toHaveBeenCalledTimes(1)); // sincronización al montar
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Enviar valoración' }));
+    expect(mockSubmitStandRating).toHaveBeenCalledWith(expect.anything(), VALORACION);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mockSync).toHaveBeenCalledTimes(1); // aún guardando: no sincroniza
+
+    terminarGuardado({});
+    await waitFor(() => expect(mockSync).toHaveBeenCalledTimes(2));
+  });
+
+  it('si guardar falla no pide la sincronización', async () => {
+    mockSubmitStandRating.mockRejectedValue(new Error('RatingError'));
+    await montarConEnvio();
+    await waitFor(() => expect(mockSync).toHaveBeenCalledTimes(1));
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Enviar valoración' }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(mockSync).toHaveBeenCalledTimes(1);
   });
 });

@@ -224,7 +224,7 @@ Cada paso deja el sistema funcionando y con `npm run test:domain`, `npx tsc --no
 
 **Criterios de Aceptación (Definition of Done):**
 - [x] Tocar una tarjeta sellada y sin valorar abre `ValorarStandModal`; «Ahora no» lo cierra sin guardar nada.
-- [ ] Al enviar se crean una fila en `stand_ratings` y una `xp_transactions` `RATING` de 25 (ambas con `synced = 0`), se publica `StandRatingSubmitted` y se pide la sincronización.
+- [x] Al enviar se crean una fila en `stand_ratings` y una `xp_transactions` `RATING` de 25 (ambas con `synced = 0`), se publica `StandRatingSubmitted` y se pide la sincronización.
 - [x] Sin estrella elegida, «Enviar» está desactivado.
 - [x] Ante un `RatingError` el modal muestra su mensaje como texto y no crea filas.
 - [x] Una tarjeta ya valorada abre la ficha de solo lectura (`PassportStampDetailModal`), no el modal de valorar.

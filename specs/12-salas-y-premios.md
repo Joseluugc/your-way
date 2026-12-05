@@ -238,7 +238,7 @@ interface ProgresoPasaporte { sellados: number; total: number; porcentaje: numbe
 - [x] Sin conexión, «Borrar» muestra «Necesitas conexión para borrar» y no cambia nada.
 
 ### [US-12.4] Configurar los logros de stands y salas (TASK-41)
-- **Estado:** 🟡 Implementada (migración, dominio, sincronización, UI y tests locales); pendiente de validar en dispositivo y de aplicar la `0014` en remoto (`verificacion/09_logros.sql`)
+- **Estado:** 🟡 Implementada (migración, dominio, sincronización, UI y tests locales); `0014` aplicada en remoto y `verificacion/09_logros.sql` todo `true` (2026-12-05); pendiente de validar en dispositivo
 - **Como** `STAFF` del evento
 - **Quiero** añadir logros al crear un stand o una sala y editarlos después
 - **Para** premiar actividades y asistencia sin tener que borrar el stand si me equivoco
@@ -248,7 +248,7 @@ interface ProgresoPasaporte { sellados: number; total: number; porcentaje: numbe
 - [x] Puedo guardar un stand o una sala sin logros.
 - [x] Los logros se pueden editar con el evento abierto; quitar uno no retira los ya conseguidos.
 - [x] La ficha del stand o la sala en el mapa lista sus logros.
-- [ ] Un `ATTENDEE` no puede crear logros: no ve los controles y la RLS rechaza la escritura.
+- [x] Un `ATTENDEE` no puede crear logros: no ve los controles y la RLS rechaza la escritura.
 - [x] Los cambios se guardan en SQLite como `PENDING` y se suben al recuperar la red.
 
 ### [US-12.5] Conseguir los logros de stands y salas (TASK-42)

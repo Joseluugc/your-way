@@ -1,5 +1,5 @@
 -- Esquema base de la base central (Supabase / PostgreSQL).
--- Refleja el resultado de aplicar supabase/migrations/0001 a 0014 sobre el esquema inicial.
+-- Refleja el resultado de aplicar supabase/migrations/0001 a 0015 sobre el esquema inicial.
 -- Datos de la demo: supabase/seed.sql.
 
 -- Extensión usada por el valor por defecto de `eventos.id`.
@@ -415,8 +415,7 @@ CREATE POLICY user_stamps_insert ON user_stamps FOR INSERT TO authenticated WITH
 CREATE POLICY user_stamps_update ON user_stamps FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
 CREATE POLICY xp_transactions_select ON xp_transactions FOR SELECT TO authenticated USING (true);
 CREATE POLICY xp_transactions_insert ON xp_transactions FOR INSERT TO authenticated WITH CHECK (true);
-CREATE POLICY user_achievements_select ON user_achievements FOR SELECT TO authenticated USING (true);
-CREATE POLICY user_achievements_insert ON user_achievements FOR INSERT TO authenticated WITH CHECK (true);
+-- user_achievements: policies sustituidas en la sección 18 (0015).
 CREATE POLICY roulette_spins_select ON roulette_spins FOR SELECT TO authenticated USING (true);
 CREATE POLICY roulette_spins_insert ON roulette_spins FOR INSERT TO authenticated WITH CHECK (true);
 CREATE POLICY roulette_spins_update ON roulette_spins FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
@@ -1398,3 +1397,59 @@ ALTER TABLE public.user_achievements
   FOREIGN KEY (achievement_id) REFERENCES public.event_achievements(id);
 CREATE UNIQUE INDEX user_achievements_user_achievement_key
   ON public.user_achievements (user_id, achievement_id) WHERE achievement_id IS NOT NULL;
+
+-- 18. Logros conseguidos de stands y salas (Spec 12, 0015_logros_conseguidos.sql)
+-- evento_id del logro conseguido por trigger. Insignia fija: solo la propia persona. Logro
+-- configurable: la propia persona si es miembro, o quien gestiona el evento (logro de sala, al
+-- registrar la entrada en la puerta) para un miembro. Leen la persona y quien gestiona el evento.
+-- 1. evento_id sale siempre del logro configurable.
+CREATE OR REPLACE FUNCTION public.fijar_evento_user_achievement() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NEW.achievement_id IS NOT NULL THEN
+    SELECT a.evento_id INTO NEW.evento_id
+    FROM public.event_achievements a WHERE a.id = NEW.achievement_id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.fijar_evento_user_achievement() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_user_achievements_evento ON public.user_achievements;
+CREATE TRIGGER trg_user_achievements_evento BEFORE INSERT ON public.user_achievements
+FOR EACH ROW EXECUTE FUNCTION public.fijar_evento_user_achievement();
+
+-- 2. ¿Puede quien llama dar el logro configurable a p_user_id? SECURITY DEFINER para leer
+--    evento_miembros de otra persona sin depender de su RLS.
+CREATE OR REPLACE FUNCTION public.puede_dar_logro(p_user_id uuid, p_achievement_id uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.event_achievements a
+    JOIN public.evento_miembros m
+      ON m.evento_id = a.evento_id AND m.user_id = p_user_id AND m.deleted_at IS NULL
+    WHERE a.id = p_achievement_id
+      AND (
+        p_user_id = auth.uid()
+        OR (a.zone_id IS NOT NULL AND public.puede_gestionar_evento(a.evento_id))
+      )
+  );
+$$;
+REVOKE EXECUTE ON FUNCTION public.puede_dar_logro(uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.puede_dar_logro(uuid, uuid) TO authenticated;
+
+-- 3. Policies.
+DROP POLICY IF EXISTS user_achievements_select ON public.user_achievements;
+DROP POLICY IF EXISTS user_achievements_insert ON public.user_achievements;
+CREATE POLICY user_achievements_select ON public.user_achievements FOR SELECT TO authenticated
+  USING (user_id = auth.uid() OR public.puede_gestionar_evento(evento_id)
+         OR public.es_organizador(evento_id));
+CREATE POLICY user_achievements_insert ON public.user_achievements FOR INSERT TO authenticated
+  WITH CHECK (
+    (achievement_id IS NULL AND user_id = auth.uid())
+    OR (achievement_id IS NOT NULL AND public.puede_dar_logro(user_id, achievement_id))
+  );
+
+REVOKE UPDATE, DELETE, TRUNCATE ON public.user_achievements FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT ON public.user_achievements TO authenticated;

@@ -186,7 +186,7 @@ interface ProgresoPasaporte { sellados: number; total: number; porcentaje: numbe
 6. **Quitar bonificaciones de zona (TASK-40).** Eliminar del dominio de gamificación el ×2, el ×3, `SECTOR_EXPLORER`, `FlashMissionAlertRequested` y la suscripción a `ZoneOccupancyChanged`. `applied_multiplier` queda solo para el ×1.5 de la ruleta y `zone_level_at_scan` se guarda `NULL`. Actualizar los tests y la Spec 04.
 7. **Borrado (TASK-40).** Migración SQLite de `deleted_at`/`creado_por`, `puedeBorrar(perfil, elemento, evento)` en `src/domain/map/` con tests, y adaptadores para `borrar_stand` y `borrar_sala`. Requiere conexión y nunca se encola: sin red avisa «Necesitas conexión para borrar». Con el resultado `borrado`, se aplica en SQLite. Los elementos borrados desaparecen del mapa y del porcentaje.
 8. **Logros configurables (TASK-41).** Migración SQLite de `event_achievements`, `validarLogro` en `src/domain/gamification/` (nombre de 1–60 caracteres, descripción ≤ 200, exactamente un origen, permiso de gestión), repositorio y sincronización con el patrón `PENDING`/`SYNCED`. Formularios de stand y sala con «Añadir logro», editar y quitar (quitar = `deleted_at`), y la lista de logros en la ficha del mapa.
-9. **Conseguir logros (TASK-42).** Recrear `user_achievements` en SQLite. `desbloquearLogrosDeStand` al crear el sello y `desbloquearLogrosDeSala` al registrar un `ENTRY` válido (nuevo evento del bus `ZoneEntryRegistered`, publicado por `processDoorScan` en `src/domain/b2b/doorAccess.ts` cuando devuelve `ENTRY_GRANTED`; US-5.2, rama `Raul`). Inserción idempotente por `(user_id, achievement_id)`, `HapticFeedbackRequested` con `ACHIEVEMENT_UNLOCKED` y subida con `ON CONFLICT DO NOTHING`. Tests de no duplicación. El pasaporte muestra los logros conseguidos y los pendientes del evento.
+9. **Conseguir logros (TASK-42).** Recrear `user_achievements` en SQLite. `desbloquearLogrosDeStand` al crear el sello y `desbloquearLogrosDeSala` al registrar un `ENTRY` válido (nuevo evento del bus `ZoneEntryRegistered`, publicado por `processDoorScan` en `src/domain/b2b/doorAccess.ts` cuando devuelve `ENTRY_GRANTED`; US-5.2, rama `Raul`). Inserción idempotente por `(user_id, achievement_id)`, `HapticFeedbackRequested` con `ACHIEVEMENT_UNLOCKED` y subida con `ON CONFLICT DO NOTHING`. Tests de no duplicación. El pasaporte muestra los logros conseguidos y los pendientes del evento. Hecho: el logro de stand se da en la misma transacción que el sello (`sellarDentroDeTransaccion` → `desbloquearLogros`, `domain/gamification/logrosConseguidos.ts`); el de sala, en el handler de `ZoneEntryRegistered` de `registerGamificationModule`. `syncGamification` sube `user_achievements` (un 23505 por `(user_id, achievement_id)` cuenta como confirmado) y baja los logros del miembro para que reciba los de sala guardados por el móvil del `STAFF`. La migración remota `0015_logros_conseguidos.sql` fija `evento_id` por trigger y cierra la RLS de `user_achievements` (`puede_dar_logro`).
 10. **Progreso (TASK-43).** `calcularProgreso(stands, sellos, tramos)` en `src/domain/gamification/` con tests (sin stands, todos sellados, 2 de 3 → 66 %, stands borrados, sin tramos). `PassportScreen` muestra «66 % completado (2 de 3 stands)», una barra con `accessibilityRole="progressbar"` y el siguiente tramo, y se actualiza al conseguir un sello.
 11. **Tramos y salida (TASK-44).** Migración SQLite de `prize_tiers`, `validarTramos` (porcentaje entero 0–100 sin repetir y premio de 1–100 caracteres) con tests y su editor desde Resumen. Pantalla de salida para `STAFF` y `ADMIN`: lee la pulsera con `useNfcReader()`, muestra el nombre, el porcentaje local y el premio que corresponde, y con conexión llama a `entregar_premio` y muestra el resultado del servidor con texto.
 12. **Datos demo.** Áreas para las salas demo, logros de ejemplo (uno en un stand y otro en una sala; una sala informativa sin logros) y tres tramos (0 %, 50 % y 100 %) en `demoSeedData.ts` y `supabase/seed.sql`, sincronizados (`tests/demoSeed.test.mjs`).
@@ -252,17 +252,18 @@ interface ProgresoPasaporte { sellados: number; total: number; porcentaje: numbe
 - [x] Los cambios se guardan en SQLite como `PENDING` y se suben al recuperar la red.
 
 ### [US-12.5] Conseguir los logros de stands y salas (TASK-42)
+- **Estado:** ✅ Implementada (dominio, SQLite, sincronización, RLS y tests locales); `0015` aplicada en remoto el 2026-12-05 y `verificacion/10_logros_conseguidos.sql` todo `true`; validada en web contra Supabase el 2026-12-05 (sello con dos logros, entrada en sala desde Puertas, sin duplicados al repetir, logro de sala bajado al pasaporte del asistente, sin XP); pendiente de validar en dispositivo con NFC real y vibración
 - **Como** asistente
 - **Quiero** conseguir los logros de un stand al sellarlo y los de una sala al entrar
 - **Para** que lo que hago en el evento quede en mi pasaporte
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] Al conseguir el sello de un stand con dos logros, obtengo esos dos logros.
-- [ ] Al registrarse mi `ENTRY` válido en una sala (`processDoorScan` devuelve `ENTRY_GRANTED`), obtengo sus logros; `ENTRY_DENIED` y `EXIT_REGISTERED` no dan nada.
-- [ ] Volver a escanear el stand o entrar otra vez en la sala no crea filas nuevas en `user_achievements`.
-- [ ] Sin conexión, el logro aparece al instante y, al sincronizar, hay una sola fila remota por `(user_id, achievement_id)`, aunque dos dispositivos registren la misma entrada.
-- [ ] Al desbloquear un logro se publica `HapticFeedbackRequested` con `ACHIEVEMENT_UNLOCKED` y el pasaporte lo marca como conseguido.
-- [ ] Los logros configurables no generan filas en `xp_transactions`.
+- [x] Al conseguir el sello de un stand con dos logros, obtengo esos dos logros.
+- [x] Al registrarse mi `ENTRY` válido en una sala (`processDoorScan` devuelve `ENTRY_GRANTED`), obtengo sus logros; `ENTRY_DENIED` y `EXIT_REGISTERED` no dan nada.
+- [x] Volver a escanear el stand o entrar otra vez en la sala no crea filas nuevas en `user_achievements`.
+- [x] Sin conexión, el logro aparece al instante y, al sincronizar, hay una sola fila remota por `(user_id, achievement_id)`, aunque dos dispositivos registren la misma entrada.
+- [x] Al desbloquear un logro se publica `HapticFeedbackRequested` con `ACHIEVEMENT_UNLOCKED` y el pasaporte lo marca como conseguido.
+- [x] Los logros configurables no generan filas en `xp_transactions`.
 
 ### [US-12.6] Ver mi progreso en el pasaporte (TASK-43)
 - **Como** asistente

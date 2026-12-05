@@ -18,6 +18,9 @@ jest.mock('expo-sqlite', () => ({
   addDatabaseChangeListener: () => ({ remove: () => undefined }),
 }));
 jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
+jest.mock('../../src/providers/GamificationProvider', () => ({
+  useGamification: () => ({ useCases: { submitStandRating: jest.fn() } }),
+}));
 jest.mock('../../src/database/PassportRepository', () => ({
   PassportRepository: jest.fn().mockImplementation(() => ({ load: mockLoad })),
 }));
@@ -126,6 +129,27 @@ describe('[US-14b.1] pasaporte con datos reales', () => {
 
     expect(await screen.findByText('Stand 1')).toBeTruthy();
     expect(mockLoad).toHaveBeenCalledTimes(2);
+  });
+
+  it('[US-14b.2] una tarjeta sellada y sin valorar abre el modal de valorar', async () => {
+    mockLoad.mockResolvedValue(fuente(3, 2, 1));
+    await render(<PassportScreen />);
+
+    await fireEvent.press(await screen.findByTestId('passport-stamp-s2'));
+
+    expect(screen.getByText('¿Qué te ha parecido este estand?')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeTruthy();
+    expect(screen.queryByText(/XP ganada/)).toBeNull();
+  });
+
+  it('[US-14b.2] una tarjeta ya valorada abre la ficha de solo lectura', async () => {
+    mockLoad.mockResolvedValue(fuente(3, 2, 1));
+    await render(<PassportScreen />);
+
+    await fireEvent.press(await screen.findByTestId('passport-stamp-s1'));
+
+    expect(screen.getByText(/XP ganada/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull();
   });
 
   it('sin evento activo no lee SQLite y lo indica', async () => {

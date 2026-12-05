@@ -25,7 +25,13 @@ export default function PassportStampCard({ card, indice, total, onPress }: Pass
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={etiquetaAccesibleSello(card, indice, total)}
-      accessibilityHint={bloqueada ? 'Muestra cómo conseguir este sello' : 'Muestra el detalle del sello'}
+      accessibilityHint={
+        bloqueada
+          ? 'Muestra cómo conseguir este sello'
+          : card.estrellas === null
+            ? 'Abre la valoración del estand'
+            : 'Muestra el detalle del sello'
+      }
       onPress={() => onPress(card)}
       style={({ pressed }) => [
         styles.tarjeta,

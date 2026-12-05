@@ -4,6 +4,7 @@ import InsigniaCriticoStands from '../components/InsigniaCriticoStands';
 import PassportHeader from '../components/PassportHeader';
 import PassportStampCard from '../components/PassportStampCard';
 import PassportStampDetailModal from '../components/PassportStampDetailModal';
+import ValorarStandModal, { type StandAValorar } from '../components/ValorarStandModal';
 import type { PassportScreenData } from '../domain/gamification/passportData';
 import { calcularProgreso, type PassportStampCardData } from '../domain/gamification/passportView';
 import { usePassport } from '../hooks/usePassport';
@@ -18,7 +19,17 @@ interface PassportViewProps {
  */
 export function PassportView({ data }: PassportViewProps) {
   const [seleccionado, setSeleccionado] = useState<PassportStampCardData | null>(null);
+  const [paraValorar, setParaValorar] = useState<StandAValorar | null>(null);
   const progreso = calcularProgreso(data.sellos);
+
+  // Sellada y sin valorar: se valora (Spec 14b, US-14b.2). El resto abre la ficha de solo lectura.
+  const alPulsarTarjeta = (card: PassportStampCardData) => {
+    if (card.estado === 'DESBLOQUEADO' && card.estrellas === null) {
+      setParaValorar({ id: card.standId, name: card.standName });
+    } else {
+      setSeleccionado(card);
+    }
+  };
   const sinEstands = progreso.total === 0;
 
   const cabecera = (
@@ -56,11 +67,12 @@ export function PassportView({ data }: PassportViewProps) {
             card={item}
             indice={index}
             total={progreso.total}
-            onPress={setSeleccionado}
+            onPress={alPulsarTarjeta}
           />
         )}
       />
       <PassportStampDetailModal card={seleccionado} onClose={() => setSeleccionado(null)} />
+      <ValorarStandModal stand={paraValorar} onCerrar={() => setParaValorar(null)} />
     </View>
   );
 }

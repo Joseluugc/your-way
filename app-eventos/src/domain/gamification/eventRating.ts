@@ -67,3 +67,17 @@ export function assertCanRateEvent(input: CanRateEventInput): asserts input is C
     throw new EventRatingError('COMMENT_TOO_LONG');
   }
 }
+
+/** Fase del evento según la fila local de `eventos`. */
+export interface FaseEventoLocal {
+  abierto_at: string | null;
+  finalizado_at: string | null;
+}
+
+/**
+ * Desde el pasaporte se valora con el evento abierto: `abierto_at` no nulo y `finalizado_at`
+ * nulo. Sin fila local del evento no se ofrece. Tras finalizarse se valora desde el aviso.
+ */
+export function eventoAbiertoParaValorar(evento: FaseEventoLocal | null | undefined): boolean {
+  return evento != null && evento.abierto_at !== null && evento.finalizado_at === null;
+}

@@ -30,6 +30,8 @@ jest.mock('../../src/providers/GamificationProvider', () => ({
 // El ranking (Spec 14b, US-14b.4) se prueba aparte: aquí solo que el bloque aparece.
 let mockRanking: RankingStandsData | null = null;
 jest.mock('../../src/hooks/useStandRanking', () => ({ useStandRanking: () => mockRanking }));
+// «Valora el evento» (US-14b.5) se prueba en ValorarEventoBloque.test.tsx.
+jest.mock('../../src/components/ValorarEventoBloque', () => () => null);
 jest.mock('../../src/database/PassportRepository', () => ({
   PassportRepository: jest.fn().mockImplementation(() => ({ load: mockLoad })),
 }));

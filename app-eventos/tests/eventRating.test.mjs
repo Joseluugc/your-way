@@ -5,6 +5,7 @@ import {
   MAX_COMENTARIO,
   assertCanRateEvent,
   contarCaracteres,
+  eventoAbiertoParaValorar,
   normalizarComentario,
   puedeValorarEvento,
 } from '../src/domain/gamification/eventRating.ts';
@@ -68,4 +69,14 @@ test('[US-14b.5] los caracteres se cuentan como los ve la persona: un emoji es u
   assert.equal(contarCaracteres('ñandú'), 5);
   assert.doesNotThrow(() => assertCanRateEvent({ ...valida, comment: '👍'.repeat(500) }));
   lanza({ ...valida, comment: '👍'.repeat(501) }, 'COMMENT_TOO_LONG');
+});
+
+test('[US-14b.5] desde el pasaporte solo se valora con el evento abierto y sin finalizar', () => {
+  assert.equal(eventoAbiertoParaValorar({ abierto_at: '2026-12-05T09:00:00Z', finalizado_at: null }), true);
+  assert.equal(eventoAbiertoParaValorar({ abierto_at: null, finalizado_at: null }), false);
+  assert.equal(
+    eventoAbiertoParaValorar({ abierto_at: '2026-12-05T09:00:00Z', finalizado_at: '2026-12-05T20:00:00Z' }),
+    false,
+  );
+  assert.equal(eventoAbiertoParaValorar(undefined), false);
 });

@@ -277,11 +277,11 @@ Cada paso deja el sistema funcionando y con `npm run test:domain`, `npx tsc --no
 - **Para** medir la satisfacción de los asistentes
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] `OrganizerDashboardRepository` ya no consulta la tabla `ratings`.
-- [ ] La lista de stands del Resumen usa `IRankingProjectionPort` y muestra posición, media y número de valoraciones; la ven el `ADMIN` organizador y el `STAFF`.
-- [ ] «Valoración del evento» muestra la media con un decimal, el número de valoraciones y los comentarios del más reciente al más antiguo, y solo la ve el `ADMIN` organizador.
-- [ ] Sin valoraciones muestra «Aún no hay valoraciones».
-- [ ] Sin conexión muestra los últimos datos con «Actualizado a las HH:MM».
+- [x] `OrganizerDashboardRepository` ya no consulta la tabla `ratings`.
+- [x] La lista de stands del Resumen usa `IRankingProjectionPort` y muestra posición, media y número de valoraciones; la ven el `ADMIN` organizador y el `STAFF`.
+- [x] «Valoración del evento» muestra la media con un decimal, el número de valoraciones y los comentarios del más reciente al más antiguo, y solo la ve el `ADMIN` organizador.
+- [x] Sin valoraciones muestra «Aún no hay valoraciones».
+- [x] Sin conexión muestra los últimos datos con «Actualizado a las HH:MM».
 
 ### [US-14b.7] Accesibilidad de las valoraciones (TASK-53, TASK-54, TASK-55)
 **Criterios de Aceptación (Definition of Done):**

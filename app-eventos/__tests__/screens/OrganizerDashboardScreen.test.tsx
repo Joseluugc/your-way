@@ -78,6 +78,24 @@ jest.mock('../../src/components/premios/EditorTramosModal', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
   return { __esModule: true, default: () => <Text>Editor de premios</Text> };
 });
+// Ranking real (`SqliteRankingProjection`) sobre la BD de prueba, estable mientras no cambie la BD.
+jest.mock('../../src/providers/GamificationProvider', () => {
+  const { SqliteRankingProjection } = jest.requireActual<
+    typeof import('../../src/database/SqliteRankingProjection')
+  >('../../src/database/SqliteRankingProjection');
+  let cache: { database: unknown; ranking: unknown } | null = null;
+  return {
+    useGamification: () => {
+      if (cache === null || cache.database !== mockDatabase) {
+        cache = {
+          database: mockDatabase,
+          ranking: new SqliteRankingProjection(mockDatabase as ConstructorParameters<typeof SqliteRankingProjection>[0]),
+        };
+      }
+      return { ranking: cache.ranking };
+    },
+  };
+});
 jest.mock('../../src/utils/dialogs', () => ({
   showMessage: jest.fn(),
   // El usuario confirma siempre.
@@ -155,6 +173,15 @@ describe('[US-01.3] dashboard del organizador', () => {
       expect(dashboardZone?.occupancyPercentage).toBe(mapZone.occupancy_percentage);
       expect(dashboardZone?.occupancyLevel).toBe(mapZone.level);
     }
+  });
+
+  it('[US-14b.6] el repositorio ya no consulta la tabla antigua ratings', async () => {
+    temp.sqlite.exec('DROP TABLE ratings');
+
+    const stats = await new OrganizerDashboardRepository(temp.database).getStats();
+
+    expect(stats.totalStands).toBe(stats.stands.length);
+    expect(stats.stands[0]).not.toHaveProperty('averageRating');
   });
 
   it('[TASK-27] recalcula el aforo cuando SQLite recibe un nuevo access_log', async () => {
@@ -470,6 +497,126 @@ describe('[US-01.3] dashboard del organizador', () => {
         expect(await screen.findByText('Editor de premios')).toBeOnTheScreen();
         await unmount();
       }
+    });
+
+    /** Dos stands de Feria Irene con su media bajada del servidor y la hora de la bajada. */
+    const crearRankingDeIrene = () =>
+      temp.sqlite.exec(`
+        INSERT INTO stands (id, name, map_x, map_y, evento_id) VALUES
+          ('s-cafe', 'Café', 10, 10, 'evento-irene'),
+          ('s-robotica', 'Robótica', 20, 20, 'evento-irene');
+        INSERT INTO ranking_cache (evento_id, stand_id, score, rating_count, average, stamp_count) VALUES
+          ('evento-irene', 's-cafe', 3.2, 1, 3, 4),
+          ('evento-irene', 's-robotica', 4.3, 10, 4.5, 12);
+        INSERT INTO local_sync_state (scope, last_synced_at)
+          VALUES ('gamification_ranking:evento-irene', '${new Date(2026, 11, 5, 10, 5).toISOString()}');
+      `);
+
+    it('[US-14b.6] el ADMIN organizador y el STAFF ven el ranking con posición, media y valoraciones', async () => {
+      crearEventoDeIrene();
+      crearRankingDeIrene();
+      for (const perfil of [ADMIN, STAFF]) {
+        mockPerfil = perfil;
+        const { unmount } = await render(<OrganizerDashboardScreen />);
+
+        expect(
+          await screen.findByLabelText('Posición 1, Robótica, media 4,5 de 5, 10 valoraciones'),
+        ).toBeOnTheScreen();
+        expect(screen.getByLabelText('Posición 2, Café, media 3,0 de 5, 1 valoración')).toBeOnTheScreen();
+        expect(screen.getByText('4,5')).toBeOnTheScreen();
+        expect(screen.getByText('1 valoración')).toBeOnTheScreen();
+        // El ADMIN la ve también en «Valoración del evento», que usa la misma hora.
+        expect(screen.getAllByText('Actualizado a las 10:05')).toHaveLength(perfil === ADMIN ? 2 : 1);
+        // Ya no se muestran los sellos de la tabla antigua en cada fila.
+        expect(screen.queryByText(/\d+ sellos$/)).toBeNull();
+        await unmount();
+      }
+    });
+
+    it('[US-14b.6] sin evento activo el ranking dice «No hay un evento activo»', async () => {
+      // Sin `crearEventoDeIrene`: el ADMIN no tiene evento activo en local.
+      await renderLoaded();
+
+      expect(screen.getByText('No hay un evento activo')).toBeOnTheScreen();
+      expect(screen.queryByText('Los estands aparecerán aquí cuando estén registrados.')).toBeNull();
+      expect(screen.queryByText('Valoración del evento')).toBeNull();
+    });
+
+    it('[US-14b.6] con evento activo y sin stands mantiene «Los estands aparecerán aquí…»', async () => {
+      temp.sqlite.exec(`
+        INSERT INTO eventos (
+          id, titulo, fecha_inicio, fecha_fin, ubicacion, codigo, codigo_staff, organizador_id,
+          aforo_global, updated_at, sync_status
+        ) VALUES (
+          'evento-vacio', 'Feria vacía', '2026-12-01T10:00:00.000Z', '2026-12-01T12:00:00.000Z',
+          'Sala', 'VAC234', 'VAC789', 'admin-1', 100, '2026-11-30T10:00:00.000Z', 'synced'
+        );
+      `);
+      await renderLoaded();
+
+      expect(await screen.findByText('Los estands aparecerán aquí cuando estén registrados.')).toBeOnTheScreen();
+      expect(screen.queryByText('No hay un evento activo')).toBeNull();
+    });
+
+    it('[US-14b.6] sin ranking bajado muestra «Sin sincronizar»', async () => {
+      // La cabecera sí se ha sincronizado: el «Sin sincronizar» que queda es el del ranking.
+      mockLastSyncedAt = new Date(2026, 11, 5, 9, 0);
+      crearEventoDeIrene();
+      await renderLoaded();
+
+      // El del ranking y el de «Valoración del evento».
+      expect(await screen.findAllByText('Sin sincronizar')).toHaveLength(2);
+    });
+
+    /** Valoraciones del evento bajadas por el organizador (`synced = 1`). */
+    const insertarValoracionEvento = (id: string, stars: number, comment: string | null, createdAt: string) =>
+      temp.sqlite
+        .prepare(
+          `INSERT INTO event_ratings (id, evento_id, user_id, stars, comment, created_at, synced)
+           VALUES (?, 'evento-irene', ?, ?, ?, ?, 1)`,
+        )
+        .run(id, `u-${id}`, stars, comment, createdAt);
+
+    it('[US-14b.6] el ADMIN organizador ve la valoración del evento con media, número y comentarios', async () => {
+      crearEventoDeIrene();
+      crearRankingDeIrene();
+      insertarValoracionEvento('er-1', 5, 'Muy bien organizado', '2026-12-05T10:00:00.000Z');
+      insertarValoracionEvento('er-2', 4, null, '2026-12-05T11:00:00.000Z');
+      insertarValoracionEvento('er-3', 4, 'Faltaban sillas', '2026-12-05T18:00:00.000Z');
+      await renderLoaded();
+
+      expect(await screen.findByText('Valoración del evento')).toBeOnTheScreen();
+      expect(screen.getByLabelText('Media 4,3 de 5, 3 valoraciones')).toBeOnTheScreen();
+      const comentarios = screen
+        .getAllByText(/^(Muy bien organizado|Faltaban sillas)$/)
+        .map((nodo) => nodo.props.children);
+      expect(comentarios).toEqual(['Faltaban sillas', 'Muy bien organizado']);
+      // Sin conexión se ven estos mismos datos con la hora de la última bajada.
+      expect(screen.getAllByText('Actualizado a las 10:05')).toHaveLength(2);
+    });
+
+    it('[US-14b.6] sin valoraciones muestra «Aún no hay valoraciones» y se actualiza al bajar una', async () => {
+      crearEventoDeIrene();
+      await renderLoaded();
+
+      expect(await screen.findByText('Aún no hay valoraciones')).toBeOnTheScreen();
+
+      insertarValoracionEvento('er-1', 5, 'Genial', '2026-12-05T10:00:00.000Z');
+      await emitChange('event_ratings');
+
+      await waitFor(() => expect(screen.getByLabelText('Media 5,0 de 5, 1 valoración')).toBeOnTheScreen());
+      expect(screen.queryByText('Aún no hay valoraciones')).toBeNull();
+    });
+
+    it('[US-14b.6] el STAFF no ve la valoración del evento', async () => {
+      mockPerfil = STAFF;
+      crearEventoDeIrene();
+      insertarValoracionEvento('er-1', 5, 'Genial', '2026-12-05T10:00:00.000Z');
+      await renderLoaded();
+
+      await waitFor(() => expect(screen.getByText('Feria Irene')).toBeOnTheScreen());
+      expect(screen.queryByText('Valoración del evento')).toBeNull();
+      expect(screen.queryByText('Genial')).toBeNull();
     });
 
     it('[US-12.7] otro ADMIN no ve los premios de salida', async () => {

@@ -439,6 +439,19 @@ export class GamificationRepository implements GamificationRepositoryPort {
     return rows.map(toEventRating);
   }
 
+  /**
+   * Valoraciones del evento bajadas por su organizador (Spec 14b, US-14b.6): solo `synced = 1`,
+   * de la más reciente a la más antigua.
+   */
+  async listEventRatings(eventoId: UUID): Promise<EventRating[]> {
+    const rows = await this.database.getAllAsync<EventRating>(
+      `SELECT ${EVENT_RATING_COLUMNS} FROM event_ratings
+       WHERE evento_id = ? AND synced = 1 ORDER BY created_at DESC, id DESC`,
+      eventoId,
+    );
+    return rows.map(toEventRating);
+  }
+
   async getEventRating(userId: UUID, eventoId: UUID): Promise<EventRating | null> {
     const row = await this.database.getFirstAsync<EventRating>(
       `SELECT ${EVENT_RATING_COLUMNS} FROM event_ratings WHERE user_id = ? AND evento_id = ?`,

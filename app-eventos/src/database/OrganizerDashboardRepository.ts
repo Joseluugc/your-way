@@ -13,8 +13,6 @@ export interface StandSummary {
   id: string;
   name: string;
   stampCount: number;
-  averageRating: number | null;
-  ratingCount: number;
 }
 
 export interface ZoneSummary {
@@ -45,8 +43,6 @@ interface StandSummaryRow {
   id: string;
   name: string;
   stamp_count: number;
-  average_rating: number | null;
-  rating_count: number;
 }
 
 interface CountRow {
@@ -55,6 +51,10 @@ interface CountRow {
 
 const USER_ROLES: UserRole[] = ['ATTENDEE', 'VIP', 'STAFF', 'EXHIBITOR'];
 
+/**
+ * Estadísticas locales del Resumen. Las valoraciones no se leen aquí: el ranking de stands sale de
+ * `IRankingProjectionPort` (Spec 14b, US-14b.6), no de la tabla antigua `ratings`.
+ */
 export class OrganizerDashboardRepository {
   constructor(private readonly database: SQLiteDatabase) {}
 
@@ -69,9 +69,7 @@ export class OrganizerDashboardRepository {
         SELECT
           stands.id,
           stands.name,
-          COALESCE(stamp_counts.total, 0) AS stamp_count,
-          rating_counts.average_rating,
-          COALESCE(rating_counts.total, 0) AS rating_count
+          COALESCE(stamp_counts.total, 0) AS stamp_count
         FROM stands
         LEFT JOIN (
           SELECT stand_id, COUNT(*) AS total
@@ -79,12 +77,6 @@ export class OrganizerDashboardRepository {
           WHERE stand_id IS NOT NULL
           GROUP BY stand_id
         ) AS stamp_counts ON stamp_counts.stand_id = stands.id
-        LEFT JOIN (
-          SELECT stand_id, AVG(score) AS average_rating, COUNT(score) AS total
-          FROM ratings
-          WHERE stand_id IS NOT NULL
-          GROUP BY stand_id
-        ) AS rating_counts ON rating_counts.stand_id = stands.id
         ORDER BY stands.name COLLATE NOCASE
       `),
       this.database.getAllAsync<Zone>(`
@@ -117,8 +109,6 @@ export class OrganizerDashboardRepository {
         id: row.id,
         name: row.name,
         stampCount: row.stamp_count,
-        averageRating: row.average_rating,
-        ratingCount: row.rating_count,
       })),
       zones: zones.map((zone) => {
         const occupancy = calculateZoneOccupancy(zone, accessLogs);

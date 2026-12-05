@@ -13,6 +13,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useOrganizerDashboard } from '../hooks/useOrganizerDashboard';
+import { useStandRanking } from '../hooks/useStandRanking';
+import { useValoracionesDelEvento } from '../hooks/useValoracionesDelEvento';
 import { useEventos } from '../hooks/useEventos';
 import { useConexion } from '../hooks/useConexion';
 import { useAuth } from '../providers/AuthProvider';
@@ -37,6 +39,13 @@ import type { UserRole } from '../database/OrganizerDashboardRepository';
 import CreateEventScreen from './CreateEventScreen'; // Importamos tu formulario
 import { puedeEditarConfiguracionEvento, puedeGestionarEvento } from '../domain/eventos/permisosEvento';
 import EditorTramosModal from '../components/premios/EditorTramosModal';
+import ValoracionEventoResumen from '../components/ValoracionEventoResumen';
+import {
+  etiquetaAccesibleRanking,
+  formatearMedia,
+  textoActualizacion,
+  textoValoraciones,
+} from '../domain/gamification/rankingView';
 
 const ROLE_LABELS: Record<UserRole, string> = {
   ATTENDEE: 'Asistentes',
@@ -66,6 +75,11 @@ export default function OrganizerDashboardScreen() {
   const eventoGestionado = eventosDelPerfil(eventosState.eventos, perfil)[0] ?? null;
   const puedeConfigurarPremios =
     eventoGestionado !== null && puedeGestionarEvento(perfil, eventoGestionado);
+  // Spec 14b (US-14b.6): ranking del evento que se sincroniza, el activo del ADMIN o el del STAFF.
+  const eventoResumenId = esAdmin ? (eventoActivo?.id ?? null) : (perfil?.evento?.id ?? null);
+  const ranking = useStandRanking(eventoResumenId);
+  // «Valoración del evento»: solo el ADMIN organizador (`eventoActivo` ya lo exige).
+  const valoracionEvento = useValoracionesDelEvento(eventoActivo?.id ?? null);
 
   const confirmarFinalizar = (evento: Evento) => {
     if (!conectado) {
@@ -146,11 +160,6 @@ export default function OrganizerDashboardScreen() {
   
   // Estado para controlar la visibilidad del modal del formulario
   const [modalVisible, setModalVisible] = useState(false);
-
-  const rankedStands = [...(stats?.stands ?? [])].sort((first, second) => {
-    const ratingDifference = (second.averageRating ?? -1) - (first.averageRating ?? -1);
-    return ratingDifference || second.stampCount - first.stampCount;
-  });
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -317,35 +326,46 @@ export default function OrganizerDashboardScreen() {
               {stats.totalUsers === 0 ? <EmptyLine text="Todavía no hay usuarios registrados." /> : null}
             </View>
 
-            <SectionHeading title="Actividad por estand" detail="Sellos y valoración media" />
-            {rankedStands.length > 0 ? (
+            <SectionHeading title="Actividad por estand" detail="Posición, media y número de valoraciones" />
+            {ranking && ranking.entradas.length > 0 ? (
               <View style={styles.listSurface}>
-                {rankedStands.map((stand, index) => (
+                {ranking.entradas.map((entrada, index) => (
                   <View
-                    key={stand.id}
-                    style={[styles.standRow, index === rankedStands.length - 1 && styles.lastRow]}
+                    key={entrada.standId}
+                    accessible
+                    accessibilityLabel={etiquetaAccesibleRanking(entrada)}
+                    style={[styles.standRow, index === ranking.entradas.length - 1 && styles.lastRow]}
                   >
                     <View style={styles.standIdentity}>
-                      <Text style={styles.rank}>{String(index + 1).padStart(2, '0')}</Text>
+                      <Text style={styles.rank}>{String(entrada.position).padStart(2, '0')}</Text>
                       <View style={styles.standCopy}>
-                        <Text numberOfLines={1} style={styles.rowTitle}>{stand.name}</Text>
-                        <Text style={styles.rowDetail}>{stand.stampCount} sellos</Text>
+                        <Text numberOfLines={1} style={styles.rowTitle}>{entrada.standName}</Text>
                       </View>
                     </View>
                     <View style={styles.ratingBlock}>
-                      <Text style={styles.ratingValue}>
-                        {stand.averageRating === null ? '—' : stand.averageRating.toFixed(1)}
-                      </Text>
-                      <Text style={styles.ratingCaption}>
-                        {stand.ratingCount === 1 ? 'valoración' : 'valoraciones'}
-                      </Text>
+                      <Text style={styles.ratingValue}>{formatearMedia(entrada.averageStars)}</Text>
+                      <Text style={styles.ratingCaption}>{textoValoraciones(entrada.ratingCount)}</Text>
                     </View>
                   </View>
                 ))}
               </View>
             ) : (
-              <EmptyPanel text="Los estands aparecerán aquí cuando estén registrados." />
+              <EmptyPanel
+                text={
+                  eventoResumenId === null
+                    ? 'No hay un evento activo'
+                    : 'Los estands aparecerán aquí cuando estén registrados.'
+                }
+              />
             )}
+            {ranking ? <Text style={styles.rowDetail}>{textoActualizacion(ranking.actualizadoAt)}</Text> : null}
+
+            {eventoActivo && valoracionEvento ? (
+              <>
+                <SectionHeading title="Valoración del evento" detail="Media, valoraciones y comentarios" />
+                <ValoracionEventoResumen datos={valoracionEvento} />
+              </>
+            ) : null}
 
             <SectionHeading title="Aforo por zona" detail="Ocupación actual frente a capacidad" />
             {stats.zones.length > 0 ? (

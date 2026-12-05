@@ -72,4 +72,20 @@ describe('[US-14b.4] useStandRanking', () => {
     expect(result.current).toBeNull();
     expect(mockGetStandRanking).not.toHaveBeenCalled();
   });
+
+  it('[US-14b.6] el Resumen pasa su evento: el ADMIN no es miembro', async () => {
+    mockPerfil = { id: 'admin-1', nombre: 'Irene', email: 'i@t.com', rol: 'ADMIN', evento: null };
+    mockGetStandRanking.mockResolvedValue([entrada('Café', 4, 2)]);
+    const { result } = await renderHook(() => useStandRanking('evento-irene'));
+
+    await waitFor(() => expect(result.current?.entradas).toHaveLength(1));
+    expect(mockGetStandRanking).toHaveBeenCalledWith('evento-irene');
+  });
+
+  it('[US-14b.6] con evento null no lee el ranking aunque el perfil tenga evento', async () => {
+    const { result } = await renderHook(() => useStandRanking(null));
+
+    expect(result.current).toBeNull();
+    expect(mockGetStandRanking).not.toHaveBeenCalled();
+  });
 });

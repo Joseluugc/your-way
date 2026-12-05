@@ -19,13 +19,15 @@ const TABLAS_RANKING: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Ranking de stands del evento activo (Spec 14b, US-14b.4) a través de `IRankingProjectionPort`.
- * Nunca usa la red; se recarga al sincronizar o al valorar. `null` mientras carga o sin evento.
+ * Ranking de stands de un evento (Spec 14b, US-14b.4 y US-14b.6) a través de
+ * `IRankingProjectionPort`. Sin `eventoIdElegido`, el evento del perfil (pasaporte); el Resumen
+ * pasa el suyo, porque el `ADMIN` no es miembro. Nunca usa la red; se recarga al sincronizar o al
+ * valorar. `null` mientras carga o sin evento.
  */
-export function useStandRanking(): RankingStandsData | null {
+export function useStandRanking(eventoIdElegido?: string | null): RankingStandsData | null {
   const { perfil } = useAuth();
   const { ranking } = useGamification();
-  const eventoId = perfil?.evento?.id ?? null;
+  const eventoId = eventoIdElegido === undefined ? (perfil?.evento?.id ?? null) : eventoIdElegido;
 
   const [version, setVersion] = useState(0);
   const [leido, setLeido] = useState<{ eventoId: string; datos: RankingStandsData } | null>(null);

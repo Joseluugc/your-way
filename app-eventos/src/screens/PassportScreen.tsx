@@ -1,30 +1,35 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import InsigniaCriticoStands from '../components/InsigniaCriticoStands';
 import PassportHeader from '../components/PassportHeader';
+import PassportLogros from '../components/logros/PassportLogros';
 import PassportStampCard from '../components/PassportStampCard';
 import PassportStampDetailModal from '../components/PassportStampDetailModal';
 import RankingStands from '../components/RankingStands';
 import ValorarStandModal, { type StandAValorar } from '../components/ValorarStandModal';
 import type { PassportScreenData } from '../domain/gamification/passportData';
 import { calcularProgreso, type PassportStampCardData } from '../domain/gamification/passportView';
+import { useLogrosPasaporte } from '../hooks/useLogrosPasaporte';
 import { usePassport } from '../hooks/usePassport';
 import { useStandRanking, type RankingStandsData } from '../hooks/useStandRanking';
+import { useAuth } from '../providers/AuthProvider';
 
 interface PassportViewProps {
   data: PassportScreenData;
   /** «Stands mejor valorados» (Spec 14b, US-14b.4); `null` mientras carga. */
   ranking?: RankingStandsData | null;
+  /** Contenido tras los sellos (los logros del evento, Spec 12). */
+  pie?: ReactNode;
 }
 
 /**
  * Vista presentacional del pasaporte (Spec 09a). Recibe sus datos por props desde
  * `usePassport` (Spec 14b), lo que permite probarla con datos de prueba.
  */
-export function PassportView({ data, ranking = null }: PassportViewProps) {
+export function PassportView({ data, ranking = null, pie }: PassportViewProps) {
   const [seleccionado, setSeleccionado] = useState<PassportStampCardData | null>(null);
   const [paraValorar, setParaValorar] = useState<StandAValorar | null>(null);
-  const progreso = calcularProgreso(data.sellos);
+  const progreso = calcularProgreso(data.sellos, data.tramos);
 
   // Sellada y sin valorar: se valora (Spec 14b, US-14b.2). El resto abre la ficha de solo lectura.
   const alPulsarTarjeta = (card: PassportStampCardData) => {
@@ -53,8 +58,9 @@ export function PassportView({ data, ranking = null }: PassportViewProps) {
       <View style={styles.contenedor}>
         <View style={styles.lista}>{cabecera}</View>
         <View style={styles.vacio}>
-          <Text style={styles.textoVacio}>Este evento aún no tiene estands</Text>
+          <Text style={styles.textoVacio}>Aún no hay stands</Text>
         </View>
+        {pie ? <View style={styles.lista}>{pie}</View> : null}
       </View>
     );
   }
@@ -66,6 +72,7 @@ export function PassportView({ data, ranking = null }: PassportViewProps) {
         keyExtractor={(sello) => sello.standId}
         numColumns={2}
         ListHeaderComponent={cabecera}
+        ListFooterComponent={pie ? <>{pie}</> : undefined}
         contentContainerStyle={styles.lista}
         renderItem={({ item, index }) => (
           <PassportStampCard
@@ -82,10 +89,15 @@ export function PassportView({ data, ranking = null }: PassportViewProps) {
   );
 }
 
-/** Contenedor de la pestaña Pasaporte: lee SQLite con `usePassport` (Spec 14b, US-14b.1). */
+/**
+ * Contenedor de la pestaña Pasaporte: lee SQLite con `usePassport` (Spec 14b, US-14b.1) y
+ * muestra los logros del evento al pie (Spec 12, US-12.5).
+ */
 export default function PassportScreen() {
+  const { perfil } = useAuth();
   const { data, loading, error, refresh } = usePassport();
   const ranking = useStandRanking();
+  const logros = useLogrosPasaporte(perfil?.evento ? perfil.id : null, perfil?.evento?.id ?? null);
 
   if (error) {
     return (
@@ -106,7 +118,7 @@ export default function PassportScreen() {
   if (loading && !data) {
     return (
       <View style={[styles.contenedor, styles.vacio]}>
-        <ActivityIndicator size="large" color="#13695F" />
+        <ActivityIndicator size="large" color="#13695F" accessibilityLabel="Cargando el pasaporte" />
         <Text style={styles.textoVacio}>Cargando pasaporte…</Text>
       </View>
     );
@@ -120,7 +132,7 @@ export default function PassportScreen() {
     );
   }
 
-  return <PassportView data={data} ranking={ranking} />;
+  return <PassportView data={data} ranking={ranking} pie={<PassportLogros logros={logros} />} />;
 }
 
 const styles = StyleSheet.create({

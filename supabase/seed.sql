@@ -41,12 +41,13 @@ ON CONFLICT (id) DO NOTHING;
 -- En una base migrada con 0005, Diego (antes STAFF global) quedó como ADMIN: pasa a USER.
 UPDATE users SET role = 'USER' WHERE id = 'd1000000-0000-4000-8000-000000000009';
 
--- 3 zonas: general, VIP y STAFF
-INSERT INTO zones (id, name, max_capacity, current_capacity, required_role, evento_id) VALUES
-    ('d2000000-0000-4000-8000-000000000001', 'Pabellón General', 300, 0, 'ATTENDEE', '00000000-0000-4000-8000-000000000001'),
-    ('d2000000-0000-4000-8000-000000000002', 'Zona VIP & Lounge', 50, 0, 'VIP', '00000000-0000-4000-8000-000000000001'),
-    ('d2000000-0000-4000-8000-000000000003', 'Backstage Staff', 20, 0, 'STAFF', '00000000-0000-4000-8000-000000000001')
-ON CONFLICT (id) DO NOTHING;
+-- 3 zonas: general, VIP y STAFF. Spec 12: cada sala es un rectángulo (area_json) con su centroide
+-- en map_x/map_y; las salas sembradas antes sin área la reciben aquí.
+INSERT INTO zones (id, name, max_capacity, current_capacity, required_role, evento_id, map_x, map_y, area_json) VALUES
+    ('d2000000-0000-4000-8000-000000000001', 'Pabellón General', 300, 0, 'ATTENDEE', '00000000-0000-4000-8000-000000000001', 41, 69, '[{"x":10,"y":50},{"x":72,"y":50},{"x":72,"y":88},{"x":10,"y":88}]'),
+    ('d2000000-0000-4000-8000-000000000002', 'Zona VIP & Lounge', 50, 0, 'VIP', '00000000-0000-4000-8000-000000000001', 86, 78, '[{"x":76,"y":64},{"x":96,"y":64},{"x":96,"y":92},{"x":76,"y":92}]'),
+    ('d2000000-0000-4000-8000-000000000003', 'Backstage Staff', 20, 0, 'STAFF', '00000000-0000-4000-8000-000000000001', 86, 25, '[{"x":76,"y":10},{"x":96,"y":10},{"x":96,"y":40},{"x":76,"y":40}]')
+ON CONFLICT (id) DO UPDATE SET area_json = EXCLUDED.area_json, map_x = EXCLUDED.map_x, map_y = EXCLUDED.map_y WHERE zones.area_json IS NULL;
 
 -- 4 estands (coordenadas en el plano, sistema map-units-0-100)
 INSERT INTO stands (id, name, owner_id, map_x, map_y, evento_id, zone_id) VALUES
@@ -61,6 +62,19 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO stand_retos (id, evento_id, stand_id, tipo, preguntas_json, aciertos_minimos, segundos_por_pregunta, minijuego_id, puntuacion_minima, limite_segundos) VALUES
     ('d7000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000002', 'CUESTIONARIO', '[{"enunciado":"¿Qué significa IA?","opciones":["Inteligencia artificial","Internet avanzado","Interfaz automática"],"correcta":0},{"enunciado":"¿Qué lenguaje se usa más en ciencia de datos?","opciones":["COBOL","Python","Pascal","Fortran"],"correcta":1},{"enunciado":"¿Qué es un dataset?","opciones":["Un conjunto de datos","Un tipo de procesador"],"correcta":0}]', 2, 20, NULL, NULL, NULL),
     ('d7000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000003', 'MINIJUEGO', NULL, NULL, NULL, 'serpentina', 50, 90)
+ON CONFLICT (id) DO NOTHING;
+
+-- Spec 12: logros de ejemplo (uno de stand y otro de sala; Pabellón y Backstage sin logros) y
+-- tres tramos de premio. Requieren la 0014 y la 0016. evento_id del logro lo fija su trigger.
+INSERT INTO event_achievements (id, evento_id, stand_id, zone_id, nombre, descripcion) VALUES
+    ('d8000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000001', NULL, 'Primer contacto', 'Sella el estand de Tech Solutions.'),
+    ('d8000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001', NULL, 'd2000000-0000-4000-8000-000000000002', 'Invitado VIP', 'Entra en la Zona VIP & Lounge.')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO prize_tiers (id, evento_id, porcentaje_minimo, premio) VALUES
+    ('d9000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 0, 'Pegatina'),
+    ('d9000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001', 50, 'Taza'),
+    ('d9000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', 100, 'Camiseta')
 ON CONFLICT (id) DO NOTHING;
 
 -- 16 etiquetas NFC: 9 pulseras (Elena, ADMIN, no lleva), 4 puntos de estand y 3 controles de zona

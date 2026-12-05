@@ -1,5 +1,5 @@
 -- Esquema base de la base central (Supabase / PostgreSQL).
--- Refleja el resultado de aplicar supabase/migrations/0001 a 0012 sobre el esquema inicial.
+-- Refleja el resultado de aplicar supabase/migrations/0001 a 0015 sobre el esquema inicial.
 -- Datos de la demo: supabase/seed.sql.
 
 -- Extensión usada por el valor por defecto de `eventos.id`.
@@ -358,12 +358,16 @@ CREATE TABLE user_achievements (
     user_id UUID NOT NULL,
     evento_id UUID NOT NULL REFERENCES eventos(id),
     -- CRITICO_* (Spec 14b, 0012); EXPERT_CRITIC solo para filas históricas.
-    code TEXT NOT NULL
+    -- NULL si es un logro configurable de stand o sala (achievement_id, 0014).
+    code TEXT
         CONSTRAINT user_achievements_code_check
         CHECK (code IN ('EARLY_BIRD', 'EXPERT_CRITIC', 'SPEEDRUNNER',
                         'CRITICO_BRONCE', 'CRITICO_PLATA', 'CRITICO_ORO')),
+    -- FK a event_achievements(id), añadida en la sección 17.
+    achievement_id UUID,
     unlocked_at TIMESTAMPTZ NOT NULL,
-    CONSTRAINT user_achievements_user_evento_code_key UNIQUE (user_id, evento_id, code)
+    CONSTRAINT user_achievements_user_evento_code_key UNIQUE (user_id, evento_id, code),
+    CONSTRAINT user_achievements_un_tipo CHECK ((code IS NULL) <> (achievement_id IS NULL))
 );
 
 CREATE TABLE roulette_spins (
@@ -406,13 +410,10 @@ CREATE POLICY attendee_factions_select ON attendee_factions FOR SELECT TO authen
 CREATE POLICY attendee_factions_insert ON attendee_factions FOR INSERT TO authenticated WITH CHECK (true);
 CREATE POLICY stand_trivia_select ON stand_trivia FOR SELECT TO authenticated USING (true);
 CREATE POLICY stand_trivia_insert ON stand_trivia FOR INSERT TO authenticated WITH CHECK (true);
-CREATE POLICY user_stamps_select ON user_stamps FOR SELECT TO authenticated USING (true);
-CREATE POLICY user_stamps_insert ON user_stamps FOR INSERT TO authenticated WITH CHECK (true);
-CREATE POLICY user_stamps_update ON user_stamps FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+-- user_stamps: policies sustituidas en la sección 20 (0017).
 CREATE POLICY xp_transactions_select ON xp_transactions FOR SELECT TO authenticated USING (true);
 CREATE POLICY xp_transactions_insert ON xp_transactions FOR INSERT TO authenticated WITH CHECK (true);
-CREATE POLICY user_achievements_select ON user_achievements FOR SELECT TO authenticated USING (true);
-CREATE POLICY user_achievements_insert ON user_achievements FOR INSERT TO authenticated WITH CHECK (true);
+-- user_achievements: policies sustituidas en la sección 18 (0015).
 CREATE POLICY roulette_spins_select ON roulette_spins FOR SELECT TO authenticated USING (true);
 CREATE POLICY roulette_spins_insert ON roulette_spins FOR INSERT TO authenticated WITH CHECK (true);
 CREATE POLICY roulette_spins_update ON roulette_spins FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
@@ -1322,3 +1323,366 @@ REVOKE DELETE, TRUNCATE ON public.stand_retos FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.stand_retos TO authenticated;
 REVOKE UPDATE, DELETE, TRUNCATE ON public.reto_intentos FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT ON public.reto_intentos TO authenticated;
+
+-- 17. Logros configurables de stands y salas (Spec 12, 0014_logros_stands_salas.sql)
+-- Cero o más logros por stand o por sala (nunca de los dos). Los editan el STAFF del evento y el
+-- ADMIN organizador (puede_gestionar_evento). Quitar uno = deleted_at; borrar_stand y borrar_sala
+-- quitan los suyos. No dan XP.
+
+-- 1. Logros configurables.
+CREATE TABLE IF NOT EXISTS public.event_achievements (
+  id          UUID PRIMARY KEY,
+  evento_id   UUID NOT NULL REFERENCES public.eventos(id) ON DELETE CASCADE,
+  stand_id    UUID REFERENCES public.stands(id),
+  zone_id     UUID REFERENCES public.zones(id),
+  nombre      VARCHAR(60) NOT NULL CHECK (length(trim(nombre)) > 0),
+  descripcion VARCHAR(200),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at  TIMESTAMPTZ,
+  CONSTRAINT event_achievements_un_origen CHECK ((stand_id IS NULL) <> (zone_id IS NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_event_achievements_evento ON public.event_achievements (evento_id);
+CREATE INDEX IF NOT EXISTS idx_event_achievements_stand ON public.event_achievements (stand_id);
+CREATE INDEX IF NOT EXISTS idx_event_achievements_zone ON public.event_achievements (zone_id);
+ALTER TABLE public.event_achievements ENABLE ROW LEVEL SECURITY;
+
+DROP TRIGGER IF EXISTS trg_event_achievements_updated_at ON public.event_achievements;
+CREATE TRIGGER trg_event_achievements_updated_at BEFORE UPDATE ON public.event_achievements
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- evento_id sale siempre del stand o de la sala; el origen y created_at no cambian.
+CREATE OR REPLACE FUNCTION public.fijar_campos_event_achievement() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    NEW.stand_id := OLD.stand_id;
+    NEW.zone_id := OLD.zone_id;
+    NEW.created_at := OLD.created_at;
+  END IF;
+  IF NEW.stand_id IS NOT NULL THEN
+    SELECT s.evento_id INTO NEW.evento_id FROM public.stands s WHERE s.id = NEW.stand_id;
+  ELSE
+    SELECT COALESCE(z.evento_id, NEW.evento_id) INTO NEW.evento_id
+    FROM public.zones z WHERE z.id = NEW.zone_id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.fijar_campos_event_achievement() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_event_achievements_campos ON public.event_achievements;
+CREATE TRIGGER trg_event_achievements_campos BEFORE INSERT OR UPDATE ON public.event_achievements
+FOR EACH ROW EXECUTE FUNCTION public.fijar_campos_event_achievement();
+
+DROP POLICY IF EXISTS event_achievements_select ON public.event_achievements;
+DROP POLICY IF EXISTS event_achievements_insert ON public.event_achievements;
+DROP POLICY IF EXISTS event_achievements_update ON public.event_achievements;
+CREATE POLICY event_achievements_select ON public.event_achievements FOR SELECT TO authenticated
+  USING (public.es_organizador(evento_id) OR public.es_miembro(evento_id));
+CREATE POLICY event_achievements_insert ON public.event_achievements FOR INSERT TO authenticated
+  WITH CHECK (public.puede_gestionar_evento(evento_id));
+CREATE POLICY event_achievements_update ON public.event_achievements FOR UPDATE TO authenticated
+  USING (public.puede_gestionar_evento(evento_id))
+  WITH CHECK (public.puede_gestionar_evento(evento_id));
+
+REVOKE DELETE, TRUNCATE ON public.event_achievements FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.event_achievements TO authenticated;
+
+-- 2. Logros conseguidos (user_achievements): un logro configurable por persona.
+ALTER TABLE public.user_achievements
+  ADD CONSTRAINT user_achievements_achievement_id_fkey
+  FOREIGN KEY (achievement_id) REFERENCES public.event_achievements(id);
+CREATE UNIQUE INDEX user_achievements_user_achievement_key
+  ON public.user_achievements (user_id, achievement_id) WHERE achievement_id IS NOT NULL;
+
+-- 18. Logros conseguidos de stands y salas (Spec 12, 0015_logros_conseguidos.sql)
+-- evento_id del logro conseguido por trigger. Insignia fija: solo la propia persona. Logro
+-- configurable: la propia persona si es miembro, o quien gestiona el evento (logro de sala, al
+-- registrar la entrada en la puerta) para un miembro. Leen la persona y quien gestiona el evento.
+-- 1. evento_id sale siempre del logro configurable.
+CREATE OR REPLACE FUNCTION public.fijar_evento_user_achievement() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NEW.achievement_id IS NOT NULL THEN
+    SELECT a.evento_id INTO NEW.evento_id
+    FROM public.event_achievements a WHERE a.id = NEW.achievement_id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.fijar_evento_user_achievement() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_user_achievements_evento ON public.user_achievements;
+CREATE TRIGGER trg_user_achievements_evento BEFORE INSERT ON public.user_achievements
+FOR EACH ROW EXECUTE FUNCTION public.fijar_evento_user_achievement();
+
+-- 2. ¿Puede quien llama dar el logro configurable a p_user_id? SECURITY DEFINER para leer
+--    evento_miembros de otra persona sin depender de su RLS.
+CREATE OR REPLACE FUNCTION public.puede_dar_logro(p_user_id uuid, p_achievement_id uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.event_achievements a
+    JOIN public.evento_miembros m
+      ON m.evento_id = a.evento_id AND m.user_id = p_user_id AND m.deleted_at IS NULL
+    WHERE a.id = p_achievement_id
+      AND (
+        p_user_id = auth.uid()
+        OR (a.zone_id IS NOT NULL AND public.puede_gestionar_evento(a.evento_id))
+      )
+  );
+$$;
+REVOKE EXECUTE ON FUNCTION public.puede_dar_logro(uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.puede_dar_logro(uuid, uuid) TO authenticated;
+
+-- 3. Policies.
+DROP POLICY IF EXISTS user_achievements_select ON public.user_achievements;
+DROP POLICY IF EXISTS user_achievements_insert ON public.user_achievements;
+CREATE POLICY user_achievements_select ON public.user_achievements FOR SELECT TO authenticated
+  USING (user_id = auth.uid() OR public.puede_gestionar_evento(evento_id)
+         OR public.es_organizador(evento_id));
+CREATE POLICY user_achievements_insert ON public.user_achievements FOR INSERT TO authenticated
+  WITH CHECK (
+    (achievement_id IS NULL AND user_id = auth.uid())
+    OR (achievement_id IS NOT NULL AND public.puede_dar_logro(user_id, achievement_id))
+  );
+
+REVOKE UPDATE, DELETE, TRUNCATE ON public.user_achievements FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT ON public.user_achievements TO authenticated;
+
+-- 19. Premios de salida (Spec 12, 0016_premios.sql)
+-- Tramos por evento (los gestiona puede_gestionar_evento, los leen los miembros) y una entrega por
+-- persona y evento, que solo escribe entregar_premio tras recalcular el porcentaje en el servidor.
+
+-- 1. Tramos de premio.
+CREATE TABLE IF NOT EXISTS public.prize_tiers (
+  id                UUID PRIMARY KEY,
+  evento_id         UUID NOT NULL REFERENCES public.eventos(id) ON DELETE CASCADE,
+  porcentaje_minimo SMALLINT NOT NULL CHECK (porcentaje_minimo BETWEEN 0 AND 100),
+  premio            VARCHAR(100) NOT NULL CHECK (length(trim(premio)) > 0),
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at        TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS prize_tiers_evento_porcentaje_key
+  ON public.prize_tiers (evento_id, porcentaje_minimo) WHERE deleted_at IS NULL;
+ALTER TABLE public.prize_tiers ENABLE ROW LEVEL SECURITY;
+
+DROP TRIGGER IF EXISTS trg_prize_tiers_updated_at ON public.prize_tiers;
+CREATE TRIGGER trg_prize_tiers_updated_at BEFORE UPDATE ON public.prize_tiers
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Un tramo no cambia de evento ni de fecha de creación.
+CREATE OR REPLACE FUNCTION public.fijar_campos_prize_tier() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public AS $$
+BEGIN
+  NEW.evento_id := OLD.evento_id;
+  NEW.created_at := OLD.created_at;
+  RETURN NEW;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.fijar_campos_prize_tier() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_prize_tiers_campos ON public.prize_tiers;
+CREATE TRIGGER trg_prize_tiers_campos BEFORE UPDATE ON public.prize_tiers
+FOR EACH ROW EXECUTE FUNCTION public.fijar_campos_prize_tier();
+
+DROP POLICY IF EXISTS prize_tiers_select ON public.prize_tiers;
+DROP POLICY IF EXISTS prize_tiers_insert ON public.prize_tiers;
+DROP POLICY IF EXISTS prize_tiers_update ON public.prize_tiers;
+CREATE POLICY prize_tiers_select ON public.prize_tiers FOR SELECT TO authenticated
+  USING (public.es_organizador(evento_id) OR public.es_miembro(evento_id));
+CREATE POLICY prize_tiers_insert ON public.prize_tiers FOR INSERT TO authenticated
+  WITH CHECK (public.puede_gestionar_evento(evento_id));
+CREATE POLICY prize_tiers_update ON public.prize_tiers FOR UPDATE TO authenticated
+  USING (public.puede_gestionar_evento(evento_id))
+  WITH CHECK (public.puede_gestionar_evento(evento_id));
+
+REVOKE DELETE, TRUNCATE ON public.prize_tiers FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.prize_tiers TO authenticated;
+
+-- 2. Entregas: una por persona y evento.
+CREATE TABLE IF NOT EXISTS public.prize_deliveries (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  evento_id      UUID NOT NULL REFERENCES public.eventos(id),
+  user_id        UUID NOT NULL REFERENCES public.users(id),
+  prize_tier_id  UUID NOT NULL REFERENCES public.prize_tiers(id),
+  premio         VARCHAR(100) NOT NULL,   -- copia del texto en el momento de la entrega
+  porcentaje     SMALLINT NOT NULL CHECK (porcentaje BETWEEN 0 AND 100),
+  entregado_por  UUID NOT NULL REFERENCES public.users(id),
+  entregado_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT prize_deliveries_evento_user_key UNIQUE (evento_id, user_id)
+);
+ALTER TABLE public.prize_deliveries ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS prize_deliveries_select ON public.prize_deliveries;
+CREATE POLICY prize_deliveries_select ON public.prize_deliveries FOR SELECT TO authenticated
+  USING (public.puede_gestionar_evento(evento_id) OR user_id = auth.uid());
+
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.prize_deliveries FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.prize_deliveries TO authenticated;
+
+-- 3. Progreso de una persona en el evento: stands activos sellados sobre stands activos, con
+--    floor (el 100 % solo con todos sellados), y el tramo más alto alcanzado. Sin stands no hay
+--    tramo. Uso interno de las RPC: no se concede a los clientes.
+CREATE OR REPLACE FUNCTION public.progreso_premio(p_evento_id uuid, p_user_id uuid)
+RETURNS TABLE (sellados integer, total integer, porcentaje integer, tramo_id uuid, premio text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  WITH conteo AS (
+    SELECT
+      (SELECT count(*)::integer FROM public.stands s
+       WHERE s.evento_id = p_evento_id AND s.deleted_at IS NULL) AS total,
+      (SELECT count(DISTINCT us.stand_id)::integer
+       FROM public.user_stamps us
+       JOIN public.stands s ON s.id = us.stand_id
+       WHERE us.user_id = p_user_id AND s.evento_id = p_evento_id AND s.deleted_at IS NULL) AS sellados
+  ), progreso AS (
+    SELECT sellados, total,
+           CASE WHEN total = 0 THEN 0 ELSE (sellados * 100) / total END AS porcentaje
+    FROM conteo
+  )
+  SELECT p.sellados, p.total, p.porcentaje, t.id, t.premio::text
+  FROM progreso p
+  LEFT JOIN LATERAL (
+    SELECT pt.id, pt.premio
+    FROM public.prize_tiers pt
+    WHERE pt.evento_id = p_evento_id AND pt.deleted_at IS NULL
+      AND p.total > 0 AND pt.porcentaje_minimo <= p.porcentaje
+    ORDER BY pt.porcentaje_minimo DESC
+    LIMIT 1
+  ) t ON true;
+$$;
+REVOKE EXECUTE ON FUNCTION public.progreso_premio(uuid, uuid) FROM PUBLIC, anon, authenticated;
+
+-- Miembro activo del evento (SECURITY DEFINER: lee evento_miembros de otra persona).
+CREATE OR REPLACE FUNCTION public.es_miembro_activo(p_evento_id uuid, p_user_id uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.evento_miembros m
+    WHERE m.evento_id = p_evento_id AND m.user_id = p_user_id AND m.deleted_at IS NULL
+  );
+$$;
+REVOKE EXECUTE ON FUNCTION public.es_miembro_activo(uuid, uuid) FROM PUBLIC, anon, authenticated;
+
+-- 4. Consulta sin entregar: lo que ve el STAFF al escanear la pulsera.
+CREATE OR REPLACE FUNCTION public.consultar_premio(p_evento_id uuid, p_user_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_progreso record;
+  v_entrega public.prize_deliveries%ROWTYPE;
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.puede_gestionar_evento(p_evento_id) THEN
+    RETURN jsonb_build_object('resultado', 'no_autorizado');
+  END IF;
+  IF NOT public.es_miembro_activo(p_evento_id, p_user_id) THEN
+    RETURN jsonb_build_object('resultado', 'no_es_miembro');
+  END IF;
+
+  SELECT * INTO v_progreso FROM public.progreso_premio(p_evento_id, p_user_id);
+  SELECT * INTO v_entrega FROM public.prize_deliveries
+  WHERE evento_id = p_evento_id AND user_id = p_user_id;
+
+  RETURN jsonb_build_object(
+    'resultado', 'consulta',
+    'sellados', v_progreso.sellados,
+    'total', v_progreso.total,
+    'porcentaje', v_progreso.porcentaje,
+    'premio', v_progreso.premio,
+    'entrega', CASE WHEN v_entrega.id IS NULL THEN NULL ELSE jsonb_build_object(
+      'premio', v_entrega.premio,
+      'porcentaje', v_entrega.porcentaje,
+      'entregado_at', v_entrega.entregado_at
+    ) END
+  );
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.consultar_premio(uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.consultar_premio(uuid, uuid) TO authenticated;
+
+-- 5. Entrega: una sola por persona y evento, aunque dos móviles la pidan a la vez
+--    (ON CONFLICT sobre prize_deliveries_evento_user_key).
+CREATE OR REPLACE FUNCTION public.entregar_premio(p_evento_id uuid, p_user_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_progreso record;
+  v_entrega public.prize_deliveries%ROWTYPE;
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.puede_gestionar_evento(p_evento_id) THEN
+    RETURN jsonb_build_object('resultado', 'no_autorizado');
+  END IF;
+  IF NOT public.es_miembro_activo(p_evento_id, p_user_id) THEN
+    RETURN jsonb_build_object('resultado', 'no_es_miembro');
+  END IF;
+
+  SELECT * INTO v_progreso FROM public.progreso_premio(p_evento_id, p_user_id);
+
+  IF v_progreso.tramo_id IS NOT NULL THEN
+    INSERT INTO public.prize_deliveries
+      (evento_id, user_id, prize_tier_id, premio, porcentaje, entregado_por)
+    VALUES
+      (p_evento_id, p_user_id, v_progreso.tramo_id, v_progreso.premio, v_progreso.porcentaje, auth.uid())
+    ON CONFLICT (evento_id, user_id) DO NOTHING
+    RETURNING * INTO v_entrega;
+    IF v_entrega.id IS NOT NULL THEN
+      RETURN jsonb_build_object(
+        'resultado', 'entregado',
+        'premio', v_entrega.premio,
+        'porcentaje', v_entrega.porcentaje
+      );
+    END IF;
+  END IF;
+
+  -- Ya entregado (también si ahora no le correspondería nada: se entregó antes).
+  SELECT * INTO v_entrega FROM public.prize_deliveries
+  WHERE evento_id = p_evento_id AND user_id = p_user_id;
+  IF v_entrega.id IS NOT NULL THEN
+    RETURN jsonb_build_object(
+      'resultado', 'ya_entregado',
+      'premio', v_entrega.premio,
+      'porcentaje', v_entrega.porcentaje,
+      'entregado_at', v_entrega.entregado_at
+    );
+  END IF;
+
+  RETURN jsonb_build_object('resultado', 'sin_premio', 'porcentaje', v_progreso.porcentaje);
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.entregar_premio(uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.entregar_premio(uuid, uuid) TO authenticated;
+
+-- 20. Sellos en el servidor (Spec 12, 0017_sellos_rls.sql)
+-- Los sube el móvil del asistente (consultar_premio/entregar_premio cuentan user_stamps).
+-- evento_id por trigger desde el estand. INSERT: la propia persona, si es miembro del evento.
+-- Leen la persona y quien gestiona el evento. Sin UPDATE ni DELETE.
+
+-- 1. evento_id sale siempre del estand.
+CREATE OR REPLACE FUNCTION public.fijar_evento_user_stamp() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  SELECT s.evento_id INTO NEW.evento_id FROM public.stands s WHERE s.id = NEW.stand_id;
+  RETURN NEW;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.fijar_evento_user_stamp() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_user_stamps_evento ON public.user_stamps;
+CREATE TRIGGER trg_user_stamps_evento BEFORE INSERT ON public.user_stamps
+FOR EACH ROW EXECUTE FUNCTION public.fijar_evento_user_stamp();
+
+-- 2. Policies.
+DROP POLICY IF EXISTS user_stamps_select ON public.user_stamps;
+DROP POLICY IF EXISTS user_stamps_insert ON public.user_stamps;
+DROP POLICY IF EXISTS user_stamps_update ON public.user_stamps;
+CREATE POLICY user_stamps_select ON public.user_stamps FOR SELECT TO authenticated
+  USING (user_id = auth.uid() OR public.puede_gestionar_evento(evento_id)
+         OR public.es_organizador(evento_id));
+CREATE POLICY user_stamps_insert ON public.user_stamps FOR INSERT TO authenticated
+  WITH CHECK (user_id = auth.uid() AND public.es_miembro(evento_id));
+
+REVOKE UPDATE, DELETE, TRUNCATE ON public.user_stamps FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT ON public.user_stamps TO authenticated;

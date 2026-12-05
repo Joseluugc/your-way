@@ -3,7 +3,10 @@ import { AccessibilityInfo } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { RetoRepository } from '../database/RetoRepository';
 import { StampRepository } from '../database/StampRepository';
+import { anunciarLogrosConseguidos } from '../domain/gamification/logrosConseguidos';
+import type { EventAchievement } from '../domain/gamification/logrosEvento';
 import type { StampedStand } from '../domain/gamification/stamp';
+import { textoLogrosConseguidos } from '../domain/nfc/stampScan';
 import { corregirMinijuego } from '../domain/retos/correccion';
 import { estadoRetoDelAsistente } from '../domain/retos/intentos';
 import {
@@ -15,7 +18,9 @@ import {
 } from '../domain/retos/partidaCuestionario';
 import { MAX_INTENTOS_RETO, type ResultadoIntento, type RetoStand } from '../domain/retos/reto';
 import { playHaptic } from '../lib/haptics';
+import { systemClock } from '../lib/systemAdapters';
 import { useAuth } from '../providers/AuthProvider';
+import { useGamification } from '../providers/GamificationProvider';
 
 export type FaseReto =
   | { fase: 'cargando' }
@@ -33,7 +38,8 @@ export type FaseReto =
       puntuacion: number | null;
       intentosRestantes: number;
     }
-  | { fase: 'superado'; stand: StampedStand; xp: number | null };
+  /** `logros`: logros del estand conseguidos con el sello (Spec 12); vacío si ya estaba sellado. */
+  | { fase: 'superado'; stand: StampedStand; xp: number | null; logros: EventAchievement[] };
 
 interface Datos {
   stand: StampedStand;
@@ -51,6 +57,7 @@ interface Datos {
 export function useRetoStand(standId: string | null) {
   const database = useSQLiteContext();
   const { perfil } = useAuth();
+  const { bus, sincronizar } = useGamification();
   const userId = perfil?.id ?? null;
   const eventoId = perfil?.evento?.id ?? null;
   const retos = useMemo(() => new RetoRepository(database), [database]);
@@ -158,19 +165,24 @@ export function useRetoStand(standId: string | null) {
             aciertos,
             puntuacion,
           });
+          // Sello e intento ya en SQLite: se suben en cuanto haya red (Spec 12, premio de salida).
+          sincronizar();
           if (!montado.current) return;
           if (sellado.kind === 'STAND_UNAVAILABLE') {
             setFase({ fase: 'no_disponible', titulo: 'Estand no disponible', mensaje: 'Este estand ya no está activo.' });
             return;
           }
+          const logros = sellado.kind === 'NEW_STAMP' ? sellado.logros : [];
           setFase({
             fase: 'superado',
             stand: sellado.stand,
             xp: sellado.kind === 'NEW_STAMP' ? sellado.xp.final_xp : null,
+            logros,
           });
-          const anuncio = `¡Reto superado! Has conseguido el sello de ${sellado.stand.name}.`;
+          const anuncio = `¡Reto superado! Has conseguido el sello de ${sellado.stand.name}.${textoLogrosConseguidos(logros)}`;
           AccessibilityInfo.announceForAccessibility(anuncio);
           void playHaptic('success');
+          anunciarLogrosConseguidos(bus, systemClock, logros);
           return;
         }
         await retos.cerrarIntento(intentoId, { resultado, aciertos, puntuacion });
@@ -188,7 +200,7 @@ export function useRetoStand(standId: string | null) {
         }
       }
     },
-    [datos, eventoId, retos, sellos, userId],
+    [datos, eventoId, retos, sellos, userId, bus, sincronizar],
   );
 
   const empezar = useCallback(() => {

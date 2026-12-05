@@ -1,3 +1,4 @@
+import { desbloquearLogrosDeSala } from './logrosConseguidos.ts';
 import type {
   ClockPort,
   EventBusPort,
@@ -19,16 +20,18 @@ export interface GamificationModuleDeps {
 export type UnregisterGamificationModule = () => void;
 
 /**
- * Suscribe los casos de uso del módulo a los eventos de entrada del bus.
- * De momento solo guarda las dependencias: cada historia añade aquí sus suscripciones
- * (`StandNfcScanned`, `AttendeeWristbandWritten`).
+ * Suscribe los casos de uso del módulo a los eventos de entrada del bus. Cada historia añade
+ * aquí sus suscripciones:
+ * - `ZoneEntryRegistered` (Spec 12, US-12.5): logros de la sala en la que se entra.
  */
 export function registerGamificationModule(
   deps: GamificationModuleDeps,
 ): UnregisterGamificationModule {
-  const subscriptions: (() => void)[] = [];
-  // Las suscripciones de cada historia usarán `deps` (p. ej. deps.bus.subscribe(...)).
-  void deps;
+  const subscriptions: (() => void)[] = [
+    deps.bus.subscribe('ZoneEntryRegistered', async (entrada) => {
+      await desbloquearLogrosDeSala(deps, entrada);
+    }),
+  ];
 
   return () => {
     while (subscriptions.length > 0) {

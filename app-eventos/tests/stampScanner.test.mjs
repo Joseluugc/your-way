@@ -160,7 +160,10 @@ test('escanear el punto NFC de un estand da el sello y el estand queda sin valor
   const temp = await createSeededDatabase();
   try {
     const result = await scanWith(temp.database, STAND_TAG);
-    assert.deepEqual(result, { kind: 'NEW_STAMP', stand: { id: STAND.id, name: STAND.name }, xp: 100 });
+    // El estand demo tiene un logro configurable (Spec 12): se consigue con el sello.
+    const { logros, ...resto } = result;
+    assert.deepEqual(resto, { kind: 'NEW_STAMP', stand: { id: STAND.id, name: STAND.name }, xp: 100 });
+    assert.deepEqual(logros.map((logro) => logro.nombre), ['Primer contacto']);
 
     // «Ahora no»: no hay valoración, y el sello permite valorarlo después (Spec 10).
     const ratings = new RatingRepository(temp.database);
@@ -216,7 +219,7 @@ test('una etiqueta desconocida o una lectura cancelada no escriben nada', async 
 
 test('describeStampScan: sello nuevo con vibración de éxito; el resto, aviso con texto', () => {
   const stand = { id: 's1', name: 'Tech Solutions' };
-  const nuevo = describeStampScan({ kind: 'NEW_STAMP', stand, xp: 100 });
+  const nuevo = describeStampScan({ kind: 'NEW_STAMP', stand, xp: 100, logros: [] });
   assert.deepEqual(
     { tone: nuevo.tone, haptic: nuevo.haptic, title: nuevo.title, message: nuevo.message },
     {

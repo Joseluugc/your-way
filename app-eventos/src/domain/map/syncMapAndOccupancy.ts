@@ -1,6 +1,8 @@
 import { getMapSnapshot, type MapRepositoryPort } from './getMapSnapshot.ts';
 import type { AccessLog, MapSnapshot, Stand, Zone } from './mapTypes';
 import type { RetoSincronizable } from '../retos/sincronizacion.ts';
+import type { LogroSincronizable } from '../gamification/logrosEvento.ts';
+import type { TramoSincronizable } from '../gamification/premios.ts';
 
 export interface RemoteMapSnapshot {
   stands: Stand[];
@@ -12,6 +14,16 @@ export interface RemoteMapSnapshot {
    * tiene la tabla `stand_retos`: los retos locales no se tocan.
    */
   stand_retos?: RetoSincronizable[];
+  /**
+   * Logros de stands y salas (Spec 12), incluidos los quitados. `undefined` si el servidor aún no
+   * tiene la tabla `event_achievements`: los logros locales no se tocan.
+   */
+  event_achievements?: LogroSincronizable[];
+  /**
+   * Tramos de premio (Spec 12, TASK-44), incluidos los quitados. `undefined` si el servidor aún
+   * no tiene la tabla `prize_tiers`: los tramos locales no se tocan.
+   */
+  prize_tiers?: TramoSincronizable[];
 }
 
 export interface MapSyncUser {
@@ -30,6 +42,14 @@ export interface MapRemoteDataSource {
   upsertZones?(zones: readonly Zone[]): Promise<void>;
   /** Spec 13: upsert por `id` de los retos pendientes (también los quitados). */
   upsertRetos?(retos: readonly RetoSincronizable[]): Promise<void>;
+  /** Spec 12: upsert por `id` de los logros pendientes (también los quitados). */
+  upsertLogros?(logros: readonly LogroSincronizable[]): Promise<void>;
+  /**
+   * Spec 12 (TASK-44): sube los tramos pendientes, primero los quitados (la unicidad remota por
+   * porcentaje solo cuenta los activos). Devuelve los ids que el servidor rechazó por repetir el
+   * porcentaje de otro tramo activo: siguen `PENDING`.
+   */
+  upsertTramos?(tramos: readonly TramoSincronizable[]): Promise<readonly string[]>;
 }
 
 export interface MapSyncRepositoryPort extends MapRepositoryPort {
@@ -40,6 +60,12 @@ export interface MapSyncRepositoryPort extends MapRepositoryPort {
   /** Spec 13: retos `PENDING` del evento. Opcional para los repositorios sin retos. */
   getPendingRetos?(eventId: string): Promise<RetoSincronizable[]>;
   markRetoSynced?(reto: RetoSincronizable): Promise<void>;
+  /** Spec 12: logros `PENDING` del evento. Opcional para los repositorios sin logros. */
+  getPendingLogros?(eventId: string): Promise<LogroSincronizable[]>;
+  markLogroSynced?(logro: LogroSincronizable): Promise<void>;
+  /** Spec 12 (TASK-44): tramos de premio `PENDING` del evento. */
+  getPendingTramos?(eventId: string): Promise<TramoSincronizable[]>;
+  markTramoSynced?(tramo: TramoSincronizable): Promise<void>;
   applyRemoteSnapshot(snapshot: RemoteMapSnapshot, syncedAt: string): Promise<void>;
 }
 
@@ -88,6 +114,26 @@ export async function syncMapAndOccupancy(
     await remoteDataSource.upsertRetos(pendingRetos);
   }
 
+  // Los logros después de stands y salas: `event_achievements` los referencia.
+  const pendingLogros =
+    eventId && repository.getPendingLogros ? await repository.getPendingLogros(eventId) : [];
+  if (pendingLogros.length > 0) {
+    if (!remoteDataSource.upsertLogros) {
+      throw new Error('El adaptador remoto no admite la sincronización de logros.');
+    }
+    await remoteDataSource.upsertLogros(pendingLogros);
+  }
+
+  const pendingTramos =
+    eventId && repository.getPendingTramos ? await repository.getPendingTramos(eventId) : [];
+  let tramosRechazados = new Set<string>();
+  if (pendingTramos.length > 0) {
+    if (!remoteDataSource.upsertTramos) {
+      throw new Error('El adaptador remoto no admite la sincronización de tramos de premio.');
+    }
+    tramosRechazados = new Set(await remoteDataSource.upsertTramos(pendingTramos));
+  }
+
   const remoteSnapshot = await remoteDataSource.fetchSnapshot();
   await repository.applyRemoteSnapshot(remoteSnapshot, syncedAt ?? new Date().toISOString());
 
@@ -101,6 +147,12 @@ export async function syncMapAndOccupancy(
   }
   for (const reto of pendingRetos) {
     await repository.markRetoSynced?.(reto);
+  }
+  for (const logro of pendingLogros) {
+    await repository.markLogroSynced?.(logro);
+  }
+  for (const tramo of pendingTramos) {
+    if (!tramosRechazados.has(tramo.id)) await repository.markTramoSynced?.(tramo);
   }
 
   return {

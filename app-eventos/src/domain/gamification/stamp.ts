@@ -13,6 +13,8 @@ import type {
   GamificationStand,
   IdGeneratorPort,
 } from './ports.ts';
+import { desbloquearLogros } from './logrosConseguidos.ts';
+import type { EventAchievement } from './logrosEvento.ts';
 import type { IsoDateTime, PassportStamp, UUID, XpTransaction } from './types.ts';
 import { BASE_XP, createXpTransaction } from './xpLedger.ts';
 
@@ -25,7 +27,14 @@ export interface StampedStand {
 }
 
 export type StampStandResult =
-  | { kind: 'NEW_STAMP'; stand: StampedStand; stamp: PassportStamp; xp: XpTransaction }
+  /** `logros`: logros del estand conseguidos con este sello (Spec 12, US-12.5); no dan XP. */
+  | {
+      kind: 'NEW_STAMP';
+      stand: StampedStand;
+      stamp: PassportStamp;
+      xp: XpTransaction;
+      logros: EventAchievement[];
+    }
   | { kind: 'ALREADY_STAMPED'; stand: StampedStand; stamp: PassportStamp }
   /** El estand no existe en local, está borrado o es de otro evento. */
   | { kind: 'STAND_UNAVAILABLE' };
@@ -100,8 +109,8 @@ export function createStamp(input: {
 }
 
 /**
- * Sella un estand: en una sola transacción guarda el sello y su transacción `STAMP`, ambos
- * con `synced = 0`. Si ya estaba sellado devuelve el sello existente sin escribir nada.
+ * Sella un estand: en una sola transacción guarda el sello, su transacción `STAMP` y los logros
+ * del estand (Spec 12), todo con `synced = 0`. Si ya estaba sellado devuelve el sello existente sin escribir nada.
  */
 export async function stampStand(
   deps: StampStandDependencies,
@@ -154,5 +163,9 @@ export async function sellarDentroDeTransaccion(
 
   await repository.insertStamp(stamp);
   await repository.insertXpTransaction(xp);
-  return { kind: 'NEW_STAMP', stand: stampedStand, stamp, xp };
+  const logros = await desbloquearLogros(
+    { repository, ids },
+    { userId: input.userId, origen: { tipo: 'STAND', id: stand.id }, unlockedAt: scannedAt },
+  );
+  return { kind: 'NEW_STAMP', stand: stampedStand, stamp, xp, logros };
 }

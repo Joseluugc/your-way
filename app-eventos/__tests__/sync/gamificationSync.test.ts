@@ -19,8 +19,9 @@ const LUIS = 'd1000000-0000-4000-8000-000000000002';
 const STAND_A = 'aaaaaaaa-0000-4000-8000-00000000000a';
 const STAND_B = 'bbbbbbbb-0000-4000-8000-00000000000b';
 const NOW = '2026-12-04T12:00:00.000Z';
-const ASISTENTE: SyncGamificationContext = { eventoId: EVENTO, esOrganizador: false };
-const ORGANIZADOR: SyncGamificationContext = { eventoId: EVENTO, esOrganizador: true };
+// Sin `userId`: estas pruebas son de valoraciones; los logros conseguidos se prueban en tests/.
+const ASISTENTE: SyncGamificationContext = { eventoId: EVENTO, esOrganizador: false, userId: null };
+const ORGANIZADOR: SyncGamificationContext = { eventoId: EVENTO, esOrganizador: true, userId: null };
 
 describe('[US-14a.2] [US-14a.3] sincronización de valoraciones con Supabase', () => {
   let temp: ReturnType<typeof createTempDatabase>;

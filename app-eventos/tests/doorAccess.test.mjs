@@ -57,7 +57,9 @@ function setup(reader) {
         getAllAsync: async (sql, ...parameters) => sqlite.prepare(sql).all(...parameters),
     };
     let tick = 0;
+    const published = [];
     const deps = {
+        events: { publish: (name, payload) => published.push({ name, payload }) },
         reader,
         tags: { findByUid: async (uid) => TAGS[uid] ?? null },
         users: { findUserById: async (id) => [ANA, MARIA].find((user) => user.id === id) ?? null },
@@ -66,28 +68,34 @@ function setup(reader) {
         }),
     };
     const logs = () => sqlite.prepare('SELECT user_id, zone_id, action FROM access_logs ORDER BY timestamp').all();
-    return { deps, logs, sqlite };
+    return { deps, logs, sqlite, published };
 }
 
 test('una VIP entra en la sala VIP: se registra ENTRY', async () => {
-    const { deps, logs, sqlite } = setup(readerReturning('04B1B2C3D4E5F6'));
+    const { deps, logs, sqlite, published } = setup(readerReturning('04B1B2C3D4E5F6'));
 
     const result = await processDoorScan(deps, ZONE_VIP, 'ENTRY');
 
     assert.equal(result.kind, 'ENTRY_GRANTED');
     assert.equal(result.user.name, 'María López');
     assert.deepEqual(logs().map((row) => ({ ...row })), [{ user_id: MARIA.id, zone_id: ZONE_VIP.id, action: 'ENTRY' }]);
+    // [US-12.5] La entrada válida se publica para dar los logros de la sala.
+    assert.deepEqual(published, [{
+        name: 'ZoneEntryRegistered',
+        payload: { v: 1, userId: MARIA.id, zoneId: ZONE_VIP.id, registeredAt: '2026-12-02T10:00:00.000Z' },
+    }]);
     sqlite.close();
 });
 
 test('una asistente no entra en la sala VIP y no se registra nada', async () => {
-    const { deps, logs, sqlite } = setup(readerReturning('04A1B2C3D4E5F6'));
+    const { deps, logs, sqlite, published } = setup(readerReturning('04A1B2C3D4E5F6'));
 
     const result = await processDoorScan(deps, ZONE_VIP, 'ENTRY');
 
     assert.equal(result.kind, 'ENTRY_DENIED');
     assert.equal(result.user.name, 'Ana Gómez');
     assert.equal(logs().length, 0);
+    assert.deepEqual(published, [], 'ENTRY_DENIED no publica ZoneEntryRegistered');
     sqlite.close();
 });
 
@@ -110,7 +118,7 @@ test('entrar dos veces seguidas devuelve ALREADY_INSIDE y no duplica', async () 
 });
 
 test('registra la salida tras la entrada y rechaza salir sin haber entrado', async () => {
-    const { deps, logs, sqlite } = setup(readerReturning('04B1B2C3D4E5F6'));
+    const { deps, logs, sqlite, published } = setup(readerReturning('04B1B2C3D4E5F6'));
 
     assert.equal((await processDoorScan(deps, ZONE_VIP, 'EXIT')).kind, 'NOT_INSIDE');
     await processDoorScan(deps, ZONE_VIP, 'ENTRY');
@@ -118,6 +126,7 @@ test('registra la salida tras la entrada y rechaza salir sin haber entrado', asy
 
     assert.equal(exit.kind, 'EXIT_REGISTERED');
     assert.deepEqual(logs().map((row) => row.action), ['ENTRY', 'EXIT']);
+    assert.equal(published.length, 1, 'solo la entrada publica; la salida y NOT_INSIDE no');
     sqlite.close();
 });
 

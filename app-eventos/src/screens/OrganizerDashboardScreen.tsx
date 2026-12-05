@@ -17,7 +17,11 @@ import { useEventos } from '../hooks/useEventos';
 import { useConexion } from '../hooks/useConexion';
 import { useAuth } from '../providers/AuthProvider';
 import { useSync } from '../providers/SyncProvider';
-import { AVISO_EVENTO_ACTIVO_SERVIDOR, eventoActivoDe } from '../domain/eventos/eventoActivo';
+import {
+  AVISO_EVENTO_ACTIVO_SERVIDOR,
+  eventoActivoDe,
+  eventosDelPerfil,
+} from '../domain/eventos/eventoActivo';
 import {
   MENSAJE_ERROR_MEMBRESIA,
   MENSAJE_SIN_RED_ABRIR_EVENTO,
@@ -31,7 +35,8 @@ import EditEventScreen from './EditEventScreen';
 import { confirmAction, showMessage } from '../utils/dialogs';
 import type { UserRole } from '../database/OrganizerDashboardRepository';
 import CreateEventScreen from './CreateEventScreen'; // Importamos tu formulario
-import { puedeEditarConfiguracionEvento } from '../domain/eventos/permisosEvento';
+import { puedeEditarConfiguracionEvento, puedeGestionarEvento } from '../domain/eventos/permisosEvento';
+import EditorTramosModal from '../components/premios/EditorTramosModal';
 
 const ROLE_LABELS: Record<UserRole, string> = {
   ATTENDEE: 'Asistentes',
@@ -50,12 +55,17 @@ export default function OrganizerDashboardScreen() {
   const [finalizando, setFinalizando] = useState(false);
   const [abriendo, setAbriendo] = useState(false);
   const [editarEventoVisible, setEditarEventoVisible] = useState(false);
+  const [premiosVisible, setPremiosVisible] = useState(false);
 
   // Spec 09b: el ADMIN gestiona su evento; el STAFF del evento ve el Resumen en solo lectura.
   const esAdmin = perfil?.rol === 'ADMIN';
   const eventoActivo = esAdmin && perfil ? eventoActivoDe(eventosState.eventos, perfil.id) : null;
   const puedeEditarConfiguracion =
     eventoActivo !== null && puedeEditarConfiguracionEvento(perfil, eventoActivo);
+  // Spec 12 (TASK-44): el STAFF del evento y el ADMIN organizador configuran los premios de salida.
+  const eventoGestionado = eventosDelPerfil(eventosState.eventos, perfil)[0] ?? null;
+  const puedeConfigurarPremios =
+    eventoGestionado !== null && puedeGestionarEvento(perfil, eventoGestionado);
 
   const confirmarFinalizar = (evento: Evento) => {
     if (!conectado) {
@@ -191,6 +201,16 @@ export default function OrganizerDashboardScreen() {
             style={styles.editEventButton}
           >
             <Text style={styles.editEventButtonText}>Editar aforo y plano</Text>
+          </Pressable>
+        ) : null}
+        {puedeConfigurarPremios ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Configurar los premios de salida"
+            onPress={() => setPremiosVisible(true)}
+            style={styles.editEventButton}
+          >
+            <Text style={styles.editEventButtonText}>Premios de salida</Text>
           </Pressable>
         ) : null}
 
@@ -427,6 +447,9 @@ export default function OrganizerDashboardScreen() {
           </View>
           <EditEventScreen evento={eventoActivo} onClose={() => setEditarEventoVisible(false)} />
         </Modal>
+      ) : null}
+      {premiosVisible && eventoGestionado && puedeConfigurarPremios ? (
+        <EditorTramosModal eventoId={eventoGestionado.id} onClose={() => setPremiosVisible(false)} />
       ) : null}
 
     </SafeAreaView>

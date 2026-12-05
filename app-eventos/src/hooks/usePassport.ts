@@ -10,13 +10,17 @@ interface PassportState {
   error: string | null;
 }
 
-/** Tablas cuyo cambio puede alterar el pasaporte: sellos, valoraciones, XP, insignias y stands. */
+/**
+ * Tablas cuyo cambio puede alterar el pasaporte: sellos, valoraciones, XP, insignias, stands y
+ * tramos de premio (Spec 12).
+ */
 const TABLAS_PASAPORTE: ReadonlySet<string> = new Set([
   'user_stamps',
   'stand_ratings',
   'xp_transactions',
   'user_achievements',
   'stands',
+  'prize_tiers',
 ]);
 
 /**

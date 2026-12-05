@@ -148,9 +148,10 @@ export class InMemoryRemote {
     this.#insertIgnoringDuplicates('attendee_factions', rows, (row) => `${row.user_id}|${row.evento_id}`);
   }
 
+  /** Único por `(user_id, stand_id)`; el duplicado de otro móvil cuenta como confirmado. */
   async uploadUserStamps(rows) {
     this.#enter('uploadUserStamps', rows);
-    this.#insertIgnoringDuplicates('user_stamps', rows, (row) => `${row.user_id}|${row.stand_id}`);
+    return this.#uploadRatings('user_stamps', rows, (row) => `${row.user_id}|${row.stand_id}`);
   }
 
   async updateStampTrivia(rows) {
@@ -195,13 +196,22 @@ export class InMemoryRemote {
       .map((row) => ({ ...row }));
   }
 
+  /**
+   * Insignia fija: única por `(user_id, evento_id, code)`. Logro configurable (Spec 12): único por
+   * `(user_id, achievement_id)`; el duplicado de otro móvil (otro id) cuenta como confirmado.
+   */
   async uploadUserAchievements(rows) {
     this.#enter('uploadUserAchievements', rows);
-    this.#insertIgnoringDuplicates(
-      'user_achievements',
-      rows,
-      (row) => `${row.user_id}|${row.evento_id}|${row.code}`,
+    return this.#uploadRatings('user_achievements', rows, (row) =>
+      row.achievement_id ? `${row.user_id}|${row.achievement_id}` : `${row.user_id}|${row.evento_id}|${row.code}`,
     );
+  }
+
+  async downloadUserAchievements(userId, eventoId) {
+    this.#enter('downloadUserAchievements', { userId, eventoId });
+    return this.rows('user_achievements')
+      .filter((row) => row.user_id === userId && row.evento_id === eventoId && row.achievement_id)
+      .map((row) => ({ ...row }));
   }
 
   async uploadRouletteSpins(rows) {

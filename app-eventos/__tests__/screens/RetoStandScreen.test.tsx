@@ -53,7 +53,7 @@ const mockCerrarIntento = jest.fn(async (id: string, cierre: { resultado: Result
 const mockCompletarReto = jest.fn(async (input: { intentoId: string }) => {
   await mockCerrarIntento(input.intentoId, { resultado: 'SUPERADO' });
   mockSellado = true;
-  return { kind: 'NEW_STAMP', stand: STAND, xp: { final_xp: 100 } };
+  return { kind: 'NEW_STAMP', stand: STAND, xp: { final_xp: 100 }, logros: [] };
 });
 
 // Objeto estable: uno nuevo en cada render recrearía los repositorios.
@@ -65,6 +65,13 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('../../src/lib/haptics', () => ({ playHaptic: jest.fn(async () => undefined) }));
 jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
+const mockSincronizar = jest.fn();
+jest.mock('../../src/providers/GamificationProvider', () => ({
+  useGamification: () => ({
+    bus: { publish: () => undefined, subscribe: () => () => undefined },
+    sincronizar: mockSincronizar,
+  }),
+}));
 jest.mock('../../src/database/RetoRepository', () => ({
   RetoRepository: jest.fn().mockImplementation(() => ({
     getRetoDeStand: async () => mockReto,
@@ -143,6 +150,8 @@ describe('[US-13.3] pantalla del reto del estand', () => {
 
     expect(await screen.findByText('¡Reto superado!')).toBeTruthy();
     expect(screen.getByText('Has conseguido el sello de Tech Solutions. +100 XP.')).toBeTruthy();
+    // El sello se sube en cuanto hay red (Spec 12: el premio de salida lo cuenta en el servidor).
+    expect(mockSincronizar).toHaveBeenCalledTimes(1);
     expect(mockCompletarReto).toHaveBeenCalledWith(
       expect.objectContaining({ intentoId: 'intento-1', standId: STAND.id, eventoId: EVENTO, aciertos: 2, puntuacion: null }),
     );

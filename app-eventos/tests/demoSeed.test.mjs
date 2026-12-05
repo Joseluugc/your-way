@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   DEMO_EVENTO,
+  DEMO_LOGROS,
   DEMO_NFC_TAGS,
   DEMO_RETOS,
+  DEMO_TRAMOS,
   DEMO_STANDS,
   DEMO_USERS,
   DEMO_ZONES,
@@ -17,6 +19,10 @@ import {
   seedDevData,
 } from '../src/database/initializeDatabase.ts';
 import { validarReto } from '../src/domain/retos/reto.ts';
+import { validarLogro } from '../src/domain/gamification/logrosEvento.ts';
+import { validarTramos } from '../src/domain/gamification/premios.ts';
+import { calcularCentroideArea, validarAreaSala, validarSolapeAreaSala } from '../src/domain/map/areaSala.ts';
+import { asignarSalaDeStand } from '../src/domain/map/standZoneAssignment.ts';
 import { createTempDatabase } from './sqliteHarness.mjs';
 
 // Ruta desde app-eventos/, donde se ejecutan tanto `npm run test:domain` como Jest.
@@ -138,6 +144,8 @@ test('[US-06.1] una base en versión 4 migra a la versión actual sin perder fil
       event_ratings: 0,
       stand_retos: 0,
       reto_intentos: 0,
+      event_achievements: 0,
+      prize_tiers: 0,
     };
     delete expectedCounts.zone_occupancy_cache;
     delete expectedCounts.flash_mission_alerts;
@@ -214,9 +222,24 @@ test('[US-06.1] el seed local carga exactamente los mismos datos que supabase/se
     );
     assert.deepEqual(
       local(
-        "SELECT id, name, max_capacity, current_capacity, required_role, evento_id FROM zones WHERE id LIKE 'd2%'",
+        "SELECT id, name, max_capacity, current_capacity, required_role, evento_id, map_x, map_y, area_json FROM zones WHERE id LIKE 'd2%'",
       ),
       byId(seedRows('zones')),
+    );
+    // Spec 12: logros y tramos de premio de la demo.
+    assert.deepEqual(
+      local(
+        `SELECT id, evento_id, stand_id, zone_id, nombre, descripcion FROM event_achievements
+         WHERE id LIKE 'd8%' AND sync_status = 'SYNCED' AND deleted_at IS NULL`,
+      ),
+      byId(seedRows('event_achievements')),
+    );
+    assert.deepEqual(
+      local(
+        `SELECT id, evento_id, porcentaje_minimo, premio FROM prize_tiers
+         WHERE id LIKE 'd9%' AND sync_status = 'SYNCED' AND deleted_at IS NULL`,
+      ),
+      byId(seedRows('prize_tiers')),
     );
     assert.deepEqual(
       local(
@@ -305,7 +328,28 @@ test('[US-06.1] el seed tiene la composición de la demo y UUID v4 válidos', ()
   assert.ok(DEMO_RETOS.every((reto) => DEMO_STANDS.some((stand) => stand.id === reto.standId)));
   assert.ok(!DEMO_RETOS.some((reto) => reto.standId === DEMO_STANDS[0].id));
 
-  const ids = [DEMO_USERS, DEMO_ZONES, DEMO_STANDS, DEMO_NFC_TAGS, DEMO_RETOS].flat().map((row) => row.id);
+  // Spec 12: áreas válidas, sin solapes, con su centroide, y que contienen los estands de su sala.
+  for (const zone of DEMO_ZONES) {
+    assert.equal(validarAreaSala(zone.area), null, zone.name);
+    assert.deepEqual(calcularCentroideArea(zone.area), { x: zone.map_x, y: zone.map_y });
+  }
+  const salas = DEMO_ZONES.map((zone) => ({ ...zone, evento_id: DEMO_EVENTO.id, deleted_at: null }));
+  for (const zone of salas) {
+    assert.equal(validarSolapeAreaSala(zone.area, salas, zone.id), null, zone.name);
+  }
+  for (const stand of DEMO_STANDS) {
+    assert.equal(asignarSalaDeStand(stand, salas), stand.zone_id, stand.name);
+  }
+  // Un logro de stand, uno de sala y una sala informativa sin logros; tramos 0, 50 y 100 %.
+  for (const logro of DEMO_LOGROS) validarLogro(logro);
+  assert.deepEqual(DEMO_LOGROS.map((logro) => (logro.stand_id ? 'STAND' : 'SALA')), ['STAND', 'SALA']);
+  assert.ok(DEMO_ZONES.some((zone) => !DEMO_LOGROS.some((logro) => logro.zone_id === zone.id)));
+  validarTramos(DEMO_TRAMOS.map((t) => ({ porcentaje: String(t.porcentaje_minimo), premio: t.premio })));
+  assert.deepEqual(DEMO_TRAMOS.map((t) => t.porcentaje_minimo), [0, 50, 100]);
+
+  const ids = [DEMO_USERS, DEMO_ZONES, DEMO_STANDS, DEMO_NFC_TAGS, DEMO_RETOS, DEMO_LOGROS, DEMO_TRAMOS]
+    .flat()
+    .map((row) => row.id);
   for (const id of ids) {
     assert.match(id, UUID_V4);
   }
@@ -328,9 +372,9 @@ test('[US-06.1] cargar el seed local dos veces no duplica filas', async () => {
 test('[US-06.1] [US-08.1] seed.sql es idempotente: cada INSERT usa ON CONFLICT', () => {
   const inserts = SEED_SQL.match(/^INSERT INTO /gm) ?? [];
   const guarded = SEED_SQL.match(
-    /^ON CONFLICT \([^)]+\) (?:DO NOTHING|DO UPDATE SET aforo_global = EXCLUDED\.aforo_global);$/gm,
+    /^ON CONFLICT \([^)]+\) (?:DO NOTHING|DO UPDATE SET aforo_global = EXCLUDED\.aforo_global|DO UPDATE SET area_json = EXCLUDED\.area_json, map_x = EXCLUDED\.map_x, map_y = EXCLUDED\.map_y WHERE zones\.area_json IS NULL);$/gm,
   ) ?? [];
-  assert.equal(inserts.length, 8);
+  assert.equal(inserts.length, 10);
   assert.equal(guarded.length, inserts.length);
 });
 

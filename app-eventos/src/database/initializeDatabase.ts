@@ -10,7 +10,9 @@ import {
   DEMO_ACCESS_LOGS,
   DEMO_EVENTO,
   DEMO_NFC_TAGS,
+  DEMO_LOGROS,
   DEMO_RETOS,
+  DEMO_TRAMOS,
   DEV_USERS_WITHOUT_WRISTBAND,
   DEMO_STANDS,
   DEMO_USERS,
@@ -875,6 +877,68 @@ const MIGRATIONS: string[] = [
     CREATE INDEX idx_reto_intentos_user_stand ON reto_intentos(user_id, stand_id);
     CREATE INDEX idx_reto_intentos_subida ON reto_intentos(synced, en_curso);
   `,
+  // 20 (Spec 12 / TASK-41; `user_version` 19): logros configurables de stands y salas. Siguen el
+  // patrón PENDING/SYNCED del mapa. Sin FK: pueden bajar antes que su stand o su sala.
+  `
+    CREATE TABLE event_achievements (
+      id TEXT PRIMARY KEY NOT NULL,
+      evento_id TEXT NOT NULL,
+      stand_id TEXT,
+      zone_id TEXT,
+      nombre TEXT NOT NULL CHECK (length(trim(nombre)) BETWEEN 1 AND 60),
+      descripcion TEXT CHECK (descripcion IS NULL OR length(descripcion) <= 200),
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT,
+      sync_status TEXT NOT NULL DEFAULT 'SYNCED' CHECK (sync_status IN ('PENDING', 'SYNCED')),
+      CHECK ((stand_id IS NULL) <> (zone_id IS NULL))
+    );
+    CREATE INDEX idx_event_achievements_evento ON event_achievements(evento_id);
+    CREATE INDEX idx_event_achievements_sync ON event_achievements(sync_status);
+  `,
+  // 21 (Spec 12 / TASK-42; `user_version` 20): `user_achievements` guarda también los logros
+  // configurables conseguidos (`achievement_id`, uno por persona). `code` pasa a admitir NULL y
+  // SQLite no permite `ALTER COLUMN`: se reconstruye como en la nº 18, conservando todas sus filas.
+  `
+    DROP INDEX IF EXISTS idx_user_achievements_synced;
+    ALTER TABLE user_achievements RENAME TO user_achievements_v20;
+    CREATE TABLE user_achievements (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL,
+      evento_id TEXT NOT NULL,
+      code TEXT
+        CHECK (code IN ('EARLY_BIRD', 'EXPERT_CRITIC', 'SPEEDRUNNER',
+                        'CRITICO_BRONCE', 'CRITICO_PLATA', 'CRITICO_ORO')),
+      achievement_id TEXT,
+      unlocked_at TEXT NOT NULL,
+      synced INTEGER NOT NULL DEFAULT 0 CHECK (synced IN (0, 1)),
+      UNIQUE (user_id, evento_id, code),
+      CHECK ((code IS NULL) <> (achievement_id IS NULL))
+    );
+    INSERT INTO user_achievements (id, user_id, evento_id, code, achievement_id, unlocked_at, synced)
+    SELECT id, user_id, evento_id, code, NULL, unlocked_at, synced
+    FROM user_achievements_v20;
+    DROP TABLE user_achievements_v20;
+    CREATE INDEX idx_user_achievements_synced ON user_achievements(synced);
+    CREATE UNIQUE INDEX idx_user_achievements_user_achievement
+      ON user_achievements(user_id, achievement_id) WHERE achievement_id IS NOT NULL;
+  `,
+  // 22 (Spec 12 / TASK-44; `user_version` 21): tramos de premio del evento, con el patrón
+  // PENDING/SYNCED del mapa. Sin índice único por porcentaje (sí lo hay en remoto): un tramo
+  // bajado no debe chocar con uno local aún pendiente; el editor ya impide repetirlos.
+  // `prize_deliveries` no se guarda en local: la entrega siempre requiere conexión.
+  `
+    CREATE TABLE prize_tiers (
+      id TEXT PRIMARY KEY NOT NULL,
+      evento_id TEXT NOT NULL,
+      porcentaje_minimo INTEGER NOT NULL CHECK (porcentaje_minimo BETWEEN 0 AND 100),
+      premio TEXT NOT NULL CHECK (length(trim(premio)) BETWEEN 1 AND 100),
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT,
+      sync_status TEXT NOT NULL DEFAULT 'SYNCED' CHECK (sync_status IN ('PENDING', 'SYNCED'))
+    );
+    CREATE INDEX idx_prize_tiers_evento ON prize_tiers(evento_id);
+    CREATE INDEX idx_prize_tiers_sync ON prize_tiers(sync_status);
+  `,
 ];
 
 /**
@@ -1043,13 +1107,25 @@ export async function seedDevData(database: SQLiteDatabase): Promise<void> {
       await database.runAsync(
         `INSERT OR IGNORE INTO zones (
            id, name, max_capacity, current_capacity, required_role,
-           evento_id, sync_status
-         ) VALUES (?, ?, ?, 0, ?, ?, 'SYNCED')`,
+           evento_id, map_x, map_y, area_json, sync_status
+         ) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, 'SYNCED')`,
         zone.id,
         zone.name,
         zone.max_capacity,
         zone.required_role,
         DEMO_EVENTO.id,
+        zone.map_x,
+        zone.map_y,
+        JSON.stringify(zone.area),
+      );
+      // Salas demo sembradas antes de la Spec 12, sin área: se les añade.
+      await database.runAsync(
+        `UPDATE zones SET area_json = ?, map_x = ?, map_y = ?
+         WHERE id = ? AND area_json IS NULL AND sync_status = 'SYNCED'`,
+        JSON.stringify(zone.area),
+        zone.map_x,
+        zone.map_y,
+        zone.id,
       );
     }
 
@@ -1090,6 +1166,34 @@ export async function seedDevData(database: SQLiteDatabase): Promise<void> {
         minijuego?.puntuacionMinima ?? null,
         minijuego?.limiteSegundos ?? null,
         DEMO_SEED_TIMESTAMP,
+        DEMO_SEED_TIMESTAMP,
+      );
+    }
+
+    // Spec 12: logros y tramos de premio de la demo, también ya en Supabase tras seed.sql.
+    for (const logro of DEMO_LOGROS) {
+      await database.runAsync(
+        `INSERT OR IGNORE INTO event_achievements (
+           id, evento_id, stand_id, zone_id, nombre, descripcion, updated_at, deleted_at, sync_status
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'SYNCED')`,
+        logro.id,
+        logro.evento_id,
+        logro.stand_id,
+        logro.zone_id,
+        logro.nombre,
+        logro.descripcion,
+        DEMO_SEED_TIMESTAMP,
+      );
+    }
+    for (const tramo of DEMO_TRAMOS) {
+      await database.runAsync(
+        `INSERT OR IGNORE INTO prize_tiers (
+           id, evento_id, porcentaje_minimo, premio, updated_at, deleted_at, sync_status
+         ) VALUES (?, ?, ?, ?, ?, NULL, 'SYNCED')`,
+        tramo.id,
+        tramo.evento_id,
+        tramo.porcentaje_minimo,
+        tramo.premio,
         DEMO_SEED_TIMESTAMP,
       );
     }

@@ -35,6 +35,10 @@ jest.mock('../../src/components/ValorarEventoBloque', () => () => null);
 jest.mock('../../src/database/PassportRepository', () => ({
   PassportRepository: jest.fn().mockImplementation(() => ({ load: mockLoad })),
 }));
+// Los logros del pie (Spec 12) tienen sus propios tests: aquí, sin logros.
+jest.mock('../../src/hooks/useLogrosPasaporte', () => ({
+  useLogrosPasaporte: () => ({ conseguidos: [], pendientes: [] }),
+}));
 
 /** `total` stands: los `sellados` primeros con sello (100 XP) y los `valorados` primeros valorados. */
 function fuente(total: number, sellados: number, valorados: number): PassportSource {
@@ -70,6 +74,7 @@ function fuente(total: number, sellados: number, valorados: number): PassportSou
     stampXp: new Map(stamps.map((stamp) => [stamp.id, 100])),
     xpTotal: sellados * 100 + valorados * 25,
     achievementCodes: [],
+    tramos: [],
   };
 }
 
@@ -128,7 +133,7 @@ describe('[US-14b.1] pasaporte con datos reales', () => {
     mockLoad.mockResolvedValue(fuente(0, 0, 0));
     await render(<PassportScreen />);
 
-    expect(await screen.findByText('Este evento aún no tiene estands')).toBeTruthy();
+    expect((await screen.findAllByText('Aún no hay stands')).length).toBeGreaterThan(0);
     expect(screen.queryByText('Crítico de stands')).toBeNull();
   });
 

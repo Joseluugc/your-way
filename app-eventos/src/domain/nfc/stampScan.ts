@@ -7,6 +7,7 @@
  * `CHALLENGE_REQUIRED` (quedan intentos) o `CHALLENGE_EXHAUSTED` (gastó los 3). El sello tras
  * superar el reto lo crea `completarReto`.
  */
+import type { EventAchievement } from '../gamification/logrosEvento.ts';
 import type { StampedStand, StampPreview, StampStandInput, StampStandResult } from '../gamification/stamp.ts';
 import { condicionReto } from '../retos/condicion.ts';
 import { estadoRetoDelAsistente } from '../retos/intentos.ts';
@@ -42,7 +43,7 @@ export interface StampScanPlayer {
 
 export type StampScanResult =
   /** Sello nuevo guardado, con los puntos ganados. */
-  | { kind: 'NEW_STAMP'; stand: StampedStand; xp: number }
+  | { kind: 'NEW_STAMP'; stand: StampedStand; xp: number; logros: EventAchievement[] }
   /** Ya tenía el sello: no se escribe nada. */
   | { kind: 'ALREADY_STAMPED'; stand: StampedStand }
   /** El estand tiene un reto sin superar y quedan intentos: hay que jugarlo antes del sello. */
@@ -103,7 +104,7 @@ export async function processStampScan(
   const stamped = await deps.stamps.stampStand(input);
   switch (stamped.kind) {
     case 'NEW_STAMP':
-      return { kind: 'NEW_STAMP', stand: stamped.stand, xp: stamped.xp.final_xp };
+      return { kind: 'NEW_STAMP', stand: stamped.stand, xp: stamped.xp.final_xp, logros: stamped.logros };
     case 'ALREADY_STAMPED':
       return { kind: 'ALREADY_STAMPED', stand: stamped.stand };
     case 'STAND_UNAVAILABLE':
@@ -142,11 +143,22 @@ const READ_FAILED_MESSAGE: Record<NfcReadFailureReason, string> = {
   FAILED: 'No se pudo leer la etiqueta. Acércala de nuevo al móvil.',
 };
 
+/** « Logro conseguido: X.» / « Logros conseguidos: X, Y.»; vacío si no hay ninguno. */
+export function textoLogrosConseguidos(logros: readonly EventAchievement[]): string {
+  if (logros.length === 0) return '';
+  const nombres = logros.map((logro) => logro.nombre).join(', ');
+  return logros.length === 1 ? ` Logro conseguido: ${nombres}.` : ` Logros conseguidos: ${nombres}.`;
+}
+
 /** Traduce el resultado a lo que ve y oye el asistente. `null` si canceló la lectura. */
 export function describeStampScan(result: StampScanResult): StampScanView | null {
   switch (result.kind) {
     case 'NEW_STAMP':
-      return view('success', '¡Sello conseguido!', `Has conseguido el sello de ${result.stand.name}. +${result.xp} XP.`);
+      return view(
+        'success',
+        '¡Sello conseguido!',
+        `Has conseguido el sello de ${result.stand.name}. +${result.xp} XP.${textoLogrosConseguidos(result.logros)}`,
+      );
     case 'ALREADY_STAMPED':
       return view('info', 'Ya tenías este sello', `Ya conseguiste el sello de ${result.stand.name}. No se suma otra vez.`);
     case 'CHALLENGE_REQUIRED': {

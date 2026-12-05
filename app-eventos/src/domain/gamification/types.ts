@@ -100,6 +100,15 @@ export interface PassportStamp {
   trivia_answered_at: IsoDateTime | null;
 }
 
+/** `prize_tiers` (Spec 12): premio de salida a partir de un porcentaje del pasaporte. */
+export interface PrizeTier {
+  id: UUID;
+  evento_id: UUID;
+  /** Entero 0..100, único por evento. */
+  porcentaje_minimo: number;
+  premio: string;
+}
+
 /** `stand_ratings`: inmutable; una por asistente y estand. */
 export interface StandRating {
   id: UUID;
@@ -125,14 +134,20 @@ export interface XpTransaction {
   created_at: IsoDateTime;
 }
 
-/** `user_achievements`: inmutable; cada insignia una vez por asistente y evento. */
-export interface UserAchievement {
+/**
+ * `user_achievements`: inmutable. Es una insignia fija (`code`, una vez por asistente y evento)
+ * o un logro configurable de stand o sala (`achievement_id`, una vez por persona; Spec 12).
+ * Siempre uno de los dos y nunca ambos.
+ */
+export type UserAchievement = {
   id: UUID;
   user_id: UUID;
   evento_id: UUID;
-  code: AchievementCode;
   unlocked_at: IsoDateTime;
-}
+} & (
+  | { code: AchievementCode; achievement_id: null }
+  | { code: null; achievement_id: UUID }
+);
 
 /** `roulette_spins`: una por cada múltiplo de X sellos. */
 export interface RouletteSpin {

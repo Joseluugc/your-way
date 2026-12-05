@@ -238,7 +238,7 @@ interface ProgresoPasaporte { sellados: number; total: number; porcentaje: numbe
 - [x] Sin conexión, «Borrar» muestra «Necesitas conexión para borrar» y no cambia nada.
 
 ### [US-12.4] Configurar los logros de stands y salas (TASK-41)
-- **Estado:** 🟡 Implementada (migración, dominio, sincronización, UI y tests locales); `0014` aplicada en remoto y `verificacion/09_logros.sql` todo `true` (2026-12-05); pendiente de validar en dispositivo
+- **Estado:** ✅ Implementada y validada (migración, dominio, sincronización, UI y tests locales); `0014` aplicada en remoto y `verificacion/09_logros.sql` todo `true`; validada en dispositivo y en web el 2026-12-05 (añadir y quitar un logro de sala sube a `event_achievements` y la ficha del mapa lo lista)
 - **Como** `STAFF` del evento
 - **Quiero** añadir logros al crear un stand o una sala y editarlos después
 - **Para** premiar actividades y asistencia sin tener que borrar el stand si me equivoco

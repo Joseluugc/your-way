@@ -14,7 +14,16 @@ export type XpSource = 'STAMP' | 'TRIVIA' | 'RATING' | 'ACHIEVEMENT' | 'ROULETTE
 
 export type TriviaResult = 'PENDING' | 'CORRECT' | 'WRONG' | 'TIMEOUT' | 'SKIPPED';
 
-export type AchievementCode = 'EARLY_BIRD' | 'EXPERT_CRITIC' | 'SPEEDRUNNER';
+/**
+ * `EXPERT_CRITIC` ya no se genera: la sustituye la insignia «Crítico de stands» por niveles
+ * (Spec 14b). Puede seguir apareciendo en filas antiguas de `user_achievements`.
+ */
+export type AchievementCode =
+  | 'EARLY_BIRD'
+  | 'SPEEDRUNNER'
+  | 'CRITICO_BRONCE'
+  | 'CRITICO_PLATA'
+  | 'CRITICO_ORO';
 
 export type RouletteReward = 'XP_200' | 'MULTIPLIER_1_5' | 'RAFFLE_TICKET' | 'PHYSICAL_PRIZE';
 
@@ -28,11 +37,15 @@ export const TRIVIA_RESULTS: readonly TriviaResult[] = [
   'TIMEOUT',
   'SKIPPED',
 ];
+
 export const ACHIEVEMENT_CODES: readonly AchievementCode[] = [
   'EARLY_BIRD',
-  'EXPERT_CRITIC',
   'SPEEDRUNNER',
+  'CRITICO_BRONCE',
+  'CRITICO_PLATA',
+  'CRITICO_ORO',
 ];
+
 export const ROULETTE_REWARDS: readonly RouletteReward[] = [
   'XP_200',
   'MULTIPLIER_1_5',

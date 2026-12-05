@@ -96,7 +96,7 @@ test('constantes de XP de data-model.md y suma del libro mayor', () => {
   assert.deepEqual({ ...BASE_XP }, { STAMP: 100, TRIVIA: 50, RATING: 25, ROULETTE_XP: 200 });
   assert.deepEqual(
     { ...ACHIEVEMENT_XP },
-    { EARLY_BIRD: 150, EXPERT_CRITIC: 200, SPEEDRUNNER: 250 },
+    { EARLY_BIRD: 150, SPEEDRUNNER: 250 },
   );
   assert.equal(sumFinalXp([{ final_xp: 100 }, { final_xp: 50 }, { final_xp: 25 }]), 175);
   assert.equal(sumFinalXp([]), 0);

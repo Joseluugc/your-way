@@ -525,7 +525,8 @@ describe('[US-01.3] dashboard del organizador', () => {
         expect(screen.getByLabelText('Posición 2, Café, media 3,0 de 5, 1 valoración')).toBeOnTheScreen();
         expect(screen.getByText('4,5')).toBeOnTheScreen();
         expect(screen.getByText('1 valoración')).toBeOnTheScreen();
-        expect(screen.getByText('Actualizado a las 10:05')).toBeOnTheScreen();
+        // El ADMIN la ve también en «Valoración del evento», que usa la misma hora.
+        expect(screen.getAllByText('Actualizado a las 10:05')).toHaveLength(perfil === ADMIN ? 2 : 1);
         // Ya no se muestran los sellos de la tabla antigua en cada fila.
         expect(screen.queryByText(/\d+ sellos$/)).toBeNull();
         await unmount();
@@ -538,7 +539,59 @@ describe('[US-01.3] dashboard del organizador', () => {
       crearEventoDeIrene();
       await renderLoaded();
 
-      expect(await screen.findByText('Sin sincronizar')).toBeOnTheScreen();
+      // El del ranking y el de «Valoración del evento».
+      expect(await screen.findAllByText('Sin sincronizar')).toHaveLength(2);
+    });
+
+    /** Valoraciones del evento bajadas por el organizador (`synced = 1`). */
+    const insertarValoracionEvento = (id: string, stars: number, comment: string | null, createdAt: string) =>
+      temp.sqlite
+        .prepare(
+          `INSERT INTO event_ratings (id, evento_id, user_id, stars, comment, created_at, synced)
+           VALUES (?, 'evento-irene', ?, ?, ?, ?, 1)`,
+        )
+        .run(id, `u-${id}`, stars, comment, createdAt);
+
+    it('[US-14b.6] el ADMIN organizador ve la valoración del evento con media, número y comentarios', async () => {
+      crearEventoDeIrene();
+      crearRankingDeIrene();
+      insertarValoracionEvento('er-1', 5, 'Muy bien organizado', '2026-12-05T10:00:00.000Z');
+      insertarValoracionEvento('er-2', 4, null, '2026-12-05T11:00:00.000Z');
+      insertarValoracionEvento('er-3', 4, 'Faltaban sillas', '2026-12-05T18:00:00.000Z');
+      await renderLoaded();
+
+      expect(await screen.findByText('Valoración del evento')).toBeOnTheScreen();
+      expect(screen.getByLabelText('Media 4,3 de 5, 3 valoraciones')).toBeOnTheScreen();
+      const comentarios = screen
+        .getAllByText(/^(Muy bien organizado|Faltaban sillas)$/)
+        .map((nodo) => nodo.props.children);
+      expect(comentarios).toEqual(['Faltaban sillas', 'Muy bien organizado']);
+      // Sin conexión se ven estos mismos datos con la hora de la última bajada.
+      expect(screen.getAllByText('Actualizado a las 10:05')).toHaveLength(2);
+    });
+
+    it('[US-14b.6] sin valoraciones muestra «Aún no hay valoraciones» y se actualiza al bajar una', async () => {
+      crearEventoDeIrene();
+      await renderLoaded();
+
+      expect(await screen.findByText('Aún no hay valoraciones')).toBeOnTheScreen();
+
+      insertarValoracionEvento('er-1', 5, 'Genial', '2026-12-05T10:00:00.000Z');
+      await emitChange('event_ratings');
+
+      await waitFor(() => expect(screen.getByLabelText('Media 5,0 de 5, 1 valoración')).toBeOnTheScreen());
+      expect(screen.queryByText('Aún no hay valoraciones')).toBeNull();
+    });
+
+    it('[US-14b.6] el STAFF no ve la valoración del evento', async () => {
+      mockPerfil = STAFF;
+      crearEventoDeIrene();
+      insertarValoracionEvento('er-1', 5, 'Genial', '2026-12-05T10:00:00.000Z');
+      await renderLoaded();
+
+      await waitFor(() => expect(screen.getByText('Feria Irene')).toBeOnTheScreen());
+      expect(screen.queryByText('Valoración del evento')).toBeNull();
+      expect(screen.queryByText('Genial')).toBeNull();
     });
 
     it('[US-12.7] otro ADMIN no ve los premios de salida', async () => {

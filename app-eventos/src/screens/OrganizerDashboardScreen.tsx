@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useOrganizerDashboard } from '../hooks/useOrganizerDashboard';
 import { useStandRanking } from '../hooks/useStandRanking';
+import { useValoracionesDelEvento } from '../hooks/useValoracionesDelEvento';
 import { useEventos } from '../hooks/useEventos';
 import { useConexion } from '../hooks/useConexion';
 import { useAuth } from '../providers/AuthProvider';
@@ -38,6 +39,7 @@ import type { UserRole } from '../database/OrganizerDashboardRepository';
 import CreateEventScreen from './CreateEventScreen'; // Importamos tu formulario
 import { puedeEditarConfiguracionEvento, puedeGestionarEvento } from '../domain/eventos/permisosEvento';
 import EditorTramosModal from '../components/premios/EditorTramosModal';
+import ValoracionEventoResumen from '../components/ValoracionEventoResumen';
 import {
   etiquetaAccesibleRanking,
   formatearMedia,
@@ -76,6 +78,8 @@ export default function OrganizerDashboardScreen() {
   // Spec 14b (US-14b.6): ranking del evento que se sincroniza, el activo del ADMIN o el del STAFF.
   const eventoResumenId = esAdmin ? (eventoActivo?.id ?? null) : (perfil?.evento?.id ?? null);
   const ranking = useStandRanking(eventoResumenId);
+  // «Valoración del evento»: solo el ADMIN organizador (`eventoActivo` ya lo exige).
+  const valoracionEvento = useValoracionesDelEvento(eventoActivo?.id ?? null);
 
   const confirmarFinalizar = (evento: Evento) => {
     if (!conectado) {
@@ -349,6 +353,13 @@ export default function OrganizerDashboardScreen() {
               <EmptyPanel text="Los estands aparecerán aquí cuando estén registrados." />
             )}
             {ranking ? <Text style={styles.rowDetail}>{textoActualizacion(ranking.actualizadoAt)}</Text> : null}
+
+            {eventoActivo && valoracionEvento ? (
+              <>
+                <SectionHeading title="Valoración del evento" detail="Media, valoraciones y comentarios" />
+                <ValoracionEventoResumen datos={valoracionEvento} />
+              </>
+            ) : null}
 
             <SectionHeading title="Aforo por zona" detail="Ocupación actual frente a capacidad" />
             {stats.zones.length > 0 ? (

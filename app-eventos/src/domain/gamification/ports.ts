@@ -136,6 +136,10 @@ export interface GamificationRepositoryPort {
 
   /** Valoraciones del evento con `synced = 0` (Spec 14a). */
   listPendingEventRatings(): Promise<EventRating[]>;
+  /** Valoración propia del evento (Spec 14b, US-14b.5); `null` si aún no lo ha valorado. */
+  getEventRating(userId: UUID, eventoId: UUID): Promise<EventRating | null>;
+  /** Inserta la valoración propia con `synced = 0`; falla con `UNIQUE` si ya existe. */
+  insertEventRating(rating: EventRating): Promise<void>;
   /** Intentos de reto cerrados (`en_curso = 0`) con `synced = 0` (Spec 13). */
   listPendingRetoIntentos(): Promise<RetoIntento[]>;
   /** `INSERT OR IGNORE` con `synced = 1` (filas bajadas por el organizador). */

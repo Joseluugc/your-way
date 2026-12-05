@@ -59,7 +59,7 @@ ON CONFLICT (id) DO NOTHING;
 -- 2 retos (Spec 13): cuestionario en AI & Data Lab (de Carlos) y minijuego en Rincón Sostenible.
 -- Requiere la 0013. evento_id y creado_por los fija el trigger fijar_campos_stand_reto.
 INSERT INTO stand_retos (id, evento_id, stand_id, tipo, preguntas_json, aciertos_minimos, segundos_por_pregunta, minijuego_id, puntuacion_minima, limite_segundos) VALUES
-    ('d7000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000002', 'CUESTIONARIO', '[{"enunciado":"¿Qué significa IA?","opciones":["Inteligencia artificial","Internet avanzado","Interfaz automática"],"correcta":0},{"enunciado":"¿Qué lenguaje se usa más en ciencia de datos?","opciones":["COBOL","Python","Pascal","Fortran"],"correcta":1},{"enunciado":"¿Qué es un dataset?","opciones":["Un conjunto de datos","Un tipo de procesador"],"correcta":0}]', 2, 20, NULL, NULL, NULL)
+    ('d7000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000002', 'CUESTIONARIO', '[{"enunciado":"¿Qué significa IA?","opciones":["Inteligencia artificial","Internet avanzado","Interfaz automática"],"correcta":0},{"enunciado":"¿Qué lenguaje se usa más en ciencia de datos?","opciones":["COBOL","Python","Pascal","Fortran"],"correcta":1},{"enunciado":"¿Qué es un dataset?","opciones":["Un conjunto de datos","Un tipo de procesador"],"correcta":0}]', 2, 20, NULL, NULL, NULL),
     ('d7000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000003', 'MINIJUEGO', NULL, NULL, NULL, 'serpentina', 50, 90)
 ON CONFLICT (id) DO NOTHING;
 

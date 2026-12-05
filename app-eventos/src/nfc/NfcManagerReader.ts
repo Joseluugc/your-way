@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { NativeModules, Platform, TurboModuleRegistry } from 'react-native';
 import type { NdefRecord, TagEvent } from 'react-native-nfc-manager';
 import {
   NfcReadError,
@@ -16,11 +16,21 @@ export const NFC_READ_TIMEOUT_MS = 30_000;
 let libraryPromise: Promise<NfcLibrary | null> | null = null;
 
 /**
- * Carga la librería de forma diferida: al importarse lanza un error si el
- * módulo nativo no existe (Expo Go, web o sin development build).
+ * Misma comprobación que hace la librería al importarse. Sin el módulo nativo (Expo Go,
+ * web o sin development build) la librería lanza al evaluarse, y Metro informa del error
+ * como fatal antes de que lo capture el `catch` del `import()`: no hay que importarla.
  */
+function hasNativeModule(): boolean {
+  const global = globalThis as { RN$Bridgeless?: boolean; __turboModuleProxy?: unknown };
+  const turboModules = global.RN$Bridgeless === true || global.__turboModuleProxy != null;
+  return turboModules
+    ? TurboModuleRegistry.get('NfcManager') != null
+    : NativeModules.NfcManager != null;
+}
+
+/** Carga la librería de forma diferida, solo si el módulo nativo existe. */
 function loadLibrary(): Promise<NfcLibrary | null> {
-  if (Platform.OS === 'web') {
+  if (Platform.OS === 'web' || !hasNativeModule()) {
     return Promise.resolve(null);
   }
   libraryPromise ??= import('react-native-nfc-manager').catch((error: unknown) => {

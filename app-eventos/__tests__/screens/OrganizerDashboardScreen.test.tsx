@@ -73,6 +73,11 @@ jest.mock('../../src/sync/supabaseMembresia', () => ({
     })),
   },
 }));
+// El editor de premios sube con Supabase; aquí solo importa que se abra.
+jest.mock('../../src/components/premios/EditorTramosModal', () => {
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { __esModule: true, default: () => <Text>Editor de premios</Text> };
+});
 jest.mock('../../src/utils/dialogs', () => ({
   showMessage: jest.fn(),
   // El usuario confirma siempre.
@@ -454,6 +459,24 @@ describe('[US-01.3] dashboard del organizador', () => {
       expect(screen.queryByLabelText('Editar aforo y plano del evento')).toBeNull();
       expect(screen.queryByLabelText('Abrir evento')).toBeNull();
       expect(screen.queryByText('+ Crear Nuevo Evento')).toBeNull();
+    });
+
+    it('[US-12.7] el ADMIN organizador y el STAFF del evento abren los premios de salida', async () => {
+      crearEventoDeIrene();
+      for (const perfil of [ADMIN, STAFF]) {
+        mockPerfil = perfil;
+        const { unmount } = await render(<OrganizerDashboardScreen />);
+        fireEvent.press(await screen.findByLabelText('Configurar los premios de salida'));
+        expect(await screen.findByText('Editor de premios')).toBeOnTheScreen();
+        await unmount();
+      }
+    });
+
+    it('[US-12.7] otro ADMIN no ve los premios de salida', async () => {
+      crearEventoDeIrene();
+      mockPerfil = { ...ADMIN, id: 'admin-2' };
+      await renderLoaded();
+      expect(screen.queryByLabelText('Configurar los premios de salida')).toBeNull();
     });
   });
 });

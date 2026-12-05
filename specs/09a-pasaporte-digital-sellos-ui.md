@@ -87,6 +87,8 @@ Reglas:
 - `total` es el número de estands del evento (`sellos.length`).
 - `xpTotal` llega ya calculado. La pantalla no suma XP (el XP total incluye trivia, valoraciones e insignias, que no salen en las tarjetas).
 
+> **Nota (Spec 12, TASK-43):** el mock se eliminó; `PassportScreen` lee los datos reales con `usePasaporte`.
+
 Mock en `app-eventos/src/domain/gamification/passportMockData.ts`:
 
 ```ts

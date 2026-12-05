@@ -77,7 +77,7 @@ const synced = (sqlite, tabla) =>
     sqlite.prepare(`SELECT id, synced FROM ${tabla} ORDER BY id`).all().map((f) => [f.id, f.synced]),
   );
 const llamadas = (remote, metodo) => remote.calls.filter((c) => c.method === metodo).length;
-const ASISTENTE = { eventoId: EVENTO, esOrganizador: false };
+const ASISTENTE = { eventoId: EVENTO, esOrganizador: false, userId: ANA };
 
 test('[US-14a.2] sube stand_ratings y después event_ratings y las deja con synced = 1', async () => {
   await withSync(async ({ sync, remote, sqlite }) => {
@@ -249,8 +249,8 @@ test('[US-14a.3] el organizador baja las event_ratings de su evento sin duplicar
   const remote = new InMemoryRemote().seed({ eventRatings: deOtros });
   await withSync(
     async ({ sync, sqlite }) => {
-      await sync({ eventoId: EVENTO, esOrganizador: true });
-      await sync({ eventoId: EVENTO, esOrganizador: true });
+      await sync({ eventoId: EVENTO, esOrganizador: true, userId: null });
+      await sync({ eventoId: EVENTO, esOrganizador: true, userId: null });
 
       const filas = sqlite
         .prepare('SELECT id, user_id, comment, synced FROM event_ratings ORDER BY id')
@@ -271,7 +271,7 @@ test('[US-14a.3] un asistente no baja valoraciones individuales y sin evento no 
     assert.equal(llamadas(remote, 'downloadEventRatings'), 0);
     assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM event_ratings').get().n, 0);
 
-    await sync({ eventoId: null, esOrganizador: false });
+    await sync({ eventoId: null, esOrganizador: false, userId: null });
     assert.equal(llamadas(remote, 'downloadStandRanking'), 1, 'solo la primera, con evento');
   });
 });
@@ -284,16 +284,16 @@ test('[US-14a.3] contextoSyncGamification: evento del USER o evento activo del A
   const usuario = (evento) => ({ id: ANA, nombre: 'Ana', email: 'a@x', rol: 'USER', evento });
   const admin = (adminId) => ({ id: adminId, nombre: 'Elena', email: 'e@x', rol: 'ADMIN', evento: null });
 
-  assert.deepEqual(contextoSyncGamification(null, eventos), { eventoId: null, esOrganizador: false });
+  assert.deepEqual(contextoSyncGamification(null, eventos), { eventoId: null, esOrganizador: false, userId: null });
   assert.deepEqual(
     contextoSyncGamification(usuario({ id: EVENTO, titulo: 'Demo', rol: 'ATTENDEE' }), eventos),
-    { eventoId: EVENTO, esOrganizador: false },
+    { eventoId: EVENTO, esOrganizador: false, userId: ANA },
   );
-  assert.deepEqual(contextoSyncGamification(usuario(null), eventos), { eventoId: null, esOrganizador: false });
-  assert.deepEqual(contextoSyncGamification(admin('admin-1'), eventos), { eventoId: EVENTO, esOrganizador: true });
+  assert.deepEqual(contextoSyncGamification(usuario(null), eventos), { eventoId: null, esOrganizador: false, userId: null });
+  assert.deepEqual(contextoSyncGamification(admin('admin-1'), eventos), { eventoId: EVENTO, esOrganizador: true, userId: null });
   assert.deepEqual(
     contextoSyncGamification(admin('admin-2'), eventos),
-    { eventoId: null, esOrganizador: false },
+    { eventoId: null, esOrganizador: false, userId: null },
     'un evento finalizado ya no es el activo',
   );
 });
@@ -346,4 +346,58 @@ test('[US-13.4] un intento rechazado por RLS se descarta con aviso', async () =>
     assert.equal(resultado.descartadas, 1);
     assert.match(avisos[0], /^Intento .* rechazado por el servidor \(42501\)/);
   });
+});
+// Spec 12 (US-12.7): el premio de salida cuenta los sellos del servidor, así que se suben.
+function sellar(sqlite, n, { user = ANA, stand = STAND_A } = {}) {
+  sqlite
+    .prepare(
+      `INSERT INTO user_stamps (id, user_id, stand_id, evento_id, scanned_at, zone_level_at_scan,
+         applied_multiplier, trivia_result, trivia_answered_at, synced)
+       VALUES (?, ?, ?, ?, ?, NULL, 1, 'SKIPPED', NULL, 0)`,
+    )
+    .run(id('3', n), user, stand, EVENTO, `2026-12-04T08:0${n}:00.000Z`);
+  return id('3', n);
+}
+
+test('[US-12.7] sube los sellos pendientes antes que el resto y no los repite', async () => {
+  await withSync(async ({ sync, remote, sqlite }) => {
+    const s1 = sellar(sqlite, 1);
+    const s2 = sellar(sqlite, 2, { stand: STAND_B });
+    valorarStand(sqlite, 1);
+
+    const resultado = await sync(ASISTENTE);
+
+    assert.deepEqual(synced(sqlite, 'user_stamps'), { [s1]: 1, [s2]: 1 });
+    assert.equal(resultado.subidas, 3);
+    const orden = remote.calls.map((c) => c.method).filter((m) => m.startsWith('upload'));
+    assert.deepEqual(orden, ['uploadUserStamps', 'uploadStandRatings']);
+    const subido = remote.rows('user_stamps').find((f) => f.id === s1);
+    assert.equal(subido.trivia_result, 'SKIPPED');
+    assert.ok(!('synced' in subido));
+
+    await sync(ASISTENTE);
+    assert.equal(llamadas(remote, 'uploadUserStamps'), 1);
+  });
+});
+
+test('[US-12.7] el mismo sello subido con otro id cuenta como confirmado; uno rechazado se descarta', async () => {
+  const remote = new InMemoryRemote();
+  await remote.uploadUserStamps([
+    { id: id('9', 1), user_id: ANA, stand_id: STAND_A, evento_id: EVENTO, scanned_at: NOW },
+  ]);
+  await withSync(
+    async ({ sync, sqlite, avisos }) => {
+      const duplicado = sellar(sqlite, 1);
+      const ajeno = sellar(sqlite, 2, { user: LUIS, stand: STAND_B });
+      remote.rejectRow(ajeno, '42501');
+
+      const resultado = await sync(ASISTENTE);
+
+      assert.deepEqual(synced(sqlite, 'user_stamps'), { [duplicado]: 1, [ajeno]: 1 });
+      assert.equal(remote.rows('user_stamps').length, 1);
+      assert.equal(resultado.descartadas, 1);
+      assert.match(avisos[0], /^Sello .* rechazado por el servidor \(42501\)/);
+    },
+    { remote },
+  );
 });

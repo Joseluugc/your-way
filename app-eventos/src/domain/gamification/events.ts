@@ -27,6 +27,19 @@ export interface StandNfcScanned {
   scannedAt: string;
 }
 
+/**
+ * Productor: Control de accesos (`processDoorScan`, US-5.2) tras un `ENTRY_GRANTED`.
+ * Efecto: desbloquear los logros de la sala (Spec 12, US-12.5). Se publica tras guardar el
+ * `ENTRY` en SQLite; `ENTRY_DENIED` y las salidas no lo publican.
+ */
+export interface ZoneEntryRegistered {
+  v: 1;
+  /** Persona que entra (dueña de la pulsera), no el STAFF que escanea. */
+  userId: string;
+  zoneId: string;
+  registeredAt: string;
+}
+
 // --- Eventos de salida (los publica Gamificación) ---
 
 export type HapticFeedbackKind = 'STAMP_SUCCESS' | 'ACHIEVEMENT_UNLOCKED' | 'ROULETTE_WIN';
@@ -55,6 +68,7 @@ export interface StandRatingSubmitted {
 export interface GamificationEventMap {
   AttendeeWristbandWritten: AttendeeWristbandWritten;
   StandNfcScanned: StandNfcScanned;
+  ZoneEntryRegistered: ZoneEntryRegistered;
   HapticFeedbackRequested: HapticFeedbackRequested;
   StandRatingSubmitted: StandRatingSubmitted;
 }

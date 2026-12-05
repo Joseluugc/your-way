@@ -214,7 +214,7 @@ Cada paso deja el sistema funcionando y con `npm run test:domain`, `npx tsc --no
 - [x] `PassportScreen` lee de SQLite mediante `usePassport`; ya no usa el mock ni muestra el selector de escenarios.
 - [x] Hay una tarjeta por stand activo del evento: bloqueada sin sello y desbloqueada con sello, mostrando la fecha, la XP y las estrellas o «Sin valorar».
 - [x] El total de XP es la suma de `xp_transactions` del asistente en el evento.
-- [ ] Tras valorar, la tarjeta y el total se actualizan sin reiniciar la app.
+- [x] Tras valorar, la tarjeta y el total se actualizan sin reiniciar la app.
 - [ ] Funciona en modo avión.
 
 ### [US-14b.2] Valorar un stand que he sellado (TASK-53)

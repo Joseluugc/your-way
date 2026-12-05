@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { PerfilActivo } from '../../src/domain/auth/authTypes';
 import type { PassportSource } from '../../src/domain/gamification/passportData';
 import type { PassportStamp, StandRating } from '../../src/domain/gamification/types';
@@ -13,9 +13,14 @@ const mockLoad = jest.fn<(userId: string, eventoId: string) => Promise<PassportS
 
 // Objeto estable: uno nuevo en cada render repetiría el efecto de carga sin fin.
 const mockDb = {};
+// Guarda el callback para simular cambios de SQLite (p. ej. tras valorar).
+let mockAlCambiar: ((evento: { tableName: string }) => void) | null = null;
 jest.mock('expo-sqlite', () => ({
   useSQLiteContext: () => mockDb,
-  addDatabaseChangeListener: () => ({ remove: () => undefined }),
+  addDatabaseChangeListener: (listener: (evento: { tableName: string }) => void) => {
+    mockAlCambiar = listener;
+    return { remove: () => undefined };
+  },
 }));
 jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
 jest.mock('../../src/providers/GamificationProvider', () => ({
@@ -150,6 +155,23 @@ describe('[US-14b.1] pasaporte con datos reales', () => {
 
     expect(screen.getByText(/XP ganada/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull();
+  });
+
+  it('[US-14b.1] tras valorar, la tarjeta y el total se actualizan sin reiniciar la app', async () => {
+    mockLoad.mockResolvedValueOnce(fuente(3, 2, 1)).mockResolvedValue(fuente(3, 2, 2));
+    await render(<PassportScreen />);
+    expect(await screen.findByText('225 XP')).toBeTruthy();
+    expect(screen.getByText('Sin valorar')).toBeTruthy();
+
+    // Una tabla ajena al pasaporte no recarga.
+    await act(async () => mockAlCambiar?.({ tableName: 'access_logs' }));
+    expect(mockLoad).toHaveBeenCalledTimes(1);
+
+    await act(async () => mockAlCambiar?.({ tableName: 'stand_ratings' }));
+
+    expect(await screen.findByText('250 XP')).toBeTruthy();
+    expect(screen.queryByText('Sin valorar')).toBeNull();
+    expect(mockLoad).toHaveBeenCalledTimes(2);
   });
 
   it('sin evento activo no lee SQLite y lo indica', async () => {

@@ -2,8 +2,15 @@
  * Escáner de sellos (TASK-22). Lógica pura: lee una etiqueta con `NfcReader`, la resuelve
  * contra `nfc_tags` y, si es el punto NFC de un estand, pide el sello. No depende de React
  * Native ni de Expo, y solo usa la base local: funciona en modo avión.
+ *
+ * Spec 13: si el estand tiene reto y el asistente aún no lo ha superado, no se sella: se devuelve
+ * `CHALLENGE_REQUIRED` (quedan intentos) o `CHALLENGE_EXHAUSTED` (gastó los 3). El sello tras
+ * superar el reto lo crea `completarReto`.
  */
-import type { StampedStand, StampStandInput, StampStandResult } from '../gamification/stamp.ts';
+import type { StampedStand, StampPreview, StampStandInput, StampStandResult } from '../gamification/stamp.ts';
+import { condicionReto } from '../retos/condicion.ts';
+import { estadoRetoDelAsistente } from '../retos/intentos.ts';
+import { MAX_INTENTOS_RETO, type ResultadoIntento, type RetoStand } from '../retos/reto.ts';
 import type { HapticPattern } from './nfcFeedback.ts';
 import { NfcReadError, type NfcReader, type NfcReadFailureReason } from './nfcReader.ts';
 import { resolveTagUid, type NfcTagLookupPort } from './nfcTag.ts';
@@ -11,12 +18,20 @@ import { resolveTagUid, type NfcTagLookupPort } from './nfcTag.ts';
 /** Puerto para sellar un estand. Lo implementa `StampRepository`. */
 export interface StampWriterPort {
   stampStand(input: StampStandInput): Promise<StampStandResult>;
+  previewStamp(input: StampStandInput): Promise<StampPreview>;
+}
+
+/** Reto del estand e intentos del asistente (Spec 13). Lo implementa `RetoRepository`. */
+export interface RetoLookupPort {
+  getRetoDeStand(standId: string): Promise<RetoStand | null>;
+  getResultadosIntentos(userId: string, standId: string): Promise<ResultadoIntento[]>;
 }
 
 export interface StampScanDependencies {
   reader: NfcReader;
   tags: NfcTagLookupPort;
   stamps: StampWriterPort;
+  retos: RetoLookupPort;
 }
 
 /** Quién escanea: el asistente y su evento activo. */
@@ -30,6 +45,10 @@ export type StampScanResult =
   | { kind: 'NEW_STAMP'; stand: StampedStand; xp: number }
   /** Ya tenía el sello: no se escribe nada. */
   | { kind: 'ALREADY_STAMPED'; stand: StampedStand }
+  /** El estand tiene un reto sin superar y quedan intentos: hay que jugarlo antes del sello. */
+  | { kind: 'CHALLENGE_REQUIRED'; stand: StampedStand; reto: RetoStand; intentosRestantes: number }
+  /** Gastó los 3 intentos sin superar el reto: no hay sello (definitivo). */
+  | { kind: 'CHALLENGE_EXHAUSTED'; stand: StampedStand }
   /** Es una pulsera o el control de una puerta, no un estand. */
   | { kind: 'NOT_A_STAND'; tagType: 'USER_WRISTBAND' | 'ZONE_CHECKPOINT' }
   /** La etiqueta no está en `nfc_tags` (o su uid no es válido). */
@@ -60,11 +79,28 @@ export async function processStampScan(
     return { kind: 'NOT_A_STAND', tagType: resolution.tag.type };
   }
 
-  const stamped = await deps.stamps.stampStand({
+  const input: StampStandInput = {
     userId: player.userId,
     standId: resolution.tag.standId,
     eventoId: player.eventoId,
-  });
+  };
+  // Ya sellado o no disponible tienen prioridad sobre el reto: no se abre el reto.
+  const preview = await deps.stamps.previewStamp(input);
+  if (preview.kind === 'STAND_UNAVAILABLE') return { kind: 'STAND_UNAVAILABLE' };
+  if (preview.kind === 'ALREADY_STAMPED') return { kind: 'ALREADY_STAMPED', stand: preview.stand };
+
+  const reto = await deps.retos.getRetoDeStand(input.standId);
+  if (reto) {
+    const estado = estadoRetoDelAsistente(await deps.retos.getResultadosIntentos(input.userId, input.standId));
+    // Superado sin sello no debería pasar (`completarReto` guarda ambos a la vez): se sella.
+    if (!estado.superado) {
+      return estado.intentosRestantes > 0
+        ? { kind: 'CHALLENGE_REQUIRED', stand: preview.stand, reto, intentosRestantes: estado.intentosRestantes }
+        : { kind: 'CHALLENGE_EXHAUSTED', stand: preview.stand };
+    }
+  }
+
+  const stamped = await deps.stamps.stampStand(input);
   switch (stamped.kind) {
     case 'NEW_STAMP':
       return { kind: 'NEW_STAMP', stand: stamped.stand, xp: stamped.xp.final_xp };
@@ -113,6 +149,20 @@ export function describeStampScan(result: StampScanResult): StampScanView | null
       return view('success', '¡Sello conseguido!', `Has conseguido el sello de ${result.stand.name}. +${result.xp} XP.`);
     case 'ALREADY_STAMPED':
       return view('info', 'Ya tenías este sello', `Ya conseguiste el sello de ${result.stand.name}. No se suma otra vez.`);
+    case 'CHALLENGE_REQUIRED': {
+      const intento = MAX_INTENTOS_RETO - result.intentosRestantes + 1;
+      return view(
+        'info',
+        'Supera el reto del estand',
+        `Para conseguir el sello de ${result.stand.name}: ${condicionReto(result.reto)} Intento ${intento} de ${MAX_INTENTOS_RETO}.`,
+      );
+    }
+    case 'CHALLENGE_EXHAUSTED':
+      return view(
+        'warning',
+        'Reto agotado',
+        `Has agotado los ${MAX_INTENTOS_RETO} intentos de este reto. No puedes conseguir el sello de ${result.stand.name}.`,
+      );
     case 'NOT_A_STAND':
       return result.tagType === 'USER_WRISTBAND'
         ? view('warning', 'No es un estand', 'Has escaneado una pulsera. Para conseguir un sello, acerca el móvil al punto NFC de un estand.')

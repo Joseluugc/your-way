@@ -6,8 +6,10 @@ import type {
   MapSyncRepositoryPort,
   RemoteMapSnapshot,
 } from '../domain/map/syncMapAndOccupancy';
+import type { RetoSincronizable } from '../domain/retos/sincronizacion.ts';
 import type { Evento } from './eventQueries.ts';
 import { getEventos } from './eventQueries.ts';
+import { RetoRepository } from './RetoRepository.ts';
 
 interface SyncStateRow {
   last_synced_at: string;
@@ -19,9 +21,35 @@ interface ZoneRow extends Omit<Zone, 'area'> {
 
 export class MapRepository implements MapSyncRepositoryPort {
   private readonly database: SQLiteDatabase;
+  /** Retos de los stands (Spec 13): se sincronizan con el mapa. */
+  private readonly retos: RetoRepository;
 
   constructor(database: SQLiteDatabase) {
     this.database = database;
+    this.retos = new RetoRepository(database);
+  }
+
+  getPendingRetos(eventId: string): Promise<RetoSincronizable[]> {
+    return this.retos.getRetosPendientes(eventId);
+  }
+
+  markRetoSynced(reto: RetoSincronizable): Promise<void> {
+    return this.retos.marcarRetoSincronizado(reto);
+  }
+
+  /**
+   * Guarda en el `users` local al expositor elegido en el selector (Spec 13, TASK-46), para que
+   * `stands.owner_id` pueda referenciarlo sin esperar a la sincronización del mapa. El `role`
+   * local es su rol en el evento.
+   */
+  async guardarExpositorLocal(expositor: { id: string; nombre: string; email: string }): Promise<void> {
+    await this.database.runAsync(
+      `INSERT INTO users (id, name, email, role) VALUES (?, ?, ?, 'EXHIBITOR')
+       ON CONFLICT(id) DO UPDATE SET name = excluded.name, email = excluded.email, role = 'EXHIBITOR'`,
+      expositor.id,
+      expositor.nombre,
+      expositor.email,
+    );
   }
 
   getStands(eventId?: string | null): Promise<Stand[]> {
@@ -402,6 +430,11 @@ export class MapRepository implements MapSyncRepositoryPort {
           stand.creado_por ?? null,
           stand.deleted_at ?? null,
         );
+      }
+
+      // Retos después de los stands que referencian (Spec 13).
+      if (snapshot.stand_retos) {
+        await this.retos.aplicarRetosRemotos(snapshot.stand_retos);
       }
 
       for (const accessLog of snapshot.access_logs) {

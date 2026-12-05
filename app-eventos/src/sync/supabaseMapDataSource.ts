@@ -5,6 +5,11 @@ import type {
   MapSyncUser,
   RemoteMapSnapshot,
 } from '../domain/map/syncMapAndOccupancy';
+import {
+  columnasDeReto,
+  retoDesdeColumnas,
+  type RetoSincronizable,
+} from '../domain/retos/sincronizacion';
 import { ensureSession, supabase } from '../lib/supabase';
 
 const PAGE_SIZE = 500;
@@ -15,7 +20,7 @@ const USER_ROLES: readonly UserRole[] = ['ATTENDEE', 'VIP', 'STAFF', 'EXHIBITOR'
 export class SupabaseMapDataSource implements MapRemoteDataSource {
   async fetchSnapshot(): Promise<RemoteMapSnapshot> {
     await requireSession();
-    const [standRows, zoneRows, accessLogRows] = await Promise.all([
+    const [standRows, zoneRows, accessLogRows, standRetos] = await Promise.all([
       fetchTableRows(
         'stands',
         'id, name, owner_id, map_x, map_y, evento_id, zone_id, creado_por, deleted_at',
@@ -25,6 +30,7 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
         'id, name, max_capacity, current_capacity, required_role, evento_id, map_x, map_y, area_json, creado_por, deleted_at',
       ),
       fetchTableRows('access_logs', 'id, zone_id, action, timestamp'),
+      fetchStandRetos(),
     ]);
     const stands = standRows.map(parseStand);
     const accessLogs = accessLogRows.map(parseAccessLog);
@@ -40,7 +46,37 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
       zones: zoneRows.map(parseZone),
       access_logs: accessLogs,
       users: await fetchReferencedUsers(userIds),
+      ...(standRetos === undefined ? {} : { stand_retos: standRetos }),
     };
+  }
+
+  /**
+   * Spec 13: upsert por `id`. No envía `creado_por`, `created_at` ni `updated_at`: los fija el
+   * servidor (el trigger también corrige `evento_id` a partir del stand).
+   */
+  async upsertRetos(retos: readonly RetoSincronizable[]): Promise<void> {
+    if (retos.length === 0) return;
+    await requireSession();
+    const rows = retos.map(({ reto, eventoId, deletedAt }) => {
+      const columnas = columnasDeReto(reto);
+      return {
+        id: reto.id,
+        evento_id: eventoId,
+        stand_id: reto.standId,
+        tipo: columnas.tipo,
+        preguntas_json: columnas.preguntas,
+        aciertos_minimos: columnas.aciertos_minimos,
+        segundos_por_pregunta: columnas.segundos_por_pregunta,
+        minijuego_id: columnas.minijuego_id,
+        puntuacion_minima: columnas.puntuacion_minima,
+        limite_segundos: columnas.limite_segundos,
+        deleted_at: deletedAt,
+      };
+    });
+    const { error } = await supabase.from('stand_retos').upsert(rows, { onConflict: 'id' });
+    if (error) {
+      throw new Error(`No se pudieron sincronizar los retos pendientes: ${error.message}`);
+    }
   }
 
   async upsertStands(stands: readonly Stand[]): Promise<void> {
@@ -196,6 +232,89 @@ async function fetchTableRows(table: string, columns: string): Promise<unknown[]
       return rows;
     }
   }
+}
+
+/** PostgREST o Postgres: la tabla no existe (migración 0013 aún sin aplicar). */
+const TABLA_INEXISTENTE = new Set(['PGRST205', '42P01']);
+
+const STAND_RETOS_COLUMNS = `id, evento_id, stand_id, tipo, preguntas_json, aciertos_minimos,
+  segundos_por_pregunta, minijuego_id, puntuacion_minima, limite_segundos, creado_por,
+  created_at, updated_at, deleted_at`;
+
+/**
+ * Retos visibles para quien sincroniza (Spec 13). Devuelve `undefined` si el servidor aún no tiene
+ * `stand_retos`, para que el resto del mapa se siga sincronizando. Una fila inválida (por ejemplo,
+ * de una versión futura de la app) se omite con un aviso en vez de abortar la sincronización.
+ */
+async function fetchStandRetos(): Promise<RetoSincronizable[] | undefined> {
+  const retos: RetoSincronizable[] = [];
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('stand_retos')
+      .select(STAND_RETOS_COLUMNS)
+      .order('id', { ascending: true })
+      .range(offset, offset + PAGE_SIZE - 1);
+    if (error) {
+      if (TABLA_INEXISTENTE.has(error.code)) {
+        console.warn('stand_retos no existe en el servidor: se omiten los retos (migración 0013).');
+        return undefined;
+      }
+      throw new Error(`No se pudo sincronizar la tabla stand_retos: ${error.message}`);
+    }
+    const page: unknown = data;
+    if (!Array.isArray(page)) {
+      throw new Error('La respuesta remota de stand_retos no tiene el formato esperado.');
+    }
+    for (const row of page) {
+      const reto = parseStandReto(row);
+      if (reto) retos.push(reto);
+      else console.warn('Se omite un reto remoto con datos inválidos.');
+    }
+    if (page.length < PAGE_SIZE) return retos;
+  }
+}
+
+function parseStandReto(value: unknown): RetoSincronizable | null {
+  if (
+    !isRecord(value) ||
+    !isUuid(value.id) ||
+    !isUuid(value.evento_id) ||
+    !isUuid(value.stand_id) ||
+    typeof value.tipo !== 'string' ||
+    !isNullableInteger(value.aciertos_minimos) ||
+    !isNullableInteger(value.segundos_por_pregunta) ||
+    !isNullableString(value.minijuego_id) ||
+    !isNullableInteger(value.puntuacion_minima) ||
+    !isNullableInteger(value.limite_segundos) ||
+    !isNullableUuid(value.creado_por) ||
+    typeof value.created_at !== 'string' ||
+    typeof value.updated_at !== 'string' ||
+    !isNullableTimestamp(value.created_at) ||
+    !isNullableTimestamp(value.updated_at) ||
+    !isNullableTimestamp(value.deleted_at)
+  ) {
+    return null;
+  }
+  const reto = retoDesdeColumnas({
+    id: value.id,
+    stand_id: value.stand_id,
+    tipo: value.tipo,
+    preguntas: value.preguntas_json,
+    aciertos_minimos: value.aciertos_minimos,
+    segundos_por_pregunta: value.segundos_por_pregunta,
+    minijuego_id: value.minijuego_id,
+    puntuacion_minima: value.puntuacion_minima,
+    limite_segundos: value.limite_segundos,
+  });
+  if (reto === null) return null;
+  return {
+    reto,
+    eventoId: value.evento_id,
+    creadoPor: value.creado_por,
+    createdAt: value.created_at,
+    updatedAt: value.updated_at,
+    deletedAt: value.deleted_at,
+  };
 }
 
 /**

@@ -2,7 +2,7 @@
 --
 -- Idempotente: UUID v4 fijos e INSERT ... ON CONFLICT (id), así que ejecutarlo dos veces no
 -- duplica filas. Solo el aforo global del evento demo se actualiza al valor definido aquí.
--- Requiere las migraciones 0001 a 0007.
+-- Requiere las migraciones 0001 a 0013.
 -- Ejecutar en el SQL Editor de Supabase (como postgres, que no está sujeto a RLS).
 --
 -- Fuente de los datos: app-eventos/src/database/demoSeedData.ts. La base local carga los
@@ -54,6 +54,13 @@ INSERT INTO stands (id, name, owner_id, map_x, map_y, evento_id, zone_id) VALUES
     ('d3000000-0000-4000-8000-000000000002', 'AI & Data Lab', 'd1000000-0000-4000-8000-000000000010', 42, 74, '00000000-0000-4000-8000-000000000001', 'd2000000-0000-4000-8000-000000000001'),
     ('d3000000-0000-4000-8000-000000000003', 'Rincón Sostenible', NULL, 66, 60, '00000000-0000-4000-8000-000000000001', 'd2000000-0000-4000-8000-000000000001'),
     ('d3000000-0000-4000-8000-000000000004', 'Lounge Partners', NULL, 84, 78, '00000000-0000-4000-8000-000000000001', 'd2000000-0000-4000-8000-000000000002')
+ON CONFLICT (id) DO NOTHING;
+
+-- 2 retos (Spec 13): cuestionario en AI & Data Lab (de Carlos) y minijuego en Rincón Sostenible.
+-- Requiere la 0013. evento_id y creado_por los fija el trigger fijar_campos_stand_reto.
+INSERT INTO stand_retos (id, evento_id, stand_id, tipo, preguntas_json, aciertos_minimos, segundos_por_pregunta, minijuego_id, puntuacion_minima, limite_segundos) VALUES
+    ('d7000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000002', 'CUESTIONARIO', '[{"enunciado":"¿Qué significa IA?","opciones":["Inteligencia artificial","Internet avanzado","Interfaz automática"],"correcta":0},{"enunciado":"¿Qué lenguaje se usa más en ciencia de datos?","opciones":["COBOL","Python","Pascal","Fortran"],"correcta":1},{"enunciado":"¿Qué es un dataset?","opciones":["Un conjunto de datos","Un tipo de procesador"],"correcta":0}]', 2, 20, NULL, NULL, NULL),
+    ('d7000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000003', 'MINIJUEGO', NULL, NULL, NULL, 'serpentina', 50, 90)
 ON CONFLICT (id) DO NOTHING;
 
 -- 16 etiquetas NFC: 9 pulseras (Elena, ADMIN, no lleva), 4 puntos de estand y 3 controles de zona

@@ -1,10 +1,12 @@
 import type { PerfilActivo, RolEvento } from './authTypes';
 
 /** Rutas de pestaña de `src/app/(tabs)/`. */
-export type Pestana = 'index' | 'mapa' | 'puertas' | 'pasaporte' | 'escaner';
+export type Pestana = 'index' | 'mapa' | 'puertas' | 'pasaporte' | 'escaner' | 'mi-stand';
 
 const PESTANAS_GESTION: readonly Pestana[] = ['index', 'mapa', 'puertas'];
 const PESTANAS_ASISTENTE: readonly Pestana[] = ['pasaporte', 'escaner', 'mapa'];
+/** Spec 13: el EXHIBITOR configura el reto de sus stands en «Mi stand». */
+const PESTANAS_EXPOSITOR: readonly Pestana[] = [...PESTANAS_ASISTENTE, 'mi-stand'];
 
 /**
  * ¿Puede editar el evento del perfil (estands, y en las Specs 11 y 12 salas, logros y premios)?
@@ -23,11 +25,13 @@ function esRolStaff(rol: RolEvento | undefined): boolean {
 /**
  * Pestañas visibles según el perfil (Spec 09b). Es solo UX: la autorización real la impone RLS.
  * - `ADMIN` y `STAFF` del evento: Resumen, Mapa y Puertas.
- * - `ATTENDEE`, `VIP` y `EXHIBITOR` del evento: Pasaporte, Escáner y Mapa.
+ * - `ATTENDEE` y `VIP` del evento: Pasaporte, Escáner y Mapa.
+ * - `EXHIBITOR` del evento: además, «Mi stand» (Spec 13), tenga o no stands asignados.
  * - `USER` sin evento: ninguna (solo la pantalla "Unirse a un evento").
  */
 export function pestanasPorPerfil(perfil: PerfilActivo): readonly Pestana[] {
   if (perfil.rol === 'ADMIN') return PESTANAS_GESTION;
   if (perfil.evento === null) return [];
-  return esRolStaff(perfil.evento.rol) ? PESTANAS_GESTION : PESTANAS_ASISTENTE;
+  if (esRolStaff(perfil.evento.rol)) return PESTANAS_GESTION;
+  return perfil.evento.rol === 'EXHIBITOR' ? PESTANAS_EXPOSITOR : PESTANAS_ASISTENTE;
 }

@@ -5,6 +5,7 @@ import type {
   UploadResult,
 } from '../domain/gamification/ports';
 import type { StandRating, UUID } from '../domain/gamification/types';
+import type { RetoIntento } from '../domain/retos/sincronizacion';
 import { supabase } from '../lib/supabase';
 
 /**
@@ -30,7 +31,7 @@ interface ErrorRemoto {
   message: string;
 }
 
-type Tabla = 'stand_ratings' | 'event_ratings';
+type Tabla = 'stand_ratings' | 'event_ratings' | 'reto_intentos';
 
 async function upsertIgnorandoDuplicados(
   tabla: Tabla,
@@ -95,6 +96,22 @@ const aPayloadEvento = (fila: EventRating) => ({
   created_at: fila.created_at,
 });
 
+/**
+ * Intento de reto (Spec 13). `stand_id` y `evento_id` los corrige un trigger a partir del reto;
+ * se envían porque son `NOT NULL`. Nunca `en_curso` ni `synced`.
+ */
+const aPayloadIntento = (fila: RetoIntento) => ({
+  id: fila.id,
+  reto_id: fila.reto_id,
+  stand_id: fila.stand_id,
+  evento_id: fila.evento_id,
+  user_id: fila.user_id,
+  resultado: fila.resultado,
+  aciertos: fila.aciertos,
+  puntuacion: fila.puntuacion,
+  created_at: fila.created_at,
+});
+
 /** `numeric` llega como número o como texto según la versión de PostgREST. */
 function aNumero(valor: unknown): number {
   return typeof valor === 'number' ? valor : Number(valor);
@@ -115,6 +132,10 @@ export const supabaseRatingsRemote: RatingsRemotePort = {
   uploadStandRatings: (rows) => subir('stand_ratings', 'user_id,stand_id', rows, aPayloadStand),
 
   uploadEventRatings: (rows) => subir('event_ratings', 'evento_id,user_id', rows, aPayloadEvento),
+
+  // Sin UPDATE en remoto: ON CONFLICT (id) DO NOTHING. Si la tabla aún no existe (0013 sin
+  // aplicar), el error no es de red ni descartable: los intentos siguen pendientes.
+  uploadRetoIntentos: (rows) => subir('reto_intentos', 'id', rows, aPayloadIntento),
 
   async downloadStandRanking(eventoId) {
     const { data, error } = await supabase.rpc('ranking_stands', { p_evento_id: eventoId });

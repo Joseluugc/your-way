@@ -5,6 +5,7 @@ import test from 'node:test';
 import {
   DEMO_EVENTO,
   DEMO_NFC_TAGS,
+  DEMO_RETOS,
   DEMO_STANDS,
   DEMO_USERS,
   DEMO_ZONES,
@@ -15,6 +16,7 @@ import {
   runMigrations,
   seedDevData,
 } from '../src/database/initializeDatabase.ts';
+import { validarReto } from '../src/domain/retos/reto.ts';
 import { createTempDatabase } from './sqliteHarness.mjs';
 
 // Ruta desde app-eventos/, donde se ejecutan tanto `npm run test:domain` como Jest.
@@ -134,6 +136,8 @@ test('[US-06.1] una base en versión 4 migra a la versión actual sin perder fil
       ...before,
       evento_miembros_resumen_local: 0,
       event_ratings: 0,
+      stand_retos: 0,
+      reto_intentos: 0,
     };
     delete expectedCounts.zone_occupancy_cache;
     delete expectedCounts.flash_mission_alerts;
@@ -220,6 +224,16 @@ test('[US-06.1] el seed local carga exactamente los mismos datos que supabase/se
       ),
       byId(seedRows('stands')),
     );
+    // Spec 13: los retos de la demo, iguales en local y en seed.sql.
+    assert.deepEqual(
+      local(
+        `SELECT id, evento_id, stand_id, tipo, preguntas_json, aciertos_minimos, segundos_por_pregunta,
+                minijuego_id, puntuacion_minima, limite_segundos
+         FROM stand_retos WHERE id LIKE 'd7%' AND sync_status = 'SYNCED' AND deleted_at IS NULL`,
+      ),
+      byId(seedRows('stand_retos')),
+    );
+
     assert.deepEqual(
       local('SELECT id, uid, type, user_id, stand_id, zone_id FROM nfc_tags'),
       byId(seedRows('nfc_tags')),
@@ -283,7 +297,15 @@ test('[US-06.1] el seed tiene la composición de la demo y UUID v4 válidos', ()
   assert.equal(tagsOfType('STAND_POINT')[0].uid, '04:B1:00:00:00:01');
   assert.equal(tagsOfType('ZONE_CHECKPOINT')[2].uid, '04:C1:00:00:00:03');
 
-  const ids = [DEMO_USERS, DEMO_ZONES, DEMO_STANDS, DEMO_NFC_TAGS].flat().map((row) => row.id);
+  // Spec 13: un cuestionario y un minijuego válidos, en estands distintos y sin reto en Tech Solutions
+  // (los tests del escáner lo sellan directamente).
+  assert.deepEqual(DEMO_RETOS.map((reto) => reto.tipo).sort(), ['CUESTIONARIO', 'MINIJUEGO']);
+  for (const reto of DEMO_RETOS) validarReto(reto);
+  assert.equal(new Set(DEMO_RETOS.map((reto) => reto.standId)).size, DEMO_RETOS.length);
+  assert.ok(DEMO_RETOS.every((reto) => DEMO_STANDS.some((stand) => stand.id === reto.standId)));
+  assert.ok(!DEMO_RETOS.some((reto) => reto.standId === DEMO_STANDS[0].id));
+
+  const ids = [DEMO_USERS, DEMO_ZONES, DEMO_STANDS, DEMO_NFC_TAGS, DEMO_RETOS].flat().map((row) => row.id);
   for (const id of ids) {
     assert.match(id, UUID_V4);
   }
@@ -308,7 +330,7 @@ test('[US-06.1] [US-08.1] seed.sql es idempotente: cada INSERT usa ON CONFLICT',
   const guarded = SEED_SQL.match(
     /^ON CONFLICT \([^)]+\) (?:DO NOTHING|DO UPDATE SET aforo_global = EXCLUDED\.aforo_global);$/gm,
   ) ?? [];
-  assert.equal(inserts.length, 7);
+  assert.equal(inserts.length, 8);
   assert.equal(guarded.length, inserts.length);
 });
 

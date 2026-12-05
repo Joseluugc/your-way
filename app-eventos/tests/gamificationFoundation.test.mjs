@@ -217,26 +217,6 @@ test('getConfig usa los valores por defecto sin fila o con pesos inválidos', as
   }
 });
 
-test('getTrivia parsea las opciones sin consultar estado de zonas', async () => {
-  const { repository, sqlite, cleanup } = await createRepository();
-  try {
-    assert.equal(await repository.getTrivia(STAND.id), null);
-    sqlite.exec(`INSERT INTO stand_trivia (id, stand_id, question, options_json, correct_option_index)
-      VALUES ('trivia-1', '${STAND.id}', '¿Qué fabrica el estand?', '["Robots","Drones","Chips"]', 2)`);
-    assert.deepEqual({ ...(await repository.getTrivia(STAND.id)) }, {
-      id: 'trivia-1',
-      stand_id: STAND.id,
-      question: '¿Qué fabrica el estand?',
-      options: ['Robots', 'Drones', 'Chips'],
-      correct_option_index: 2,
-      bonus_xp: 50,
-    });
-
-  } finally {
-    cleanup();
-  }
-});
-
 // --- Stand.zone_id (T012) ---
 
 test('editar un estand sin área de sala lo deja sin asignación zonal', async () => {

@@ -15,6 +15,18 @@ const mockScan = jest.fn();
 const mockCancel = jest.fn();
 const mockClearResult = jest.fn();
 const mockCerrarValoracion = jest.fn();
+const mockCerrarReto = jest.fn();
+const mockPush = jest.fn();
+
+const RETO = {
+    id: 'r1',
+    standId: STAND.id,
+    tipo: 'MINIJUEGO' as const,
+    minijuegoId: 'caida',
+    puntuacionMinima: 40,
+    limiteSegundos: null,
+};
+type RetoPendiente = { stand: typeof STAND; reto: typeof RETO; intentosRestantes: number };
 
 function baseState() {
     return {
@@ -27,12 +39,15 @@ function baseState() {
         clearResult: mockClearResult,
         standParaValorar: null as typeof STAND | null,
         cerrarValoracion: mockCerrarValoracion,
+        retoPendiente: null as RetoPendiente | null,
+        cerrarReto: mockCerrarReto,
     };
 }
 
 let mockState = baseState();
 
 jest.mock('../../src/hooks/useStampScanner', () => ({ useStampScanner: () => mockState }));
+jest.mock('expo-router', () => ({ router: { push: (...args: unknown[]) => mockPush(...args) } }));
 
 const conResultado = (result: StampScanResult) => ({ ...baseState(), result: describeStampScan(result) });
 
@@ -123,5 +138,27 @@ describe('[TASK-22] pantalla del escáner de sellos', () => {
             expect(auditar()).toEqual({ sinEtiqueta: [], contraste: [] });
             await view.unmount();
         }
+    });
+
+    it('[US-13.3] un estand con reto ofrece «Empezar reto» y abre su pantalla', async () => {
+        const result = { kind: 'CHALLENGE_REQUIRED', stand: STAND, reto: RETO, intentosRestantes: 3 } as const;
+        mockState = { ...conResultado(result), retoPendiente: { stand: STAND, reto: RETO, intentosRestantes: 3 } };
+        await render(<ScannerScreen />);
+
+        expect(screen.getByText('Supera el reto del estand')).toBeTruthy();
+        await fireEvent.press(screen.getByRole('button', { name: 'Empezar el reto de Tech Solutions' }));
+
+        expect(mockCerrarReto).toHaveBeenCalledTimes(1);
+        expect(mockClearResult).toHaveBeenCalledTimes(1);
+        expect(mockPush).toHaveBeenCalledWith({ pathname: '/reto/[standId]', params: { standId: STAND.id } });
+        expect(auditar()).toEqual({ sinEtiqueta: [], contraste: [] });
+    });
+
+    it('[US-13.4] con los intentos agotados no ofrece el reto', async () => {
+        mockState = conResultado({ kind: 'CHALLENGE_EXHAUSTED', stand: STAND });
+        await render(<ScannerScreen />);
+
+        expect(screen.getByText('Reto agotado')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Empezar el reto/ })).toBeNull();
     });
 });

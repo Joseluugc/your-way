@@ -96,10 +96,14 @@ test('[US-09b.2] el STAFF del evento ve Resumen, Mapa y Puertas', () => {
   assert.deepEqual(pestanasPorPerfil(conEvento('STAFF')), ['index', 'mapa', 'puertas']);
 });
 
-test('[US-09b.2] ATTENDEE, VIP y EXHIBITOR del evento ven Pasaporte, Escáner y Mapa', () => {
-  for (const rol of ['ATTENDEE', 'VIP', 'EXHIBITOR']) {
+test('[US-09b.2] ATTENDEE y VIP del evento ven Pasaporte, Escáner y Mapa', () => {
+  for (const rol of ['ATTENDEE', 'VIP']) {
     assert.deepEqual(pestanasPorPerfil(conEvento(rol)), ['pasaporte', 'escaner', 'mapa']);
   }
+});
+
+test('[US-13.1] el EXHIBITOR del evento ve además «Mi stand»', () => {
+  assert.deepEqual(pestanasPorPerfil(conEvento('EXHIBITOR')), ['pasaporte', 'escaner', 'mapa', 'mi-stand']);
 });
 
 test('[US-09b.2] un USER sin evento no ve ninguna pestaña', () => {

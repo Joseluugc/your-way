@@ -3,6 +3,7 @@
  * `src/sync/` (Supabase), `src/lib/` (reloj, aleatoriedad, ids) y el bus de eventos.
  */
 import type { EventBus } from '../events/eventBus.ts';
+import type { RetoIntento } from '../retos/sincronizacion.ts';
 import type { GamificationEventMap, StarRating } from './events.ts';
 import type {
   AttendeeFaction,
@@ -65,7 +66,8 @@ export type SyncableGamificationTable =
   | 'user_achievements'
   | 'roulette_spins'
   | 'xp_transactions'
-  | 'event_ratings';
+  | 'event_ratings'
+  | 'reto_intentos';
 
 /** Fila de `event_ratings` (Spec 14a). `comment` ya recortado: nunca cadena vacía. */
 export interface EventRating {
@@ -104,8 +106,6 @@ export interface GamificationRepositoryPort {
   listStamps(userId: UUID, eventoId: UUID): Promise<PassportStamp[]>;
   insertStamp(stamp: PassportStamp): Promise<void>;
 
-  getTrivia(standId: UUID): Promise<StandTrivia | null>;
-
   getRating(userId: UUID, standId: UUID): Promise<StandRating | null>;
   insertRating(rating: StandRating): Promise<void>;
   /** Valoraciones del asistente en los estands del evento. */
@@ -127,6 +127,8 @@ export interface GamificationRepositoryPort {
 
   /** Valoraciones del evento con `synced = 0` (Spec 14a). */
   listPendingEventRatings(): Promise<EventRating[]>;
+  /** Intentos de reto cerrados (`en_curso = 0`) con `synced = 0` (Spec 13). */
+  listPendingRetoIntentos(): Promise<RetoIntento[]>;
   /** `INSERT OR IGNORE` con `synced = 1` (filas bajadas por el organizador). */
   insertDownloadedEventRatings(rows: readonly EventRating[]): Promise<void>;
   /** Borra y vuelve a insertar el ranking del evento y fija `local_sync_state`, en una transacción. */
@@ -184,6 +186,8 @@ export interface GamificationRemotePort {
   /** Sin `evento_id`: lo fija un trigger del servidor a partir del estand (Spec 14a). */
   uploadStandRatings(rows: readonly StandRating[]): Promise<UploadResult>;
   uploadEventRatings(rows: readonly EventRating[]): Promise<UploadResult>;
+  /** Intentos de reto (Spec 13): `INSERT … ON CONFLICT (id) DO NOTHING`, sin UPDATE. */
+  uploadRetoIntentos(rows: readonly RetoIntento[]): Promise<UploadResult>;
   uploadUserAchievements(rows: readonly UserAchievement[]): Promise<void>;
   uploadRouletteSpins(rows: readonly RouletteSpin[]): Promise<void>;
   updateRouletteSpinStatus(rows: readonly RouletteSpinStatusUpdate[]): Promise<void>;
@@ -200,10 +204,14 @@ export interface GamificationRemotePort {
   downloadFactionScores(eventoId: UUID): Promise<RemoteFactionScoreRow[]>;
 }
 
-/** Parte del servidor que usa hoy `syncGamification` (Spec 14a: solo valoraciones). */
+/** Parte del servidor que usa hoy `syncGamification`: valoraciones (Spec 14a) e intentos de reto (Spec 13). */
 export type RatingsRemotePort = Pick<
   GamificationRemotePort,
-  'uploadStandRatings' | 'uploadEventRatings' | 'downloadStandRanking' | 'downloadEventRatings'
+  | 'uploadStandRatings'
+  | 'uploadEventRatings'
+  | 'uploadRetoIntentos'
+  | 'downloadStandRanking'
+  | 'downloadEventRatings'
 >;
 
 /**

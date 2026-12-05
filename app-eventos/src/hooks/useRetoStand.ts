@@ -1,0 +1,247 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo } from 'react-native';
+import { useSQLiteContext } from 'expo-sqlite';
+import { RetoRepository } from '../database/RetoRepository';
+import { StampRepository } from '../database/StampRepository';
+import type { StampedStand } from '../domain/gamification/stamp';
+import { corregirMinijuego } from '../domain/retos/correccion';
+import { estadoRetoDelAsistente } from '../domain/retos/intentos';
+import {
+  cuestionarioTerminado,
+  iniciarPartidaCuestionario,
+  responder as responderPregunta,
+  resultadoCuestionario,
+  type PartidaCuestionario,
+} from '../domain/retos/partidaCuestionario';
+import { MAX_INTENTOS_RETO, type ResultadoIntento, type RetoStand } from '../domain/retos/reto';
+import { playHaptic } from '../lib/haptics';
+import { useAuth } from '../providers/AuthProvider';
+
+export type FaseReto =
+  | { fase: 'cargando' }
+  /** No se puede jugar: sin reto, ya sellado, intentos agotados o estand no disponible. */
+  | { fase: 'no_disponible'; titulo: string; mensaje: string }
+  | { fase: 'intro'; intento: number }
+  | { fase: 'cuestionario'; partida: PartidaCuestionario }
+  /** `partida` cambia en cada intento para montar `MinijuegoReto` de nuevo. */
+  | { fase: 'minijuego'; partida: number }
+  | { fase: 'guardando' }
+  | {
+      fase: 'resultado';
+      resultado: Exclude<ResultadoIntento, 'SUPERADO'>;
+      aciertos: number | null;
+      puntuacion: number | null;
+      intentosRestantes: number;
+    }
+  | { fase: 'superado'; stand: StampedStand; xp: number | null };
+
+interface Datos {
+  stand: StampedStand;
+  reto: RetoStand;
+}
+
+/**
+ * Sesión del reto de un estand (Spec 13, TASK-49). Todo en SQLite: funciona sin conexión.
+ * - El intento se registra al empezar (cuestionario: al mostrar la primera pregunta; minijuego:
+ *   con el `listo` del juego) como `ABANDONADO` y en curso. Un error antes no gasta intento.
+ * - Al terminar se cierra con su resultado. Si se supera, `completarReto` cierra el intento y
+ *   crea el sello (+100 XP) en una sola transacción.
+ * - Salir a mitad, o desmontar la pantalla, lo cierra como `ABANDONADO`.
+ */
+export function useRetoStand(standId: string | null) {
+  const database = useSQLiteContext();
+  const { perfil } = useAuth();
+  const userId = perfil?.id ?? null;
+  const eventoId = perfil?.evento?.id ?? null;
+  const retos = useMemo(() => new RetoRepository(database), [database]);
+  const sellos = useMemo(() => new StampRepository(database), [database]);
+
+  const [fase, setFase] = useState<FaseReto>({ fase: 'cargando' });
+  const [datos, setDatos] = useState<Datos | null>(null);
+  /** Intento en curso: promesa para no perder un fin de partida que llegue antes del id. */
+  const intento = useRef<Promise<string> | null>(null);
+  const montado = useRef(true);
+
+  /** Lee el estado del reto sin tocar el estado de React (lo aplica `cargar`). */
+  const leer = useCallback(async (): Promise<{ fase: FaseReto; datos: Datos | null }> => {
+    const noDisponible = (titulo: string, mensaje: string, datos: Datos | null = null) => ({
+      fase: { fase: 'no_disponible', titulo, mensaje } as const,
+      datos,
+    });
+    if (!standId || !userId || !eventoId) {
+      return noDisponible('Reto no disponible', 'Únete a un evento para jugar sus retos.');
+    }
+    const vista = await sellos.previewStamp({ userId, standId, eventoId });
+    if (vista.kind === 'STAND_UNAVAILABLE') {
+      return noDisponible('Estand no disponible', 'Este estand no es de tu evento o ya no está activo.');
+    }
+    if (vista.kind === 'ALREADY_STAMPED') {
+      return noDisponible('Ya tenías este sello', `Ya conseguiste el sello de ${vista.stand.name}.`);
+    }
+    const reto = await retos.getRetoDeStand(standId);
+    if (!reto) {
+      return noDisponible('Este estand ya no tiene reto', 'Vuelve a escanearlo para conseguir el sello directamente.');
+    }
+    const datos: Datos = { stand: vista.stand, reto };
+    const estado = estadoRetoDelAsistente(await retos.getResultadosIntentos(userId, standId));
+    if (estado.intentosRestantes === 0) {
+      return noDisponible(
+        'Reto agotado',
+        `Has agotado los ${MAX_INTENTOS_RETO} intentos de este reto. No puedes conseguir el sello de ${vista.stand.name}.`,
+        datos,
+      );
+    }
+    return { fase: { fase: 'intro', intento: MAX_INTENTOS_RETO - estado.intentosRestantes + 1 }, datos };
+  }, [eventoId, retos, sellos, standId, userId]);
+
+  const cargar = useCallback(
+    () =>
+      leer()
+        .then((leido) => {
+          if (!montado.current) return;
+          setDatos(leido.datos);
+          setFase(leido.fase);
+        })
+        .catch((fallo: unknown) => {
+          console.warn('No se pudo cargar el reto.', fallo);
+          if (montado.current) setFase({ fase: 'no_disponible', titulo: 'Error', mensaje: 'No se pudo cargar el reto.' });
+        }),
+    [leer],
+  );
+
+  useEffect(() => {
+    montado.current = true;
+    void cargar();
+  }, [cargar]);
+
+  const registrarIntento = useCallback(() => {
+    if (!datos || !userId || !eventoId || intento.current) return;
+    intento.current = retos.iniciarIntento({ retoId: datos.reto.id, standId: datos.stand.id, eventoId, userId });
+  }, [datos, eventoId, retos, userId]);
+
+  /** Cierra el intento en curso como abandonado (salir a mitad o desmontar). */
+  const abandonar = useCallback(async () => {
+    const pendiente = intento.current;
+    intento.current = null;
+    if (!pendiente) return;
+    try {
+      await retos.cerrarIntento(await pendiente, { resultado: 'ABANDONADO' });
+    } catch (fallo: unknown) {
+      // Si falla, queda en curso y se cierra como ABANDONADO al reabrir la app.
+      console.warn('No se pudo cerrar el intento abandonado.', fallo);
+    }
+  }, [retos]);
+
+  // Desmontar con un intento en curso (atrás del sistema, cambio de pestaña) lo gasta.
+  useEffect(
+    () => () => {
+      montado.current = false;
+      void abandonar();
+    },
+    [abandonar],
+  );
+
+  const terminar = useCallback(
+    async (resultado: ResultadoIntento, aciertos: number | null, puntuacion: number | null) => {
+      const pendiente = intento.current;
+      if (!pendiente || !datos || !userId || !eventoId) return;
+      intento.current = null;
+      setFase({ fase: 'guardando' });
+      try {
+        const intentoId = await pendiente;
+        if (resultado === 'SUPERADO') {
+          const sellado = await sellos.completarReto({
+            userId,
+            eventoId,
+            standId: datos.stand.id,
+            intentoId,
+            aciertos,
+            puntuacion,
+          });
+          if (!montado.current) return;
+          if (sellado.kind === 'STAND_UNAVAILABLE') {
+            setFase({ fase: 'no_disponible', titulo: 'Estand no disponible', mensaje: 'Este estand ya no está activo.' });
+            return;
+          }
+          setFase({
+            fase: 'superado',
+            stand: sellado.stand,
+            xp: sellado.kind === 'NEW_STAMP' ? sellado.xp.final_xp : null,
+          });
+          const anuncio = `¡Reto superado! Has conseguido el sello de ${sellado.stand.name}.`;
+          AccessibilityInfo.announceForAccessibility(anuncio);
+          void playHaptic('success');
+          return;
+        }
+        await retos.cerrarIntento(intentoId, { resultado, aciertos, puntuacion });
+        const estado = estadoRetoDelAsistente(await retos.getResultadosIntentos(userId, datos.stand.id));
+        if (!montado.current) return;
+        setFase({ fase: 'resultado', resultado, aciertos, puntuacion, intentosRestantes: estado.intentosRestantes });
+        AccessibilityInfo.announceForAccessibility(
+          `Reto no superado. ${estado.intentosRestantes > 0 ? `Te quedan ${estado.intentosRestantes} intentos.` : 'No te quedan intentos.'}`,
+        );
+        void playHaptic('warning');
+      } catch (fallo: unknown) {
+        console.warn('No se pudo guardar el resultado del reto.', fallo);
+        if (montado.current) {
+          setFase({ fase: 'no_disponible', titulo: 'Error', mensaje: 'No se pudo guardar el resultado del reto.' });
+        }
+      }
+    },
+    [datos, eventoId, retos, sellos, userId],
+  );
+
+  const empezar = useCallback(() => {
+    if (!datos) return;
+    if (datos.reto.tipo === 'CUESTIONARIO') {
+      registrarIntento();
+      setFase({ fase: 'cuestionario', partida: iniciarPartidaCuestionario(datos.reto, Math.random) });
+    } else {
+      setFase({ fase: 'minijuego', partida: Date.now() });
+    }
+  }, [datos, registrarIntento]);
+
+  const responder = useCallback(
+    (opcion: number | null) => {
+      if (fase.fase !== 'cuestionario' || datos?.reto.tipo !== 'CUESTIONARIO') return;
+      const partida = responderPregunta(fase.partida, opcion);
+      if (!cuestionarioTerminado(partida)) {
+        setFase({ fase: 'cuestionario', partida });
+        return;
+      }
+      const { resultado, aciertos } = resultadoCuestionario(datos.reto, partida);
+      void terminar(resultado, aciertos, null);
+    },
+    [datos, fase, terminar],
+  );
+
+  const finMinijuego = useCallback(
+    (finalScore: number) => {
+      if (datos?.reto.tipo !== 'MINIJUEGO') return;
+      void terminar(corregirMinijuego(datos.reto, finalScore), null, finalScore);
+    },
+    [datos, terminar],
+  );
+
+  const salir = useCallback(async () => {
+    await abandonar();
+  }, [abandonar]);
+
+  const jugarOtraVez = useCallback(() => {
+    setFase({ fase: 'cargando' });
+    void cargar();
+  }, [cargar]);
+
+  return {
+    fase,
+    reto: datos?.reto ?? null,
+    stand: datos?.stand ?? null,
+    empezar,
+    responder,
+    /** Para `MinijuegoReto.onListo`: el juego empezó, el intento cuenta. */
+    minijuegoListo: registrarIntento,
+    finMinijuego,
+    salir,
+    jugarOtraVez,
+  };
+}

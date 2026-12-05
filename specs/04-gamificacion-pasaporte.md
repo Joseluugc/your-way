@@ -18,6 +18,8 @@ Todo funciona sin conexión: se guarda primero en SQLite y se sube a Supabase cu
 ## 2. Historias de Usuario (Tickets para el Sprint)
 
 ### [US-04.1] Sellar un estand, responder la Micro-Trivia y valorarlo
+
+> **Sustituida en parte por la [Spec 13](13-retos-de-stands.md) (US-13.5).** La Micro-Trivia ya no existe: el sello no consulta `stand_trivia`, guarda siempre `trivia_result = 'SKIPPED'` y no hay XP `TRIVIA`. En su lugar, un estand puede tener un reto (cuestionario o minijuego) que hay que superar **antes** del sello, en como mucho 3 intentos. Los dos criterios de la trivia quedan anulados; el resto sigue vigente (la valoración va justo después del sello).
 - **Como** asistente
 - **Quiero** escanear el NFC de un estand para conseguir su sello, responder una pregunta y valorarlo
 - **Para** completar mi pasaporte y ganar puntos, aunque no haya internet en el recinto
@@ -25,9 +27,9 @@ Todo funciona sin conexión: se guarda primero en SQLite y se sube a Supabase cu
 **Criterios de Aceptación (Definition of Done):**
 - [ ] El primer escaneo de un estand crea un sello único por asistente y estand (`UNIQUE(user_id, stand_id)`) y da **100 XP**.
 - [x] Los 100 XP del sello son iguales dentro o fuera de cualquier sala; el aforo y color de la sala no aplican bonos.
-- [ ] Después del sello se muestra una Micro-Trivia de 3 opciones con 15 segundos: si acierta, **+50 XP**; si falla o se acaba el tiempo, 0 XP extra, pero conserva el sello. La trivia solo se puede responder una vez.
-- [ ] Si se cierra la app durante la trivia, al reabrirla cuenta como fallada (sin XP extra y sin poder repetirla). Si el estand no tiene trivia, se pasa directamente a la valoración.
-- [ ] Después de la trivia se puede valorar el estand de 1 a 5 estrellas: **+25 XP** una sola vez. Se puede dejar para más tarde desde el pasaporte; una vez enviada no se puede cambiar.
+- [ ] ~~Después del sello se muestra una Micro-Trivia de 3 opciones con 15 segundos: si acierta, **+50 XP**; si falla o se acaba el tiempo, 0 XP extra, pero conserva el sello. La trivia solo se puede responder una vez.~~ Sustituido por el reto (Spec 13).
+- [ ] ~~Si se cierra la app durante la trivia, al reabrirla cuenta como fallada (sin XP extra y sin poder repetirla). Si el estand no tiene trivia, se pasa directamente a la valoración.~~ Sustituido por el reto (Spec 13).
+- [ ] Después del sello se puede valorar el estand de 1 a 5 estrellas: **+25 XP** una sola vez. Se puede dejar para más tarde desde el pasaporte; una vez enviada no se puede cambiar.
 - [ ] Si el estand ya estaba sellado, la app avisa de que ya lo visitó y muestra su valoración, sin dar puntos ni sellos de nuevo.
 - [ ] Un tag que no corresponde a ningún estand del evento muestra un aviso y no da nada.
 - [ ] Al conseguir el sello se publica el evento de vibración `STAMP_SUCCESS`.

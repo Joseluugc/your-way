@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -20,6 +20,13 @@ import type { MapAreaPoint, Stand, Zone } from '../domain/map/mapTypes';
 import { createOrUpdateZone, type ZoneManagementActor } from '../domain/map/manageZone';
 import { SupabaseMapDataSource } from '../sync/supabaseMapDataSource';
 import NotificationCenter from '../components/NotificationCenter';
+import SelectorExpositor from '../components/SelectorExpositor';
+import type { MiembroEvento } from '../domain/eventos/membresia';
+import { expositoresDelEvento, resumenReto } from '../domain/retos/expositor';
+import { puedeEditarReto, type RetoStand } from '../domain/retos/reto';
+import { RetoRepository } from '../database/RetoRepository';
+import EditorRetoModal from '../components/retos/EditorRetoModal';
+import { useMiembrosEvento } from '../hooks/useMiembrosEvento';
 import { useMapData } from '../hooks/useMapData';
 import { useAuth } from '../providers/AuthProvider';
 import { useEventNotifications } from '../providers/NotificationProvider';
@@ -27,7 +34,10 @@ import { useEventNotifications } from '../providers/NotificationProvider';
 interface StandDraft {
   id?: string;
   name: string;
-  ownerId: string;
+  /** `stands.owner_id`: el expositor del stand (Spec 13). */
+  ownerId: string | null;
+  /** Expositor elegido en el selector: se guarda en el `users` local antes que el stand. */
+  expositorElegido?: MiembroEvento;
   map_x: number | null;
   map_y: number | null;
 }
@@ -88,6 +98,10 @@ export default function MapScreen() {
   const [pendingDelete, setPendingDelete] = useState<PendingMapDelete | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // Spec 13 (TASK-48): reto del stand abierto en la ficha y editor del reto.
+  const [retoDelStand, setRetoDelStand] = useState<{ standId: string; reto: RetoStand | null } | null>(null);
+  const [editandoReto, setEditandoReto] = useState(false);
+  const [retoVersion, setRetoVersion] = useState(0);
   const lastUpdatedAt = snapshot?.last_synced_at ?? null;
   const mapStands = snapshot?.stands ?? [];
   const mapZones = snapshot?.zones ?? [];
@@ -111,6 +125,27 @@ export default function MapScreen() {
       activeEvent.finalizado_at === null &&
       activeEvent.deleted_at === null,
   );
+  const standEnFicha = standDraft?.id ? (mapStands.find((stand) => stand.id === standDraft.id) ?? null) : null;
+  const standEnFichaId = standEnFicha?.id ?? null;
+  const retoEnFicha = retoDelStand && retoDelStand.standId === standEnFichaId ? retoDelStand : null;
+
+  useEffect(() => {
+    if (!standEnFichaId) return;
+    let activo = true;
+    new RetoRepository(database)
+      .getRetoDeStand(standEnFichaId)
+      .then((reto) => {
+        if (activo) setRetoDelStand({ standId: standEnFichaId, reto });
+      })
+      .catch((lectura: unknown) => console.warn('No se pudo leer el reto del estand.', lectura));
+    return () => {
+      activo = false;
+    };
+  }, [database, standEnFichaId, retoVersion]);
+
+  // Spec 13: miembros EXHIBITOR para el selector del stand; solo con la ficha abierta (requiere red).
+  const miembrosEvento = useMiembrosEvento(staff && standDraft ? activeEventId : null);
+  const expositores = expositoresDelEvento(miembrosEvento.miembros);
   const notificationZones = mapZones.map((occupancy) => occupancy.zone);
   const occupancyDataSource =
     syncStatus === 'realtime' && !isOffline ? 'realtime' : 'cache';
@@ -123,7 +158,7 @@ export default function MapScreen() {
 
   const startNewStand = () => {
     setStandFormError(null);
-    setStandDraft({ name: '', ownerId: '', map_x: null, map_y: null });
+    setStandDraft({ name: '', ownerId: null, map_x: null, map_y: null });
     setPlacingStandLocation(false);
   };
 
@@ -132,7 +167,7 @@ export default function MapScreen() {
     setStandDraft({
       id: stand.id,
       name: stand.name,
-      ownerId: stand.owner_id ?? '',
+      ownerId: stand.owner_id ?? null,
       map_x: stand.map_x,
       map_y: stand.map_y,
     });
@@ -148,19 +183,27 @@ export default function MapScreen() {
     setSavingStand(true);
     setStandFormError(null);
     try {
+      const repository = new MapRepository(database);
+      const elegido = standDraft.expositorElegido;
+      if (elegido && elegido.userId === standDraft.ownerId) {
+        if (!elegido.email) {
+          throw new Error('No se pudo leer el correo del expositor. Vuelve a cargar la lista.');
+        }
+        await repository.guardarExpositorLocal({ id: elegido.userId, nombre: elegido.nombre, email: elegido.email });
+      }
       await createOrUpdateStand(
         // Spec 09b: el ADMIN organizador puede modificar lo mismo que el STAFF del evento.
         staff ? 'STAFF' : (perfil?.evento?.rol ?? 'ATTENDEE'),
         {
           id: standDraft.id,
           name: standDraft.name,
-          owner_id: standDraft.ownerId.trim() || null,
+          owner_id: standDraft.ownerId,
           map_x: standDraft.map_x ?? Number.NaN,
           map_y: standDraft.map_y ?? Number.NaN,
           evento_id: activeEventId,
           creado_por: perfil?.id ?? null,
         },
-        new MapRepository(database),
+        repository,
       );
       setStandDraft(null);
       setPlacingStandLocation(false);
@@ -390,16 +433,40 @@ export default function MapScreen() {
               style={styles.standInput}
               value={standDraft.name}
             />
-            <TextInput
-              accessibilityLabel="UUID del propietario, opcional"
-              autoCapitalize="none"
-              onChangeText={(ownerId) =>
-                setStandDraft((draft) => draft ? { ...draft, ownerId } : draft)
+            <SelectorExpositor
+              conectado={miembrosEvento.conectado}
+              cargando={miembrosEvento.cargando}
+              error={miembrosEvento.error}
+              expositores={expositores}
+              valor={standDraft.ownerId}
+              onCambiar={(expositor) =>
+                setStandDraft((draft) =>
+                  draft
+                    ? { ...draft, ownerId: expositor?.userId ?? null, expositorElegido: expositor ?? undefined }
+                    : draft,
+                )
               }
-              placeholder="UUID de owner_id (opcional)"
-              style={styles.standInput}
-              value={standDraft.ownerId}
+              onReintentar={miembrosEvento.recargar}
             />
+            {standEnFicha ? (
+              <View style={styles.retoFicha}>
+                <Text style={styles.coordinateLabel}>
+                  Reto: {retoEnFicha ? resumenReto(retoEnFicha.reto) : 'cargando…'}
+                </Text>
+                {retoEnFicha && puedeEditarReto(perfil, standEnFicha) ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={retoEnFicha.reto ? 'Editar el reto del estand' : 'Crear el reto del estand'}
+                    onPress={() => setEditandoReto(true)}
+                    style={styles.cancelStandButton}
+                  >
+                    <Text style={styles.cancelStandText}>{retoEnFicha.reto ? 'Editar reto' : 'Crear reto'}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : standDraft.id ? null : (
+              <Text style={styles.coordinateLabel}>Guarda el estand para configurar su reto.</Text>
+            )}
             <Text style={styles.coordinateLabel}>
               Ubicación:{' '}
               {standDraft.map_x === null || standDraft.map_y === null
@@ -914,6 +981,16 @@ export default function MapScreen() {
           </View>
         </View>
       </Modal>
+      <EditorRetoModal
+        stand={editandoReto ? standEnFicha : null}
+        reto={retoEnFicha?.reto ?? null}
+        onCerrar={() => setEditandoReto(false)}
+        onCambiado={() => {
+          setRetoVersion((version) => version + 1);
+          // Sincroniza el mapa: sube el reto PENDING si hay red.
+          refresh();
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -980,6 +1057,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   coordinateLabel: { color: '#526B63', fontSize: 11, marginTop: 9 },
+  retoFicha: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 6 },
   standFormActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7, marginTop: 10 },
   locationButton: {
     backgroundColor: '#FFF0D7',

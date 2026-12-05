@@ -109,6 +109,7 @@ export class InMemoryRemote {
       roulette_spins: new Map(),
       xp_transactions: new Map(),
       event_ratings: new Map(),
+      reto_intentos: new Map(),
     };
     this.rejections = new Map();
     this.downloads = {
@@ -177,6 +178,14 @@ export class InMemoryRemote {
   async uploadEventRatings(rows) {
     this.#enter('uploadEventRatings', rows);
     return this.#uploadRatings('event_ratings', rows, (row) => `${row.evento_id}|${row.user_id}`);
+  }
+
+  async uploadRetoIntentos(rows) {
+    this.#enter('uploadRetoIntentos', rows);
+    for (const row of rows) {
+      if ('en_curso' in row) throw new Error('reto_intentos no debe subir en_curso.');
+    }
+    return this.#uploadRatings('reto_intentos', rows, (row) => row.id);
   }
 
   async downloadEventRatings(eventoId) {

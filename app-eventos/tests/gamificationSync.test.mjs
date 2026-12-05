@@ -297,3 +297,53 @@ test('[US-14a.3] contextoSyncGamification: evento del USER o evento activo del A
     'un evento finalizado ya no es el activo',
   );
 });
+
+// Spec 13: intentos de reto. Se suben solo los cerrados, una vez, y no se bajan.
+function intentar(sqlite, n, { enCurso = 0, resultado = 'FALLADO', user = ANA } = {}) {
+  sqlite
+    .prepare(
+      `INSERT INTO reto_intentos (id, reto_id, stand_id, evento_id, user_id, resultado, aciertos,
+         puntuacion, created_at, en_curso, synced)
+       VALUES (?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, 0)`,
+    )
+    .run(id('7', n), id('6', 1), STAND_A, EVENTO, user, resultado, `2026-12-04T09:0${n}:00.000Z`, enCurso);
+  return id('7', n);
+}
+
+test('[US-13.4] sube los intentos de reto cerrados y deja en local los que siguen en curso', async () => {
+  await withSync(async ({ sync, remote, sqlite }) => {
+    const cerrado = intentar(sqlite, 1);
+    const superado = intentar(sqlite, 2, { resultado: 'SUPERADO' });
+    const enCurso = intentar(sqlite, 3, { enCurso: 1, resultado: 'ABANDONADO' });
+
+    const resultado = await sync(ASISTENTE);
+
+    assert.deepEqual(synced(sqlite, 'reto_intentos'), { [cerrado]: 1, [superado]: 1, [enCurso]: 0 });
+    assert.equal(resultado.subidas, 2);
+    assert.deepEqual(
+      remote.rows('reto_intentos').map((f) => f.id).sort(),
+      [cerrado, superado].sort(),
+    );
+    assert.ok(!('synced' in remote.rows('reto_intentos')[0]));
+
+    // Al cerrarse, el intento vuelve a la cola y se sube una sola vez.
+    sqlite.prepare(`UPDATE reto_intentos SET en_curso = 0 WHERE id = ?`).run(enCurso);
+    await sync(ASISTENTE);
+    await sync(ASISTENTE);
+    assert.equal(remote.rows('reto_intentos').length, 3);
+    assert.equal(llamadas(remote, 'uploadRetoIntentos'), 2);
+  });
+});
+
+test('[US-13.4] un intento rechazado por RLS se descarta con aviso', async () => {
+  await withSync(async ({ sync, remote, sqlite, avisos }) => {
+    const rechazado = intentar(sqlite, 1);
+    remote.rejectRow(rechazado, '42501');
+
+    const resultado = await sync(ASISTENTE);
+
+    assert.deepEqual(synced(sqlite, 'reto_intentos'), { [rechazado]: 1 });
+    assert.equal(resultado.descartadas, 1);
+    assert.match(avisos[0], /^Intento .* rechazado por el servidor \(42501\)/);
+  });
+});

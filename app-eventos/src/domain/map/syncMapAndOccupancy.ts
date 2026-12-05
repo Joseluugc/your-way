@@ -1,11 +1,17 @@
 import { getMapSnapshot, type MapRepositoryPort } from './getMapSnapshot.ts';
 import type { AccessLog, MapSnapshot, Stand, Zone } from './mapTypes';
+import type { RetoSincronizable } from '../retos/sincronizacion.ts';
 
 export interface RemoteMapSnapshot {
   stands: Stand[];
   zones: Zone[];
   access_logs: AccessLog[];
   users: MapSyncUser[];
+  /**
+   * Retos de los stands (Spec 13), incluidos los quitados. `undefined` si el servidor aún no
+   * tiene la tabla `stand_retos`: los retos locales no se tocan.
+   */
+  stand_retos?: RetoSincronizable[];
 }
 
 export interface MapSyncUser {
@@ -22,6 +28,8 @@ export interface MapRemoteDataSource {
   fetchSnapshot(): Promise<RemoteMapSnapshot>;
   upsertStands(stands: readonly Stand[]): Promise<void>;
   upsertZones?(zones: readonly Zone[]): Promise<void>;
+  /** Spec 13: upsert por `id` de los retos pendientes (también los quitados). */
+  upsertRetos?(retos: readonly RetoSincronizable[]): Promise<void>;
 }
 
 export interface MapSyncRepositoryPort extends MapRepositoryPort {
@@ -29,6 +37,9 @@ export interface MapSyncRepositoryPort extends MapRepositoryPort {
   markStandSynced(stand: Stand): Promise<void>;
   getPendingZones(eventId?: string | null): Promise<Zone[]>;
   markZoneSynced(zone: Zone): Promise<void>;
+  /** Spec 13: retos `PENDING` del evento. Opcional para los repositorios sin retos. */
+  getPendingRetos?(eventId: string): Promise<RetoSincronizable[]>;
+  markRetoSynced?(reto: RetoSincronizable): Promise<void>;
   applyRemoteSnapshot(snapshot: RemoteMapSnapshot, syncedAt: string): Promise<void>;
 }
 
@@ -68,6 +79,15 @@ export async function syncMapAndOccupancy(
     await remoteDataSource.upsertStands(pendingStands);
   }
 
+  // Los retos después de los stands: `stand_retos.stand_id` los referencia.
+  const pendingRetos = eventId && repository.getPendingRetos ? await repository.getPendingRetos(eventId) : [];
+  if (pendingRetos.length > 0) {
+    if (!remoteDataSource.upsertRetos) {
+      throw new Error('El adaptador remoto no admite la sincronización de retos.');
+    }
+    await remoteDataSource.upsertRetos(pendingRetos);
+  }
+
   const remoteSnapshot = await remoteDataSource.fetchSnapshot();
   await repository.applyRemoteSnapshot(remoteSnapshot, syncedAt ?? new Date().toISOString());
 
@@ -78,6 +98,9 @@ export async function syncMapAndOccupancy(
   }
   for (const stand of pendingStands) {
     await repository.markStandSynced(stand);
+  }
+  for (const reto of pendingRetos) {
+    await repository.markRetoSynced?.(reto);
   }
 
   return {

@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
 import { GamificationRepository } from '../database/GamificationRepository';
+import { RetoRepository } from '../database/RetoRepository';
 import { getEventos } from '../database/eventQueries';
 import { createEventBus } from '../domain/events/eventBus';
 import type { GamificationEventMap } from '../domain/gamification/events';
@@ -66,6 +67,14 @@ export function GamificationProvider({ children }: PropsWithChildren) {
   );
 
   useEffect(() => registerGamificationModule(deps), [deps]);
+
+  // Spec 13 (US-13.4): un reto a medias al cerrar la app queda gastado. Al abrirla, los intentos
+  // aún en curso pasan a `ABANDONADO` y se pueden subir. Solo al montar: nunca durante un reto.
+  useEffect(() => {
+    new RetoRepository(database).cerrarIntentosEnCurso().catch((error: unknown) => {
+      console.warn('No se pudieron cerrar los intentos de reto a medias.', error);
+    });
+  }, [database]);
 
   const syncGamification = useMemo(
     () =>

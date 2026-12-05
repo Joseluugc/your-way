@@ -41,6 +41,7 @@ function RootNavigator() {
   const pestanas = perfil ? pestanasPorPerfil(perfil) : [];
   const conPestanas = pestanas.length > 0;
   const puedeSellar = pestanas.includes('escaner');
+  const gestiona = pestanas.includes('puertas');
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
@@ -50,6 +51,10 @@ function RootNavigator() {
       {/* Reto de un estand (Spec 13): solo para quien tiene el escáner de sellos. */}
       <Stack.Protected guard={estado === 'con-sesion' && puedeSellar}>
         <Stack.Screen name="reto/[standId]" />
+      </Stack.Protected>
+      {/* Salida y premios (Spec 12, US-12.7): STAFF del evento y ADMIN organizador. */}
+      <Stack.Protected guard={estado === 'con-sesion' && gestiona}>
+        <Stack.Screen name="salida" />
       </Stack.Protected>
       <Stack.Protected guard={estado === 'con-sesion' && !conPestanas}>
         <Stack.Screen name="unirse" />

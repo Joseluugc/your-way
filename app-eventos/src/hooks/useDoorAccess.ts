@@ -17,6 +17,7 @@ import { eventosDelPerfil } from '../domain/eventos/eventoActivo';
 import type { AccessAction } from '../domain/map/mapTypes';
 import { playHaptic } from '../lib/haptics';
 import { useAuth } from '../providers/AuthProvider';
+import { useGamification } from '../providers/GamificationProvider';
 import { useNfcReader } from '../providers/NfcReaderProvider';
 import { useNfcFeedback } from './useNfcFeedback';
 
@@ -88,14 +89,17 @@ export function useDoorAccess() {
         return () => subscription.remove();
     }, []);
 
+    const { bus } = useGamification();
     const deps = useMemo<DoorAccessDependencies>(
         () => ({
             reader,
             tags: new NfcTagRepository(database),
             users: new DoorUserRepository(database),
             accessLogs: new AccessLogRepository(database),
+            // Una entrada válida da los logros de la sala (Spec 12, US-12.5).
+            events: bus,
         }),
-        [reader, database],
+        [reader, database, bus],
     );
 
     const selectedZone = zones.find((zone) => zone.id === selectedZoneId) ?? null;

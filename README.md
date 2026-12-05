@@ -217,6 +217,14 @@ erDiagram
     eventos ||--o{ user_stamps : ""
     eventos ||--o{ xp_transactions : ""
     eventos ||--o{ user_achievements : ""
+    stands ||--o{ event_achievements : "logros"
+    zones ||--o{ event_achievements : "logros"
+    eventos ||--o{ event_achievements : ""
+    event_achievements |o--o{ user_achievements : "conseguido"
+    eventos ||--o{ prize_tiers : "tramos de premio"
+    prize_tiers ||--o{ prize_deliveries : "entregado"
+    eventos ||--o{ prize_deliveries : ""
+    users ||--o{ prize_deliveries : "recibe (UK por evento)"
     eventos ||--o{ roulette_spins : ""
 
     factions {
@@ -275,7 +283,34 @@ erDiagram
         uuid id PK
         uuid user_id
         uuid evento_id FK
-        enum code "EARLY_BIRD | EXPERT_CRITIC | SPEEDRUNNER | CRITICO_BRONCE | CRITICO_PLATA | CRITICO_ORO"
+        enum code "EARLY_BIRD | EXPERT_CRITIC | SPEEDRUNNER | CRITICO_BRONCE | CRITICO_PLATA | CRITICO_ORO, o NULL"
+        uuid achievement_id FK "logro configurable, UK con user_id"
+    }
+    event_achievements {
+        uuid id PK
+        uuid evento_id FK "trigger, del stand o la sala"
+        uuid stand_id FK "o zone_id, nunca los dos"
+        uuid zone_id FK
+        string nombre "1-60"
+        string descripcion "<= 200, opcional"
+        timestamptz deleted_at "quitar el logro"
+    }
+    prize_tiers {
+        uuid id PK
+        uuid evento_id FK
+        int porcentaje_minimo "0-100, UK parcial por evento"
+        string premio "1-100"
+        timestamptz deleted_at "quitar el tramo"
+    }
+    prize_deliveries {
+        uuid id PK
+        uuid evento_id FK "UK con user_id"
+        uuid user_id FK
+        uuid prize_tier_id FK
+        string premio "copia al entregar"
+        int porcentaje "calculado en el servidor"
+        uuid entregado_por FK
+        timestamptz entregado_at
     }
     roulette_spins {
         uuid id PK
@@ -292,7 +327,7 @@ erDiagram
     }
 ```
 
-`xp_transactions` es un libro mayor append-only (sin `UPDATE` ni `DELETE`). Las valoraciones (`stand_ratings`, `event_ratings`) también son inmutables. Solo valora un `ATTENDEE`, `VIP` o `EXHIBITOR` del evento abierto (`puede_valorar_evento`); cada uno lee solo sus valoraciones, el organizador lee las `event_ratings` de su evento y la media de cada stand se obtiene con la RPC `ranking_stands`, sin exponer quién votó qué (Spec 14a).
+`xp_transactions` es un libro mayor append-only (sin `UPDATE` ni `DELETE`). Las valoraciones (`stand_ratings`, `event_ratings`) también son inmutables. Los logros configurables de stands y salas (`event_achievements`, Spec 12) los editan el `STAFF` y el `ADMIN` organizador (`puede_gestionar_evento`) y los leen los miembros; no dan XP, y cada fila de `user_achievements` es una insignia fija (`code`) o un logro configurable (`achievement_id`), nunca las dos. Un logro de stand se consigue al sellarlo y uno de sala al registrar una entrada válida en la puerta; la persona lee y sube los suyos, y el `STAFF` o el `ADMIN` organizador pueden subir los de sala de un miembro (`puede_dar_logro`, Spec 12, US-12.5). Solo valora un `ATTENDEE`, `VIP` o `EXHIBITOR` del evento abierto (`puede_valorar_evento`); cada uno lee solo sus valoraciones, el organizador lee las `event_ratings` de su evento y la media de cada stand se obtiene con la RPC `ranking_stands`, sin exponer quién votó qué (Spec 14a). Los tramos de premio (`prize_tiers`, Spec 12) los configuran el `STAFF` y el `ADMIN` organizador y los leen los miembros; a la salida, la RPC `entregar_premio` recalcula el porcentaje de stands sellados en el servidor y guarda en `prize_deliveries` un solo premio por persona y evento, el del tramo más alto alcanzado (sin escritura directa desde el cliente; `consultar_premio` lo muestra antes de entregar).
 
 ### Retos de los stands (Spec 13)
 
@@ -335,7 +370,7 @@ erDiagram
 El expositor de un stand es `stands.owner_id`. Editan el reto el `STAFF` del evento, el `ADMIN` organizador y el `EXHIBITOR` dueño del stand (`puede_editar_reto`); lo leen el organizador y los miembros. `reto_intentos` es append-only: cada asistente inserta solo los suyos y los lee él o quien gestiona el evento. Superar el reto lo decide el móvil, sin red: el sello (+100 XP) se crea en la misma transacción que el intento `SUPERADO`. Hay como mucho 3 intentos por persona y stand. El reto sustituye a la Micro-Trivia: `stand_trivia` sigue en el esquema, pero ya no se usa.
 ### Solo en local (SQLite, `your-way-v2.db`)
 
-- `sync_status` en `eventos` (`'pending' | 'synced'`), `stands` y `stand_retos` (`'PENDING' | 'SYNCED'`); `synced` en las tablas de gamificación y en `reto_intentos` (cola de subida).
+- `sync_status` en `eventos` (`'pending' | 'synced'`), `stands`, `stand_retos`, `event_achievements` y `prize_tiers` (`'PENDING' | 'SYNCED'`); `prize_deliveries` no se guarda en local; `synced` en las tablas de gamificación y en `reto_intentos` (cola de subida).
 - `reto_intentos.en_curso`: el intento se guarda al empezar como `ABANDONADO` y en curso; solo se sube ya cerrado. Al abrir la app, los que quedaron a medias se cierran como `ABANDONADO`.
 - `local_sync_state` (cursores de bajada), `local_map_metadata` y `cached_notifications`.
 - Cachés de gamificación: `ranking_cache` y `faction_score_cache`. La ocupación de zonas se calcula desde `access_logs`; no hay bonos de gamificación por zona.

@@ -29,6 +29,7 @@ import {
 } from '../domain/map/mapImageProjection';
 import { getOccupancyStatus } from '../domain/map/occupancyStatus';
 import OccupancyIndicator from './OccupancyIndicator';
+import { logrosDeOrigen, type EventAchievement } from '../domain/gamification/logrosEvento';
 import type {
   MapCoordinates,
   MapAreaPoint,
@@ -74,6 +75,8 @@ interface EventMapCanvasProps {
   canDeleteZone?: (zone: Zone) => boolean;
   onDeleteStand?: (stand: Stand) => void;
   onDeleteZone?: (zone: Zone) => void;
+  /** Spec 12: logros configurables del evento; la ficha lista los del stand o la sala. */
+  logros?: readonly EventAchievement[];
 }
 
 /**
@@ -164,6 +167,7 @@ export default function EventMapCanvas({
   canDeleteZone,
   onDeleteStand,
   onDeleteZone,
+  logros = [],
 }: EventMapCanvasProps) {
   const [selectedItem, setSelectedItem] = useState<SelectedMapItem | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -809,6 +813,16 @@ export default function EventMapCanvas({
                 </Text>
               </>
             ) : null}
+            {selectedItem ? (
+              <LogrosFicha
+                logros={logrosDeOrigen(
+                  logros,
+                  selectedItem.kind === 'stand'
+                    ? { tipo: 'STAND', id: selectedItem.value.id }
+                    : { tipo: 'SALA', id: selectedItem.value.zone.id },
+                )}
+              />
+            ) : null}
             {managementMode && selectedItem?.kind === 'stand' && onEditStand ? (
               <Pressable
                 accessibilityRole="button"
@@ -876,6 +890,22 @@ export default function EventMapCanvas({
           </View>
         </View>
       </Modal>
+    </View>
+  );
+}
+
+/** Logros del stand o la sala en la ficha: visibles para todos antes de conseguirlos. */
+function LogrosFicha({ logros }: { logros: readonly EventAchievement[] }) {
+  if (logros.length === 0) return null;
+  return (
+    <View accessibilityRole="list" style={styles.sheetLogros}>
+      <Text style={styles.sheetLogrosTitle}>Logros ({logros.length})</Text>
+      {logros.map((logro) => (
+        <Text key={logro.id} style={styles.sheetDetail}>
+          🏅 {logro.nombre}
+          {logro.descripcion ? ` — ${logro.descripcion}` : ''}
+        </Text>
+      ))}
     </View>
   );
 }
@@ -1068,6 +1098,8 @@ const styles = StyleSheet.create({
   },
   sheetEyebrow: { color: '#13695F', fontSize: 10, fontWeight: '700', letterSpacing: 0.8 },
   sheetTitle: { color: '#173A35', fontSize: 22, fontWeight: '700', marginTop: 5 },
+  sheetLogros: { marginTop: 10 },
+  sheetLogrosTitle: { color: '#173A35', fontSize: 13, fontWeight: '700' },
   sheetDetail: { color: '#526B63', fontSize: 13, lineHeight: 20, marginTop: 8 },
   sheetCloseButton: {
     alignItems: 'center',

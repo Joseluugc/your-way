@@ -67,8 +67,8 @@ function probar(nombre, cuerpo) {
   });
 }
 
-probar('la migración deja la BD en user_version 18 con stand_retos y reto_intentos [US-13.2]', async ({ sqlite }) => {
-  assert.equal(sqlite.prepare('PRAGMA user_version').get().user_version, 18);
+probar('la migración deja la BD en user_version >= 18 con stand_retos y reto_intentos [US-13.2]', async ({ sqlite }) => {
+  assert.ok(sqlite.prepare('PRAGMA user_version').get().user_version >= 18);
   const tablas = sqlite
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('stand_retos', 'reto_intentos')")
     .all()

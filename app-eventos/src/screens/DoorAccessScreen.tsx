@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { DoorResultTone } from '../domain/b2b/doorAccess';
 import type { UserRole } from '../domain/map/mapTypes';
@@ -146,6 +147,18 @@ export default function DoorAccessScreen() {
                     {error}
                 </Text>
             ) : null}
+
+            {/* Spec 12 (US-12.7): a la salida del recinto se entrega el premio del pasaporte. */}
+            <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Salida y premios"
+                accessibilityHint="Escanea la pulsera para entregar el premio del pasaporte"
+                disabled={scanning}
+                onPress={() => router.push('/salida')}
+                style={[styles.secondaryButton, scanning && styles.buttonDisabled]}
+            >
+                <Text style={styles.secondaryButtonText}>Salida y premios</Text>
+            </Pressable>
         </ScrollView>
     );
 }

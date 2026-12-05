@@ -1,4 +1,5 @@
 // app-eventos/src/domain/b2b/doorAccess.ts
+import type { ZoneEntryRegistered } from '../gamification/events.ts';
 import type { HapticPattern, NfcReadResult } from '../nfc/nfcFeedback.ts';
 import { NfcReadError, type NfcReader, type NfcReadFailureReason } from '../nfc/nfcReader.ts';
 import { resolveTagUid, type NfcTagLookupPort } from '../nfc/nfcTag.ts';
@@ -33,7 +34,8 @@ export interface DoorUserLookupPort {
 
 /** Puerto para registrar entradas y salidas. Lo implementa `AccessLogRepository`. */
 export interface AccessLogWriterPort {
-    registerEntry(userId: UUID, zoneId: UUID): Promise<unknown>;
+    /** Devuelve el registro guardado; su `timestamp` es la hora de la entrada. */
+    registerEntry(userId: UUID, zoneId: UUID): Promise<{ timestamp: string }>;
     registerExit(userId: UUID, zoneId: UUID): Promise<unknown>;
 }
 
@@ -42,6 +44,11 @@ export interface DoorAccessDependencies {
     tags: NfcTagLookupPort;
     users: DoorUserLookupPort;
     accessLogs: AccessLogWriterPort;
+    /**
+     * Bus de eventos: tras una entrada válida se publica `ZoneEntryRegistered` para que la
+     * gamificación dé los logros de la sala (Spec 12, US-12.5).
+     */
+    events: { publish(name: 'ZoneEntryRegistered', payload: ZoneEntryRegistered): void };
 }
 
 export type DoorAccessResult =
@@ -64,12 +71,18 @@ export type DoorAccessResult =
     /** No se pudo leer la etiqueta. */
     | { kind: 'READ_FAILED'; reason: NfcReadFailureReason };
 
-/** Lee una pulsera y procesa la entrada o la salida en la zona indicada. */
-export async function processDoorScan(
-    deps: DoorAccessDependencies,
-    zone: DoorZone,
-    action: AccessAction,
-): Promise<DoorAccessResult> {
+/** Resultado de leer una pulsera: la persona o por qué no se pudo identificar. */
+export type WristbandReadResult =
+    | { kind: 'WRISTBAND'; user: DoorUser }
+    | Extract<DoorAccessResult, { kind: 'NOT_A_WRISTBAND' | 'UNKNOWN_WRISTBAND' | 'CANCELLED' | 'READ_FAILED' }>;
+
+/**
+ * Lee una etiqueta e identifica a la persona de la pulsera. La usan el control de puertas y el
+ * escaneo de salida de premios (Spec 12, US-12.7).
+ */
+export async function readWristband(
+    deps: Pick<DoorAccessDependencies, 'reader' | 'tags' | 'users'>,
+): Promise<WristbandReadResult> {
     let uid: string;
     try {
         uid = (await deps.reader.readTag()).uid;
@@ -87,16 +100,33 @@ export async function processDoorScan(
     }
 
     const user = await deps.users.findUserById(resolution.tag.userId);
-    if (!user) {
-        return { kind: 'UNKNOWN_WRISTBAND' };
+    return user ? { kind: 'WRISTBAND', user } : { kind: 'UNKNOWN_WRISTBAND' };
+}
+
+/** Lee una pulsera y procesa la entrada o la salida en la zona indicada. */
+export async function processDoorScan(
+    deps: DoorAccessDependencies,
+    zone: DoorZone,
+    action: AccessAction,
+): Promise<DoorAccessResult> {
+    const lectura = await readWristband(deps);
+    if (lectura.kind !== 'WRISTBAND') {
+        return lectura;
     }
+    const { user } = lectura;
 
     try {
         if (action === 'ENTRY') {
             if (!validateZoneAccess(user.role, zone.required_role)) {
                 return { kind: 'ENTRY_DENIED', user };
             }
-            await deps.accessLogs.registerEntry(user.id, zone.id);
+            const entrada = await deps.accessLogs.registerEntry(user.id, zone.id);
+            deps.events.publish('ZoneEntryRegistered', {
+                v: 1,
+                userId: user.id,
+                zoneId: zone.id,
+                registeredAt: entrada.timestamp,
+            });
             return { kind: 'ENTRY_GRANTED', user };
         }
         await deps.accessLogs.registerExit(user.id, zone.id);

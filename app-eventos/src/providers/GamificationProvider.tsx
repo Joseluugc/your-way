@@ -28,6 +28,7 @@ import {
   createSyncGamification,
 } from '../domain/gamification/syncGamification';
 import { useConexion } from '../hooks/useConexion';
+import { playHaptic } from '../lib/haptics';
 import { ensureSession } from '../lib/supabase';
 import { cryptoIds, mathRandom, systemClock } from '../lib/systemAdapters';
 import { supabaseRatingsRemote } from '../sync/supabaseGamificationRemote';
@@ -46,10 +47,11 @@ interface GamificationContextValue {
   bus: EventBusPort;
   useCases: GamificationUseCases;
   /**
-   * Sube las valoraciones pendientes y baja el ranking si hay conexión (Spec 14a). La Spec 14b
-   * la llama tras cada valoración. Nunca lanza: un fallo deja las filas con `synced = 0`.
+   * Sube lo pendiente (sellos, valoraciones, intentos de reto y logros) y baja el ranking si hay
+   * conexión. Se llama tras cada sello (Spec 12: el premio de salida cuenta los sellos del
+   * servidor) y tras cada valoración. Nunca lanza: un fallo deja las filas con `synced = 0`.
    */
-  sincronizarValoraciones: () => void;
+  sincronizar: () => void;
 }
 
 const GamificationContext = createContext<GamificationContextValue | null>(null);
@@ -57,7 +59,7 @@ const GamificationContext = createContext<GamificationContextValue | null>(null)
 /**
  * Compone el módulo de Gamificación: crea el bus de eventos, el repositorio SQLite y los
  * adaptadores de sistema, y registra los handlers del módulo mientras está montado.
- * Sincroniza las valoraciones al montar (con perfil) y al recuperar la conexión (Spec 14a).
+ * Sincroniza la gamificación al montar (con perfil) y al recuperar la conexión (Spec 14a).
  * Debe montarse dentro de `SQLiteProvider` y `AuthProvider`.
  */
 export function GamificationProvider({ children }: PropsWithChildren) {
@@ -78,6 +80,16 @@ export function GamificationProvider({ children }: PropsWithChildren) {
   );
 
   useEffect(() => registerGamificationModule(deps), [deps]);
+
+  // Consumidor de `HapticFeedbackRequested` (p. ej. un logro conseguido, Spec 12): vibración de
+  // éxito. El texto en pantalla y el anuncio al lector de pantalla los da quien lo publica.
+  useEffect(
+    () =>
+      deps.bus.subscribe('HapticFeedbackRequested', () => {
+        void playHaptic('success');
+      }),
+    [deps],
+  );
 
   // Spec 13 (US-13.4): un reto a medias al cerrar la app queda gastado. Al abrirla, los intentos
   // aún en curso pasan a `ABANDONADO` y se pueden subir. Solo al montar: nunca durante un reto.
@@ -105,7 +117,7 @@ export function GamificationProvider({ children }: PropsWithChildren) {
       const eventos = perfil.rol === 'ADMIN' ? await getEventos(database) : [];
       await syncGamification(contextoSyncGamification(perfil, eventos));
     })().catch((error: unknown) => {
-      console.warn('Sincronización de valoraciones fallida; se reintentará más tarde.', error);
+      console.warn('Sincronización de gamificación fallida; se reintentará más tarde.', error);
     });
   }, [database, perfil, syncGamification]);
 
@@ -121,7 +133,7 @@ export function GamificationProvider({ children }: PropsWithChildren) {
     if (online && previous === false) lanzarSync();
   }, [online, lanzarSync]);
 
-  const sincronizarValoraciones = useCallback(() => {
+  const sincronizar = useCallback(() => {
     if (online) lanzarSync();
   }, [online, lanzarSync]);
 
@@ -129,16 +141,16 @@ export function GamificationProvider({ children }: PropsWithChildren) {
     () => ({
       submitStandRating: async (input) => {
         const result = await submitStandRating(deps, input);
-        sincronizarValoraciones();
+        sincronizar();
         return result;
       },
     }),
-    [deps, sincronizarValoraciones],
+    [deps, sincronizar],
   );
 
   const value = useMemo<GamificationContextValue>(
-    () => ({ bus: deps.bus, useCases, sincronizarValoraciones }),
-    [deps, useCases, sincronizarValoraciones],
+    () => ({ bus: deps.bus, useCases, sincronizar }),
+    [deps, useCases, sincronizar],
   );
 
   return <GamificationContext.Provider value={value}>{children}</GamificationContext.Provider>;

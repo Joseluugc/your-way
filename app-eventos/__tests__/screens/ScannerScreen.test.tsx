@@ -95,7 +95,7 @@ describe('[TASK-22] pantalla del escáner de sellos', () => {
     });
 
     it('un sello nuevo muestra la confirmación con los puntos', async () => {
-        mockState = { ...conResultado({ kind: 'NEW_STAMP', stand: STAND, xp: 100 }), standParaValorar: STAND };
+        mockState = { ...conResultado({ kind: 'NEW_STAMP', stand: STAND, xp: 100, logros: [] }), standParaValorar: STAND };
         await render(<ScannerScreen />);
 
         expect(screen.getByTestId('stamp-result-success')).toBeTruthy();
@@ -106,7 +106,7 @@ describe('[TASK-22] pantalla del escáner de sellos', () => {
     });
 
     it('[US-14b.2] tras un sello nuevo ofrece valorar el estand y «Ahora no» lo cierra', async () => {
-        mockState = { ...conResultado({ kind: 'NEW_STAMP', stand: STAND, xp: 100 }), standParaValorar: STAND };
+        mockState = { ...conResultado({ kind: 'NEW_STAMP', stand: STAND, xp: 100, logros: [] }), standParaValorar: STAND };
         await render(<ScannerScreen />);
 
         expect(screen.getByText('¿Qué te ha parecido este estand?')).toBeTruthy();
@@ -149,8 +149,8 @@ describe('[TASK-22] pantalla del escáner de sellos', () => {
             { ...baseState(), canUse: false },
             { ...baseState(), scanning: true },
             { ...baseState(), error: 'No se pudo guardar el sello. Inténtalo de nuevo.' },
-            conResultado({ kind: 'NEW_STAMP', stand: STAND, xp: 100 }),
-            { ...conResultado({ kind: 'NEW_STAMP', stand: STAND, xp: 100 }), standParaValorar: STAND },
+            conResultado({ kind: 'NEW_STAMP', stand: STAND, xp: 100, logros: [] }),
+            { ...conResultado({ kind: 'NEW_STAMP', stand: STAND, xp: 100, logros: [] }), standParaValorar: STAND },
             conResultado({ kind: 'ALREADY_STAMPED', stand: STAND }),
             conResultado({ kind: 'NOT_A_STAND', tagType: 'ZONE_CHECKPOINT' }),
             conResultado({ kind: 'READ_FAILED', reason: 'TIMEOUT' }),

@@ -10,9 +10,9 @@ import {
     type NivelCritico,
     type ProgresoCritico,
 } from './criticoStands.ts';
-import type { PassportStampCardData, PassportViewData } from './passportView.ts';
+import { construirPasaporte, type PassportViewData } from './passportView.ts';
 import type { GamificationStand } from './ports.ts';
-import type { AchievementCode, PassportStamp, StandRating, UUID } from './types.ts';
+import type { AchievementCode, PassportStamp, PrizeTier, StandRating, UUID } from './types.ts';
 
 /** Lo que se lee de SQLite para un asistente en un evento. */
 export interface PassportSource {
@@ -25,6 +25,8 @@ export interface PassportSource {
     /** Suma de `xp_transactions` del asistente en el evento. */
     xpTotal: number;
     achievementCodes: readonly AchievementCode[];
+    /** Tramos de premio del evento (Spec 12). */
+    tramos: readonly PrizeTier[];
 }
 
 export interface StandSinValorar {
@@ -49,17 +51,14 @@ export function toPassportViewData(source: PassportSource): PassportScreenData {
     const stampByStand = new Map(source.stamps.map((stamp) => [stamp.stand_id, stamp]));
     const ratingByStand = new Map(source.ratings.map((rating) => [rating.stand_id, rating]));
 
-    const sellos: PassportStampCardData[] = stands.map((stand) => {
-        const stamp = stampByStand.get(stand.id);
-        if (!stamp) return { estado: 'BLOQUEADO', standId: stand.id };
-        return {
-            estado: 'DESBLOQUEADO',
-            standId: stand.id,
-            standName: stand.name,
-            scannedAt: stamp.scanned_at,
-            xpGanada: source.stampXp.get(stamp.id) ?? 0,
-            estrellas: ratingByStand.get(stand.id)?.stars ?? null,
-        };
+    // Tarjetas y tramos: `construirPasaporte` (Spec 12); aquí se añaden la insignia y los sin valorar.
+    const vista = construirPasaporte({
+        stands,
+        sellos: source.stamps,
+        valoraciones: source.ratings,
+        xpPorSello: source.stampXp,
+        xpTotal: source.xpTotal,
+        tramos: source.tramos,
     });
 
     const sinValorar = stands
@@ -71,8 +70,7 @@ export function toPassportViewData(source: PassportSource): PassportScreenData {
         .filter((nivel): nivel is NivelCritico => nivel !== undefined);
 
     return {
-        xpTotal: source.xpTotal,
-        sellos,
+        ...vista,
         critico: progresoCritico(valorados, stands.length, conseguidos),
         sinValorar,
     };

@@ -59,6 +59,7 @@ test('con la demo: una VIP entra en la Zona VIP y una asistente no', async () =>
             tags: new NfcTagRepository(temp.database),
             users: new DoorUserRepository(temp.database),
             accessLogs: new AccessLogRepository(temp.database),
+            events: { publish: () => {} },
         });
         const entriesOf = (userId) =>
             temp.sqlite

@@ -92,7 +92,7 @@ export async function submitStandRating(
         const valorados = (await repository.listRatings(input.userId, input.eventoId)).length;
         const total = await repository.countActiveStands(input.eventoId);
         const conseguidos = (await repository.listAchievements(input.userId, input.eventoId))
-            .map((achievement) => NIVEL_POR_CODIGO.get(achievement.code))
+            .map((achievement) => (achievement.code ? NIVEL_POR_CODIGO.get(achievement.code) : undefined))
             .filter((nivel): nivel is NivelCritico => nivel !== undefined);
         const nuevos = nivelesNuevos(valorados, total, conseguidos);
         for (const nivel of nuevos) {
@@ -101,6 +101,7 @@ export async function submitStandRating(
                 user_id: input.userId,
                 evento_id: input.eventoId,
                 code: CODIGO_NIVEL_CRITICO[nivel],
+                achievement_id: null,
                 unlocked_at: createdAt,
             });
         }

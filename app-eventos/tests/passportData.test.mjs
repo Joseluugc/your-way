@@ -35,6 +35,7 @@ function source(overrides = {}) {
         stampXp: new Map([['stamp-1', 100], ['stamp-2', 100]]),
         xpTotal: 225,
         achievementCodes: [],
+        tramos: [],
         ...overrides,
     };
 }

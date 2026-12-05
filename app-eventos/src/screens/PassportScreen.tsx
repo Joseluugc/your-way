@@ -4,20 +4,24 @@ import InsigniaCriticoStands from '../components/InsigniaCriticoStands';
 import PassportHeader from '../components/PassportHeader';
 import PassportStampCard from '../components/PassportStampCard';
 import PassportStampDetailModal from '../components/PassportStampDetailModal';
+import RankingStands from '../components/RankingStands';
 import ValorarStandModal, { type StandAValorar } from '../components/ValorarStandModal';
 import type { PassportScreenData } from '../domain/gamification/passportData';
 import { calcularProgreso, type PassportStampCardData } from '../domain/gamification/passportView';
 import { usePassport } from '../hooks/usePassport';
+import { useStandRanking, type RankingStandsData } from '../hooks/useStandRanking';
 
 interface PassportViewProps {
   data: PassportScreenData;
+  /** «Stands mejor valorados» (Spec 14b, US-14b.4); `null` mientras carga. */
+  ranking?: RankingStandsData | null;
 }
 
 /**
  * Vista presentacional del pasaporte (Spec 09a). Recibe sus datos por props desde
  * `usePassport` (Spec 14b), lo que permite probarla con datos de prueba.
  */
-export function PassportView({ data }: PassportViewProps) {
+export function PassportView({ data, ranking = null }: PassportViewProps) {
   const [seleccionado, setSeleccionado] = useState<PassportStampCardData | null>(null);
   const [paraValorar, setParaValorar] = useState<StandAValorar | null>(null);
   const progreso = calcularProgreso(data.sellos);
@@ -37,6 +41,7 @@ export function PassportView({ data }: PassportViewProps) {
       <PassportHeader xpTotal={data.xpTotal} progreso={progreso} />
       {/* Sin stands no hay insignia (Spec 14b). */}
       {!sinEstands ? <InsigniaCriticoStands progreso={data.critico} /> : null}
+      {!sinEstands && ranking ? <RankingStands {...ranking} /> : null}
       {!sinEstands && progreso.conseguidos === 0 ? (
         <Text style={styles.aviso}>Visita un estand y acerca tu móvil a su NFC para tu primer sello</Text>
       ) : null}
@@ -80,6 +85,7 @@ export function PassportView({ data }: PassportViewProps) {
 /** Contenedor de la pestaña Pasaporte: lee SQLite con `usePassport` (Spec 14b, US-14b.1). */
 export default function PassportScreen() {
   const { data, loading, error, refresh } = usePassport();
+  const ranking = useStandRanking();
 
   if (error) {
     return (
@@ -114,7 +120,7 @@ export default function PassportScreen() {
     );
   }
 
-  return <PassportView data={data} />;
+  return <PassportView data={data} ranking={ranking} />;
 }
 
 const styles = StyleSheet.create({

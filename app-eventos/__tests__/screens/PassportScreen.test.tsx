@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { PerfilActivo } from '../../src/domain/auth/authTypes';
 import type { PassportSource } from '../../src/domain/gamification/passportData';
 import type { PassportStamp, StandRating } from '../../src/domain/gamification/types';
+import type { RankingStandsData } from '../../src/hooks/useStandRanking';
 import PassportScreen from '../../src/screens/PassportScreen';
 
 const EVENTO = 'evento-demo';
@@ -26,6 +27,9 @@ jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil:
 jest.mock('../../src/providers/GamificationProvider', () => ({
   useGamification: () => ({ useCases: { submitStandRating: jest.fn() } }),
 }));
+// El ranking (Spec 14b, US-14b.4) se prueba aparte: aquí solo que el bloque aparece.
+let mockRanking: RankingStandsData | null = null;
+jest.mock('../../src/hooks/useStandRanking', () => ({ useStandRanking: () => mockRanking }));
 jest.mock('../../src/database/PassportRepository', () => ({
   PassportRepository: jest.fn().mockImplementation(() => ({ load: mockLoad })),
 }));
@@ -77,6 +81,7 @@ describe('[US-14b.1] pasaporte con datos reales', () => {
       evento: { id: EVENTO, titulo: 'Demo', rol: 'ATTENDEE' },
     };
     mockLoad.mockReset();
+    mockRanking = null;
   });
 
   it('lee de SQLite el XP y las tarjetas del asistente, sin selector de escenarios', async () => {
@@ -172,6 +177,20 @@ describe('[US-14b.1] pasaporte con datos reales', () => {
     expect(await screen.findByText('250 XP')).toBeTruthy();
     expect(screen.queryByText('Sin valorar')).toBeNull();
     expect(mockLoad).toHaveBeenCalledTimes(2);
+  });
+
+  it('[US-14b.4] muestra «Stands mejor valorados» con el ranking del evento', async () => {
+    mockLoad.mockResolvedValue(fuente(3, 2, 1));
+    mockRanking = {
+      entradas: [
+        { standId: 's1', standName: 'Stand 1', position: 1, bayesianScore: 4, averageStars: 4, ratingCount: 1, stampCount: 1 },
+      ],
+      actualizadoAt: null,
+    };
+    await render(<PassportScreen />);
+
+    expect(await screen.findByText('Stands mejor valorados')).toBeTruthy();
+    expect(screen.getByText('Sin sincronizar')).toBeTruthy();
   });
 
   it('sin evento activo no lee SQLite y lo indica', async () => {

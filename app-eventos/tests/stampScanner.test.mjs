@@ -6,9 +6,11 @@ import { RetoRepository } from '../src/database/RetoRepository.ts';
 import { StampRepository } from '../src/database/StampRepository.ts';
 import { DEMO_EVENTO, DEMO_NFC_TAGS, DEMO_STANDS, DEMO_USERS } from '../src/database/demoSeedData.ts';
 import { initializeAppDatabase } from '../src/database/initializeDatabase.ts';
-import { createStamp, decideStamp } from '../src/domain/gamification/stamp.ts';
+import { createEventBus } from '../src/domain/events/eventBus.ts';
+import { anunciarSelloConseguido, createStamp, decideStamp } from '../src/domain/gamification/stamp.ts';
 import { describeStampScan, processStampScan } from '../src/domain/nfc/stampScan.ts';
 import { createSimulatedNfcReader } from '../src/nfc/SimulatedNfcReader.ts';
+import { FakeClock } from './gamificationFakes.mjs';
 import { createTempDatabase } from './sqliteHarness.mjs';
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -246,4 +248,14 @@ test('describeStampScan: sello nuevo con vibración de éxito; el resto, aviso c
     assert.ok(view.message.length > 0);
     assert.notEqual(view.icon, nuevo.icon, 'el icono distingue el resultado sin depender del color');
   }
+});
+
+test('[US-13.7] anunciarSelloConseguido publica STAMP_SUCCESS con la hora del reloj', () => {
+  const bus = createEventBus();
+  const avisos = [];
+  bus.subscribe('HapticFeedbackRequested', (payload) => avisos.push(payload));
+
+  anunciarSelloConseguido(bus, new FakeClock('2026-12-05T09:30:00.000Z'));
+
+  assert.deepEqual(avisos, [{ v: 1, kind: 'STAMP_SUCCESS', requestedAt: '2026-12-05T09:30:00.000Z' }]);
 });

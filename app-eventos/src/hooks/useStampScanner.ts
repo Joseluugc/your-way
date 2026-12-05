@@ -5,7 +5,7 @@ import { NfcTagRepository } from '../database/NfcTagRepository';
 import { RetoRepository } from '../database/RetoRepository';
 import { StampRepository } from '../database/StampRepository';
 import { anunciarLogrosConseguidos } from '../domain/gamification/logrosConseguidos';
-import type { StampedStand } from '../domain/gamification/stamp';
+import { anunciarSelloConseguido, type StampedStand } from '../domain/gamification/stamp';
 import type { RetoStand } from '../domain/retos/reto';
 import {
   describeStampScan,
@@ -97,8 +97,11 @@ export function useStampScanner() {
         AccessibilityInfo.announceForAccessibility(next.announcement);
         void playHaptic(next.haptic);
       }
-      // Logros del estand conseguidos con el sello (Spec 12, US-12.5).
-      if (outcome.kind === 'NEW_STAMP') anunciarLogrosConseguidos(bus, systemClock, outcome.logros);
+      // Sello nuevo (Spec 13, US-13.7) y logros del estand conseguidos con él (Spec 12, US-12.5).
+      if (outcome.kind === 'NEW_STAMP') {
+        anunciarSelloConseguido(bus, systemClock);
+        anunciarLogrosConseguidos(bus, systemClock, outcome.logros);
+      }
     } catch {
       if (mounted.current) setError('No se pudo guardar el sello. Inténtalo de nuevo.');
     } finally {

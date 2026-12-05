@@ -49,6 +49,27 @@ describe('[US-14b.5] ValorarEventoModal', () => {
     expect(contador.props.accessibilityLiveRegion).toBe('polite');
   });
 
+  it('[US-14b.7] anuncia el contador al pasar de 500 caracteres y al volver a quedar por debajo', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+    await render(<ValorarEventoModal evento={EVENTO} onCerrar={() => undefined} />);
+    const campo = screen.getByLabelText('Comentario opcional');
+
+    await fireEvent.changeText(campo, 'a'.repeat(499));
+    await fireEvent.changeText(campo, 'a'.repeat(500));
+    expect(announce).not.toHaveBeenCalled(); // por debajo del límite no se anuncia cada letra
+
+    await fireEvent.changeText(campo, 'a'.repeat(501));
+    await fireEvent.changeText(campo, 'a'.repeat(502));
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenLastCalledWith(
+      '501 de 500 caracteres. El comentario no puede superar los 500 caracteres.',
+    );
+
+    await fireEvent.changeText(campo, 'a'.repeat(500));
+    expect(announce).toHaveBeenCalledTimes(2);
+    expect(announce).toHaveBeenLastCalledWith('500 de 500 caracteres');
+  });
+
   it('con 501 caracteres no se puede enviar y se avisa con texto', async () => {
     await render(<ValorarEventoModal evento={EVENTO} onCerrar={() => undefined} />);
 

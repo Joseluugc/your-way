@@ -287,7 +287,7 @@ Cada paso deja el sistema funcionando y con `npm run test:domain`, `npx tsc --no
 **Criterios de Aceptación (Definition of Done):**
 - [x] Cada estrella de `SelectorEstrellas` es un botón de al menos 44 pt, con `accessibilityLabel` «N estrellas» y `accessibilityState.selected`. Con lector de pantalla se elige igual que tocando.
 - [x] La nota elegida se anuncia con texto («4 de 5 estrellas»); las estrellas nunca son la única pista visual.
-- [ ] El contador «N/500» es visible y se anuncia; los errores se muestran con texto y no solo con color.
+- [x] El contador «N/500» es visible y se anuncia; los errores se muestran con texto y no solo con color.
 - [x] Los niveles de la insignia se nombran con texto (Bronce, Plata, Oro), no solo con su color.
 
 ## 6. Decisiones Tomadas y Descartadas

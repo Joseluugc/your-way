@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { EventoDelPerfil } from '../domain/auth/authTypes';
 import { MAX_COMENTARIO, contarCaracteres } from '../domain/gamification/eventRating';
 import type { EstrellasValoracion } from '../domain/gamification/passportView';
@@ -14,6 +14,9 @@ interface ValorarEventoModalProps {
 }
 
 const AVISO_LARGO = `El comentario no puede superar los ${MAX_COMENTARIO} caracteres.`;
+
+/** Caracteres que cuentan, como en el dominio: los espacios de los extremos no cuentan. */
+const caracteresDe = (texto: string): number => contarCaracteres(texto.trim());
 
 /**
  * Valorar el evento (Spec 14b, US-14b.5): cinco estrellas, comentario opcional con contador
@@ -36,9 +39,21 @@ function Formulario({ evento, onCerrar }: { evento: EventoDelPerfil; onCerrar: (
   const [estrellas, setEstrellas] = useState<EstrellasValoracion | null>(null);
   const [comentario, setComentario] = useState('');
   const { enviar, enviando, error } = useEnviarValoracionEvento();
-  // Como el dominio: los espacios de los extremos no cuentan.
-  const caracteres = contarCaracteres(comentario.trim());
+  const caracteres = caracteresDe(comentario);
   const demasiadoLargo = caracteres > MAX_COMENTARIO;
+
+  // `accessibilityLiveRegion` solo anuncia en Android: en las dos plataformas se anuncia además al
+  // pasar del límite y al volver a quedar por debajo (no con cada letra).
+  const cambiarComentario = (texto: string) => {
+    const antes = caracteresDe(comentario) > MAX_COMENTARIO;
+    const n = caracteresDe(texto);
+    const despues = n > MAX_COMENTARIO;
+    if (despues !== antes) {
+      const contador = `${n} de ${MAX_COMENTARIO} caracteres`;
+      AccessibilityInfo.announceForAccessibility(despues ? `${contador}. ${AVISO_LARGO}` : contador);
+    }
+    setComentario(texto);
+  };
   const enviarDesactivado = estrellas === null || demasiadoLargo || enviando;
 
   const alEnviar = async () => {
@@ -56,7 +71,7 @@ function Formulario({ evento, onCerrar }: { evento: EventoDelPerfil; onCerrar: (
       <TextInput
         style={styles.input}
         value={comentario}
-        onChangeText={setComentario}
+        onChangeText={cambiarComentario}
         multiline
         editable={!enviando}
         placeholder="¿Qué mejorarías?"

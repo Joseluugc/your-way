@@ -7,11 +7,14 @@
  *
  * Los UUID siguen el formato v4 (versión 4, variante 8) con un prefijo por entidad:
  * d1 = usuarios, d2 = zonas, d3 = estands, d4 = etiquetas NFC, d6 = registros de acceso,
- * d7 = retos de los estands (Spec 13).
+ * d7 = retos de los estands (Spec 13), d8 = logros de stands y salas y d9 = tramos de premio
+ * (Spec 12).
  */
 import { MAP_SEED_EVENTS } from '../domain/map/mapMockData.ts';
 import type { AccessLog, UserRole } from '../domain/map/mapTypes.ts';
 import type { RetoStand } from '../domain/retos/reto.ts';
+import type { EventAchievement } from '../domain/gamification/logrosEvento.ts';
+import type { PrizeTier } from '../domain/gamification/types.ts';
 
 export type NfcTagType = 'USER_WRISTBAND' | 'STAND_POINT' | 'ZONE_CHECKPOINT';
 
@@ -28,6 +31,11 @@ export interface DemoZone {
   name: string;
   max_capacity: number;
   required_role: UserRole;
+  /** Área de la sala (Spec 12): rectángulo en coordenadas 0–100, sin solapes. */
+  area: { x: number; y: number }[];
+  /** Centroide del área. */
+  map_x: number;
+  map_y: number;
 }
 
 export interface DemoStand {
@@ -86,10 +94,18 @@ export const DEV_USERS_WITHOUT_WRISTBAND: DemoUser[] = [
   { id: uuid('d5', 1), name: 'Marta Sánchez', email: 'marta.sanchez@yourway.demo', role: 'ATTENDEE', company: null },
 ];
 
+const rectangulo = (x1: number, y1: number, x2: number, y2: number) => [
+  { x: x1, y: y1 },
+  { x: x2, y: y1 },
+  { x: x2, y: y2 },
+  { x: x1, y: y2 },
+];
+
+/** Las áreas contienen los estands de su `zone_id` (el Pabellón, los tres primeros; la VIP, el cuarto). */
 export const DEMO_ZONES: DemoZone[] = [
-  { id: uuid('d2', 1), name: 'Pabellón General', max_capacity: 300, required_role: 'ATTENDEE' },
-  { id: uuid('d2', 2), name: 'Zona VIP & Lounge', max_capacity: 50, required_role: 'VIP' },
-  { id: uuid('d2', 3), name: 'Backstage Staff', max_capacity: 20, required_role: 'STAFF' },
+  { id: uuid('d2', 1), name: 'Pabellón General', max_capacity: 300, required_role: 'ATTENDEE', area: rectangulo(10, 50, 72, 88), map_x: 41, map_y: 69 },
+  { id: uuid('d2', 2), name: 'Zona VIP & Lounge', max_capacity: 50, required_role: 'VIP', area: rectangulo(76, 64, 96, 92), map_x: 86, map_y: 78 },
+  { id: uuid('d2', 3), name: 'Backstage Staff', max_capacity: 20, required_role: 'STAFF', area: rectangulo(76, 10, 96, 40), map_x: 86, map_y: 25 },
 ];
 
 /** Coordenadas en el sistema del plano (`map-units-0-100`). */
@@ -126,6 +142,22 @@ export const DEMO_RETOS: RetoStand[] = [
     puntuacionMinima: 50,
     limiteSegundos: 90,
   },
+];
+
+/**
+ * Logros de la demo (Spec 12): uno en el estand «Tech Solutions» y otro en la «Zona VIP & Lounge».
+ * El Pabellón General y el Backstage son salas informativas, sin logros.
+ */
+export const DEMO_LOGROS: EventAchievement[] = [
+  { id: uuid('d8', 1), evento_id: DEMO_EVENTO.id, stand_id: uuid('d3', 1), zone_id: null, nombre: 'Primer contacto', descripcion: 'Sella el estand de Tech Solutions.' },
+  { id: uuid('d8', 2), evento_id: DEMO_EVENTO.id, stand_id: null, zone_id: uuid('d2', 2), nombre: 'Invitado VIP', descripcion: 'Entra en la Zona VIP & Lounge.' },
+];
+
+/** Tramos de premio de la demo (Spec 12, TASK-44): 0 %, 50 % y 100 %. */
+export const DEMO_TRAMOS: PrizeTier[] = [
+  { id: uuid('d9', 1), evento_id: DEMO_EVENTO.id, porcentaje_minimo: 0, premio: 'Pegatina' },
+  { id: uuid('d9', 2), evento_id: DEMO_EVENTO.id, porcentaje_minimo: 50, premio: 'Taza' },
+  { id: uuid('d9', 3), evento_id: DEMO_EVENTO.id, porcentaje_minimo: 100, premio: 'Camiseta' },
 ];
 
 /** Número de un UUID de la demo (sus últimas 12 cifras). */

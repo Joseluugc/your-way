@@ -11,7 +11,9 @@ import type { Evento } from './eventQueries.ts';
 import { getEventos } from './eventQueries.ts';
 import { RetoRepository } from './RetoRepository.ts';
 import { LogroEventoRepository } from './LogroEventoRepository.ts';
+import { PrizeTierRepository } from './PrizeTierRepository.ts';
 import type { LogroSincronizable } from '../domain/gamification/logrosEvento.ts';
+import type { TramoSincronizable } from '../domain/gamification/premios.ts';
 
 interface SyncStateRow {
   last_synced_at: string;
@@ -27,11 +29,22 @@ export class MapRepository implements MapSyncRepositoryPort {
   private readonly retos: RetoRepository;
   /** Logros de stands y salas (Spec 12): se sincronizan con el mapa. */
   private readonly logros: LogroEventoRepository;
+  /** Tramos de premio (Spec 12, TASK-44): se sincronizan con el mapa. */
+  private readonly tramos: PrizeTierRepository;
 
   constructor(database: SQLiteDatabase) {
     this.database = database;
     this.retos = new RetoRepository(database);
     this.logros = new LogroEventoRepository(database);
+    this.tramos = new PrizeTierRepository(database);
+  }
+
+  getPendingTramos(eventId: string): Promise<TramoSincronizable[]> {
+    return this.tramos.getPendientes(eventId);
+  }
+
+  markTramoSynced(tramo: TramoSincronizable): Promise<void> {
+    return this.tramos.marcarSincronizado(tramo);
   }
 
   getPendingLogros(eventId: string): Promise<LogroSincronizable[]> {
@@ -457,6 +470,11 @@ export class MapRepository implements MapSyncRepositoryPort {
       // Logros después de los stands y las salas (Spec 12).
       if (snapshot.event_achievements) {
         await this.logros.aplicarRemotos(snapshot.event_achievements);
+      }
+
+      // Tramos de premio (Spec 12, TASK-44).
+      if (snapshot.prize_tiers) {
+        await this.tramos.aplicarRemotos(snapshot.prize_tiers);
       }
 
       for (const accessLog of snapshot.access_logs) {

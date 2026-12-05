@@ -57,7 +57,7 @@ interface Datos {
 export function useRetoStand(standId: string | null) {
   const database = useSQLiteContext();
   const { perfil } = useAuth();
-  const { bus } = useGamification();
+  const { bus, sincronizar } = useGamification();
   const userId = perfil?.id ?? null;
   const eventoId = perfil?.evento?.id ?? null;
   const retos = useMemo(() => new RetoRepository(database), [database]);
@@ -165,6 +165,8 @@ export function useRetoStand(standId: string | null) {
             aciertos,
             puntuacion,
           });
+          // Sello e intento ya en SQLite: se suben en cuanto haya red (Spec 12, premio de salida).
+          sincronizar();
           if (!montado.current) return;
           if (sellado.kind === 'STAND_UNAVAILABLE') {
             setFase({ fase: 'no_disponible', titulo: 'Estand no disponible', mensaje: 'Este estand ya no está activo.' });
@@ -198,7 +200,7 @@ export function useRetoStand(standId: string | null) {
         }
       }
     },
-    [datos, eventoId, retos, sellos, userId, bus],
+    [datos, eventoId, retos, sellos, userId, bus, sincronizar],
   );
 
   const empezar = useCallback(() => {

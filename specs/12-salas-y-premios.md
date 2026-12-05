@@ -4,7 +4,7 @@
 **Owner:** @Joselu
 **Rama:** `Joselu`
 **Prioridad:** Alta · 2 puntos
-**Estado:** 🟡 En desarrollo
+**Estado:** ✅ Implementada (TASK-39 a TASK-44); pendiente de validar en dispositivo con NFC real
 **Depende de:** Spec 03 (mapa y aforo por zona), Spec 04 (gamificación), Spec 09b (roles en `evento_miembros` y unión por código) y Spec 11 (plano del evento y coordenadas 0–100)
 **Desbloquea:** TASK-39 (#57), TASK-40 (#58), TASK-41 (#59), TASK-42 (#60), TASK-43 (#61), TASK-44 (#62)
 **Fecha:** 2026-12-02
@@ -135,6 +135,7 @@ CREATE TABLE prize_deliveries (
 - `unirse_a_evento(p_codigo text)`: si el código es el de asistentes y `abierto_at IS NULL`, devuelve `{ "resultado": "en_preparacion" }` antes de comprobar el aforo. `codigo_staff` funciona en las dos fases.
 - `borrar_stand(p_stand_id uuid) → jsonb` y `borrar_sala(p_zone_id uuid) → jsonb`: solo si el evento está en preparación y `es_organizador(evento_id)` o `creado_por = auth.uid()` con `puede_gestionar_evento(evento_id)`. Fijan `deleted_at` en la fila y en sus `event_achievements`. `borrar_sala` pone además `zone_id = NULL` en sus stands. Resultados: `borrado`, `evento_abierto`, `no_autorizado`, `no_existe`.
 - `proteger_borrado_mapa()`: trigger `BEFORE UPDATE` en `stands` y `zones` que rechaza el cambio de `deleted_at` o de `creado_por` fuera de esas RPC (comprueba `current_setting('yourway.borrado_rpc', true)`). Una policy no puede comparar la fila antigua con la nueva.
+- `consultar_premio(p_evento_id uuid, p_user_id uuid) → jsonb`: solo `puede_gestionar_evento`. Lo mismo que calcula `entregar_premio`, sin entregar: `consulta` (con `sellados`, `total`, `porcentaje`, `premio` o `null` y la `entrega` previa o `null`), `no_es_miembro`, `no_autorizado`. La usa la pantalla de salida antes de «Entregar premio»: el móvil del `STAFF` no tiene los sellos de los asistentes, así que el porcentaje que ve siempre es el del servidor.
 - `entregar_premio(p_evento_id uuid, p_user_id uuid) → jsonb`: solo `puede_gestionar_evento`. Calcula el porcentaje en el servidor con `user_stamps` y `stands` activos, elige el tramo más alto con `porcentaje_minimo <= porcentaje` e inserta en `prize_deliveries` con `ON CONFLICT (evento_id, user_id) DO NOTHING`. Resultados: `entregado` (con `premio` y `porcentaje`), `ya_entregado` (con el premio entregado y cuándo), `sin_premio`, `no_es_miembro`, `no_autorizado`.
 
 **Policies:**
@@ -152,6 +153,7 @@ CREATE TABLE prize_deliveries (
 - `event_achievements` y `prize_tiers`: mismas columnas que en remoto, más `sync_status TEXT NOT NULL DEFAULT 'SYNCED' CHECK (sync_status IN ('PENDING','SYNCED'))`.
 - `user_achievements`: `code` admite `NULL`, nueva columna `achievement_id TEXT` y el índice único parcial `(user_id, achievement_id)`. La tabla se recrea copiando los datos (SQLite no permite `ALTER COLUMN`).
 - `prize_deliveries` no se guarda en local: la entrega siempre requiere conexión.
+- `prize_tiers` local no tiene índice único por porcentaje (en remoto sí): un tramo bajado no debe chocar con uno local aún pendiente. El editor impide repetirlos y la subida envía primero los quitados; cambiar el porcentaje de un tramo lo sustituye por uno nuevo. Si el servidor rechaza un tramo por repetir el porcentaje de otro activo (`23505`, creado desde otro móvil), queda `PENDING` y no bloquea la sincronización del mapa.
 
 **Dominio (sin React Native):**
 
@@ -187,9 +189,9 @@ interface ProgresoPasaporte { sellados: number; total: number; porcentaje: numbe
 7. **Borrado (TASK-40).** Migración SQLite de `deleted_at`/`creado_por`, `puedeBorrar(perfil, elemento, evento)` en `src/domain/map/` con tests, y adaptadores para `borrar_stand` y `borrar_sala`. Requiere conexión y nunca se encola: sin red avisa «Necesitas conexión para borrar». Con el resultado `borrado`, se aplica en SQLite. Los elementos borrados desaparecen del mapa y del porcentaje.
 8. **Logros configurables (TASK-41).** Migración SQLite de `event_achievements`, `validarLogro` en `src/domain/gamification/` (nombre de 1–60 caracteres, descripción ≤ 200, exactamente un origen, permiso de gestión), repositorio y sincronización con el patrón `PENDING`/`SYNCED`. Formularios de stand y sala con «Añadir logro», editar y quitar (quitar = `deleted_at`), y la lista de logros en la ficha del mapa.
 9. **Conseguir logros (TASK-42).** Recrear `user_achievements` en SQLite. `desbloquearLogrosDeStand` al crear el sello y `desbloquearLogrosDeSala` al registrar un `ENTRY` válido (nuevo evento del bus `ZoneEntryRegistered`, publicado por `processDoorScan` en `src/domain/b2b/doorAccess.ts` cuando devuelve `ENTRY_GRANTED`; US-5.2, rama `Raul`). Inserción idempotente por `(user_id, achievement_id)`, `HapticFeedbackRequested` con `ACHIEVEMENT_UNLOCKED` y subida con `ON CONFLICT DO NOTHING`. Tests de no duplicación. El pasaporte muestra los logros conseguidos y los pendientes del evento. Hecho: el logro de stand se da en la misma transacción que el sello (`sellarDentroDeTransaccion` → `desbloquearLogros`, `domain/gamification/logrosConseguidos.ts`); el de sala, en el handler de `ZoneEntryRegistered` de `registerGamificationModule`. `syncGamification` sube `user_achievements` (un 23505 por `(user_id, achievement_id)` cuenta como confirmado) y baja los logros del miembro para que reciba los de sala guardados por el móvil del `STAFF`. La migración remota `0015_logros_conseguidos.sql` fija `evento_id` por trigger y cierra la RLS de `user_achievements` (`puede_dar_logro`).
-10. **Progreso (TASK-43).** `calcularProgreso(stands, sellos, tramos)` en `src/domain/gamification/` con tests (sin stands, todos sellados, 2 de 3 → 66 %, stands borrados, sin tramos). `PassportScreen` muestra «66 % completado (2 de 3 stands)», una barra con `accessibilityRole="progressbar"` y el siguiente tramo, y se actualiza al conseguir un sello.
-11. **Tramos y salida (TASK-44).** Migración SQLite de `prize_tiers`, `validarTramos` (porcentaje entero 0–100 sin repetir y premio de 1–100 caracteres) con tests y su editor desde Resumen. Pantalla de salida para `STAFF` y `ADMIN`: lee la pulsera con `useNfcReader()`, muestra el nombre, el porcentaje local y el premio que corresponde, y con conexión llama a `entregar_premio` y muestra el resultado del servidor con texto.
-12. **Datos demo.** Áreas para las salas demo, logros de ejemplo (uno en un stand y otro en una sala; una sala informativa sin logros) y tres tramos (0 %, 50 % y 100 %) en `demoSeedData.ts` y `supabase/seed.sql`, sincronizados (`tests/demoSeed.test.mjs`).
+10. **Progreso (TASK-43).** `calcularProgreso(stands, sellos, tramos)` en `src/domain/gamification/` con tests (sin stands, todos sellados, 2 de 3 → 66 %, stands borrados, sin tramos). `PassportScreen` muestra «66 % completado (2 de 3 stands)», una barra con `accessibilityRole="progressbar"` y el siguiente tramo, y se actualiza al conseguir un sello. Hecho: `calcularProgreso(sellos, tramos)`, `textoProgreso`, `textoSiguienteTramo` y `construirPasaporte` en `domain/gamification/passportView.ts`; `usePasaporte` lee estands, sellos, valoraciones y XP de SQLite y relee al cambiar sus tablas; el mock `passportMockData.ts` desaparece.
+11. **Tramos y salida (TASK-44).** Migración SQLite de `prize_tiers`, `validarTramos` (porcentaje entero 0–100 sin repetir y premio de 1–100 caracteres) con tests y su editor desde Resumen. Pantalla de salida para `STAFF` y `ADMIN`: lee la pulsera con `useNfcReader()`, muestra el nombre, el porcentaje y el premio que corresponde, y con conexión llama a `entregar_premio` y muestra el resultado del servidor con texto. Hecho: dominio en `domain/gamification/premios.ts` (`validarTramos`, `calcularCambiosTramos`, lectura y textos de `consultar_premio`/`entregar_premio`), `database/PrizeTierRepository.ts` sincronizado con el mapa (`PENDING`/`SYNCED`), `usePasaporte` lee los tramos, editor `components/premios/EditorTramosModal` desde Resumen («Premios de salida», `STAFF` y `ADMIN` organizador, `puedeGestionarEvento`) y ruta `salida` (`SalidaPremioScreen` + `useSalidaPremio`) desde Puertas, protegida en `_layout.tsx`. La lectura de la pulsera se comparte con Puertas (`readWristband` en `domain/b2b/doorAccess.ts`). El porcentaje mostrado sale de `consultar_premio` (el móvil del `STAFF` no tiene los sellos ajenos). Migración remota `0016_premios.sql`, aplicada el 2026-12-05; `verificacion/11_premios.sql` todo `true`. Los sellos se suben al servidor (antes solo vivían en el móvil y `entregar_premio` contaba 0): `syncGamification` sube `user_stamps` primero (`ON CONFLICT (user_id, stand_id) DO NOTHING`) y `GamificationProvider` la lanza tras cada sello; la migración `0017_sellos_rls.sql` fija `evento_id` por trigger y cierra la RLS de `user_stamps` (INSERT solo propio y de miembro, sin UPDATE ni DELETE), aplicada el 2026-12-05 con `verificacion/12_sellos.sql` todo `true`.
+12. **Datos demo.** Áreas para las salas demo, logros de ejemplo (uno en un stand y otro en una sala; una sala informativa sin logros) y tres tramos (0 %, 50 % y 100 %) en `demoSeedData.ts` y `supabase/seed.sql`, sincronizados (`tests/demoSeed.test.mjs`, que además valida las áreas, su centroide, que no se solapan y que contienen los stands de su sala). Hecho; en remoto se insertaron los logros y los tramos demo (las salas demo remotas ya tenían área de pruebas anteriores y el seed solo rellena las que no tienen).
 
 ## 5. Historias de Usuario
 
@@ -266,32 +268,34 @@ interface ProgresoPasaporte { sellados: number; total: number; porcentaje: numbe
 - [x] Los logros configurables no generan filas en `xp_transactions`.
 
 ### [US-12.6] Ver mi progreso en el pasaporte (TASK-43)
+- **Estado:** ✅ Implementada (dominio, lectura de SQLite con los tramos de `prize_tiers`, UI y tests locales); pendiente de validar en dispositivo
 - **Como** asistente
 - **Quiero** ver qué porcentaje del evento he completado
 - **Para** saber cuántos stands me faltan y qué premio puedo conseguir
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] Con 2 de 3 stands sellados, el pasaporte muestra «66 % completado (2 de 3 stands)».
-- [ ] Los stands dentro de salas cuentan; la asistencia a salas no.
-- [ ] Sin stands, muestra «Aún no hay stands» y 0 %.
-- [ ] La barra de progreso es accesible (`progressbar` con su valor) y el porcentaje también se ve en texto.
-- [ ] Muestra el siguiente tramo («Al 100 %: Camiseta») o «Has alcanzado el premio máximo».
-- [ ] El porcentaje se actualiza al conseguir un sello sin reiniciar la app y funciona sin conexión.
+- [x] Con 2 de 3 stands sellados, el pasaporte muestra «66 % completado (2 de 3 stands)».
+- [x] Los stands dentro de salas cuentan; la asistencia a salas no.
+- [x] Sin stands, muestra «Aún no hay stands» y 0 %.
+- [x] La barra de progreso es accesible (`progressbar` con su valor) y el porcentaje también se ve en texto.
+- [x] Muestra el siguiente tramo («Al 100 %: Camiseta») o «Has alcanzado el premio máximo».
+- [x] El porcentaje se actualiza al conseguir un sello sin reiniciar la app y funciona sin conexión.
 
 ### [US-12.7] Escaneo de salida y entrega del premio (TASK-44)
+- **Estado:** ✅ Implementada (dominio, SQLite, sincronización, RPC, UI y tests locales); `0016` aplicada en remoto el 2026-12-05 y `verificacion/11_premios.sql` todo `true`; pendiente de validar en dispositivo con NFC real
 - **Como** `STAFF` del evento
 - **Quiero** escanear la pulsera de un asistente a la salida
 - **Para** ver cuánto ha completado y entregarle el premio que le corresponde una sola vez
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] El `STAFF` o el `ADMIN` organizador configuran los tramos (porcentaje entero 0–100 sin repetir y texto del premio); el dominio rechaza los valores no válidos.
-- [ ] Al escanear la pulsera con `NfcReader` (también simulado) se muestran el nombre, el porcentaje y el premio que corresponde, o «Sin premio».
-- [ ] «Entregar premio» llama a `entregar_premio`. El premio y el porcentaje mostrados después son los que devuelve el servidor.
-- [ ] Dos móviles que entregan a la vez a la misma persona: uno ve «Premio entregado» y el otro «Ya se entregó: <premio>, <hora>». Solo hay una fila en `prize_deliveries`.
-- [ ] Sin conexión, la pantalla avisa «Necesitas conexión para entregar el premio» y no entrega nada.
-- [ ] Cada resultado se comunica con texto, no solo con color.
-- [ ] Solo el `STAFF` del evento o el `ADMIN` organizador pueden abrir la pantalla.
-- [ ] `npm run test:domain`, `npx tsc --noEmit`, `npx expo lint` y `npm test` pasan.
+- [x] El `STAFF` o el `ADMIN` organizador configuran los tramos (porcentaje entero 0–100 sin repetir y texto del premio); el dominio rechaza los valores no válidos.
+- [x] Al escanear la pulsera con `NfcReader` (también simulado) se muestran el nombre, el porcentaje y el premio que corresponde, o «Sin premio».
+- [x] «Entregar premio» llama a `entregar_premio`. El premio y el porcentaje mostrados después son los que devuelve el servidor.
+- [x] Dos móviles que entregan a la vez a la misma persona: uno ve «Premio entregado» y el otro «Ya se entregó: <premio>, <hora>». Solo hay una fila en `prize_deliveries`.
+- [x] Sin conexión, la pantalla avisa «Necesitas conexión para entregar el premio» y no entrega nada.
+- [x] Cada resultado se comunica con texto, no solo con color.
+- [x] Solo el `STAFF` del evento o el `ADMIN` organizador pueden abrir la pantalla.
+- [x] `npm run test:domain`, `npx tsc --noEmit`, `npx expo lint` y `npm test` pasan.
 
 ## 6. Decisiones Tomadas y Descartadas
 
@@ -321,17 +325,21 @@ interface ProgresoPasaporte { sellados: number; total: number; porcentaje: numbe
 - **No:** tramos acumulativos ni JSON en `gamification_config`.
 - **Sí:** `entregar_premio` recalcula el porcentaje en el servidor. El dato local del `STAFF` puede estar desactualizado; el servidor decide.
 - **Sí:** el escaneo de salida solo consulta y entrega. No se registra la salida del recinto.
+- **Sí:** `consultar_premio` muestra el porcentaje del servidor antes de entregar. El móvil del `STAFF` no tiene los sellos de los asistentes (solo se suben), así que un «porcentaje local» saldría 0 %. Sin red se identifica la pulsera y se avisa «Necesitas conexión para entregar el premio».
+- **Sí:** la pantalla de salida es una ruta propia (`salida`) que se abre desde Puertas, y el editor de tramos un modal desde Resumen. No añade pestañas.
+- **Sí:** cambiar el porcentaje de un tramo crea uno nuevo y quita el anterior. Así la subida (primero los quitados) nunca choca con la unicidad remota, aunque se intercambien porcentajes.
 
 ## 7. Riesgos Identificados
 
 | Riesgo | Mitigación |
 | --- | --- |
-| Sellos aún no sincronizados al llegar a la salida: el servidor calcula un porcentaje menor que el del móvil del asistente | La pantalla muestra el resultado del servidor. Si el asistente ve más en su pasaporte, puede conectarse y sincronizar antes de recoger el premio. |
+| Sellos aún no sincronizados al llegar a la salida: el servidor calcula un porcentaje menor que el del móvil del asistente | Cada sello se sube en cuanto hay red. La pantalla muestra el resultado del servidor; si el asistente ve más en su pasaporte, puede conectarse y sincronizar antes de recoger el premio. |
 | Un `STAFF` sin red cree que el evento sigue en preparación | El borrado va por RPC con conexión; el servidor responde `evento_abierto`, y al sincronizar se baja `abierto_at`. |
 | Un stand nuevo con el evento abierto baja el porcentaje de quien ya iba al 100 % | Se acepta: el premio se decide al entregar. Se documenta para el `STAFF`. |
 | Recalcular la sala de todos los stands al editar una sala con muchos stands | Punto en polígono de ≤ 20 vértices por stand; se hace en una transacción SQLite. |
 | Recrear `user_achievements` en SQLite pierde datos | La migración copia las filas en la misma transacción y un test de migración lo comprueba. |
 | Salas demo sin área (`area_json = NULL`) | El seed les añade área. Las salas sin área se pintan como marcador y no contienen stands. |
+| Dos móviles crean sin red tramos con el mismo porcentaje | El segundo en subir recibe `23505`: su tramo queda `PENDING` (no bloquea el mapa) hasta que alguien lo edite o lo quite. |
 | El logro de sala se crea en el móvil del `STAFF` que registra el `ENTRY` | Se sube con `ON CONFLICT DO NOTHING` y el pasaporte del asistente lo recibe al sincronizar. |
 
 ## Lo que **no** incluye este spec

@@ -10,7 +10,9 @@ import {
   DEMO_ACCESS_LOGS,
   DEMO_EVENTO,
   DEMO_NFC_TAGS,
+  DEMO_LOGROS,
   DEMO_RETOS,
+  DEMO_TRAMOS,
   DEV_USERS_WITHOUT_WRISTBAND,
   DEMO_STANDS,
   DEMO_USERS,
@@ -920,6 +922,23 @@ const MIGRATIONS: string[] = [
     CREATE UNIQUE INDEX idx_user_achievements_user_achievement
       ON user_achievements(user_id, achievement_id) WHERE achievement_id IS NOT NULL;
   `,
+  // 22 (Spec 12 / TASK-44; `user_version` 21): tramos de premio del evento, con el patrón
+  // PENDING/SYNCED del mapa. Sin índice único por porcentaje (sí lo hay en remoto): un tramo
+  // bajado no debe chocar con uno local aún pendiente; el editor ya impide repetirlos.
+  // `prize_deliveries` no se guarda en local: la entrega siempre requiere conexión.
+  `
+    CREATE TABLE prize_tiers (
+      id TEXT PRIMARY KEY NOT NULL,
+      evento_id TEXT NOT NULL,
+      porcentaje_minimo INTEGER NOT NULL CHECK (porcentaje_minimo BETWEEN 0 AND 100),
+      premio TEXT NOT NULL CHECK (length(trim(premio)) BETWEEN 1 AND 100),
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT,
+      sync_status TEXT NOT NULL DEFAULT 'SYNCED' CHECK (sync_status IN ('PENDING', 'SYNCED'))
+    );
+    CREATE INDEX idx_prize_tiers_evento ON prize_tiers(evento_id);
+    CREATE INDEX idx_prize_tiers_sync ON prize_tiers(sync_status);
+  `,
 ];
 
 /**
@@ -1088,13 +1107,25 @@ export async function seedDevData(database: SQLiteDatabase): Promise<void> {
       await database.runAsync(
         `INSERT OR IGNORE INTO zones (
            id, name, max_capacity, current_capacity, required_role,
-           evento_id, sync_status
-         ) VALUES (?, ?, ?, 0, ?, ?, 'SYNCED')`,
+           evento_id, map_x, map_y, area_json, sync_status
+         ) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, 'SYNCED')`,
         zone.id,
         zone.name,
         zone.max_capacity,
         zone.required_role,
         DEMO_EVENTO.id,
+        zone.map_x,
+        zone.map_y,
+        JSON.stringify(zone.area),
+      );
+      // Salas demo sembradas antes de la Spec 12, sin área: se les añade.
+      await database.runAsync(
+        `UPDATE zones SET area_json = ?, map_x = ?, map_y = ?
+         WHERE id = ? AND area_json IS NULL AND sync_status = 'SYNCED'`,
+        JSON.stringify(zone.area),
+        zone.map_x,
+        zone.map_y,
+        zone.id,
       );
     }
 
@@ -1135,6 +1166,34 @@ export async function seedDevData(database: SQLiteDatabase): Promise<void> {
         minijuego?.puntuacionMinima ?? null,
         minijuego?.limiteSegundos ?? null,
         DEMO_SEED_TIMESTAMP,
+        DEMO_SEED_TIMESTAMP,
+      );
+    }
+
+    // Spec 12: logros y tramos de premio de la demo, también ya en Supabase tras seed.sql.
+    for (const logro of DEMO_LOGROS) {
+      await database.runAsync(
+        `INSERT OR IGNORE INTO event_achievements (
+           id, evento_id, stand_id, zone_id, nombre, descripcion, updated_at, deleted_at, sync_status
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'SYNCED')`,
+        logro.id,
+        logro.evento_id,
+        logro.stand_id,
+        logro.zone_id,
+        logro.nombre,
+        logro.descripcion,
+        DEMO_SEED_TIMESTAMP,
+      );
+    }
+    for (const tramo of DEMO_TRAMOS) {
+      await database.runAsync(
+        `INSERT OR IGNORE INTO prize_tiers (
+           id, evento_id, porcentaje_minimo, premio, updated_at, deleted_at, sync_status
+         ) VALUES (?, ?, ?, ?, ?, NULL, 'SYNCED')`,
+        tramo.id,
+        tramo.evento_id,
+        tramo.porcentaje_minimo,
+        tramo.premio,
         DEMO_SEED_TIMESTAMP,
       );
     }

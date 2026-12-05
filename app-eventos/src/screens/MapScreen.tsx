@@ -22,6 +22,7 @@ import { SupabaseMapDataSource } from '../sync/supabaseMapDataSource';
 import NotificationCenter from '../components/NotificationCenter';
 import SelectorExpositor from '../components/SelectorExpositor';
 import type { MiembroEvento } from '../domain/eventos/membresia';
+import { puedeGestionarEvento } from '../domain/eventos/permisosEvento';
 import { expositoresDelEvento, resumenReto } from '../domain/retos/expositor';
 import { puedeEditarReto, type RetoStand } from '../domain/retos/reto';
 import { RetoRepository } from '../database/RetoRepository';
@@ -135,16 +136,7 @@ export default function MapScreen() {
   const mapStands = snapshot?.stands ?? [];
   const mapZones = snapshot?.zones ?? [];
   const activeEvent = events.find((event) => event.id === activeEventId) ?? null;
-  const staff = Boolean(
-    activeEvent &&
-      activeEvent.finalizado_at === null &&
-      activeEvent.deleted_at === null &&
-      perfil &&
-      ((perfil.rol === 'ADMIN' && activeEvent.organizador_id === perfil.id) ||
-        (perfil.rol === 'USER' &&
-          perfil.evento?.rol === 'STAFF' &&
-          perfil.evento.id === activeEvent.id)),
-  );
+  const staff = activeEvent !== null && puedeGestionarEvento(perfil, activeEvent);
   const organizer = Boolean(
     activeEvent && perfil?.rol === 'ADMIN' && activeEvent.organizador_id === perfil.id,
   );

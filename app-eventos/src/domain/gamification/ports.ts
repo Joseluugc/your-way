@@ -183,7 +183,11 @@ export interface RemoteFactionScoreRow {
  */
 export interface GamificationRemotePort {
   uploadAttendeeFactions(rows: readonly AttendeeFaction[]): Promise<void>;
-  uploadUserStamps(rows: readonly PassportStamp[]): Promise<void>;
+  /**
+   * Sellos (Spec 12, US-12.7): `ON CONFLICT (user_id, stand_id) DO NOTHING`. Sin `evento_id`
+   * fiable: lo corrige un trigger a partir del estand. El premio de salida los cuenta en el servidor.
+   */
+  uploadUserStamps(rows: readonly PassportStamp[]): Promise<UploadResult>;
   /** Solo actualiza filas remotas que siguen en `PENDING`. */
   updateStampTrivia(rows: readonly StampTriviaUpdate[]): Promise<void>;
   /** Sin `evento_id`: lo fija un trigger del servidor a partir del estand (Spec 14a). */
@@ -214,11 +218,12 @@ export interface GamificationRemotePort {
 }
 
 /**
- * Parte del servidor que usa hoy `syncGamification`: valoraciones (Spec 14a), intentos de reto
- * (Spec 13) y logros configurables conseguidos (Spec 12).
+ * Parte del servidor que usa hoy `syncGamification`: sellos y logros configurables conseguidos
+ * (Spec 12), valoraciones (Spec 14a) e intentos de reto (Spec 13).
  */
 export type RatingsRemotePort = Pick<
   GamificationRemotePort,
+  | 'uploadUserStamps'
   | 'uploadStandRatings'
   | 'uploadEventRatings'
   | 'uploadRetoIntentos'

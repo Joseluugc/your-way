@@ -4,12 +4,18 @@ import type {
   RemoteStandRankingRow,
   UploadResult,
 } from '../domain/gamification/ports';
-import type { StandRating, UserAchievement, UUID } from '../domain/gamification/types';
+import type {
+  PassportStamp,
+  StandRating,
+  UserAchievement,
+  UUID,
+} from '../domain/gamification/types';
 import type { RetoIntento } from '../domain/retos/sincronizacion';
 import { supabase } from '../lib/supabase';
 
 /**
- * Adaptador Supabase de las valoraciones (Spec 14a, US-14a.2 y US-14a.3).
+ * Adaptador Supabase de la gamificación: sellos (Spec 12), valoraciones (Spec 14a, US-14a.2 y
+ * US-14a.3), intentos de reto (Spec 13) y logros conseguidos (Spec 12).
  *
  * Subida: `upsert(…, { onConflict: <clave natural>, ignoreDuplicates: true })`, que equivale a
  * `INSERT … ON CONFLICT DO NOTHING`: repetirla tras un fallo no duplica nada. Nunca envía
@@ -31,7 +37,7 @@ interface ErrorRemoto {
   message: string;
 }
 
-type Tabla = 'stand_ratings' | 'event_ratings' | 'reto_intentos' | 'user_achievements';
+type Tabla = 'user_stamps' | 'stand_ratings' | 'event_ratings' | 'reto_intentos' | 'user_achievements';
 
 async function upsertIgnorandoDuplicados(
   tabla: Tabla,
@@ -78,6 +84,22 @@ async function subir<T extends { id: UUID }>(
   }
   return resultado;
 }
+
+/**
+ * Sello (Spec 12). `evento_id` lo corrige un trigger a partir del estand; se envía porque es
+ * `NOT NULL`.
+ */
+const aPayloadSello = (fila: PassportStamp) => ({
+  id: fila.id,
+  user_id: fila.user_id,
+  stand_id: fila.stand_id,
+  evento_id: fila.evento_id,
+  scanned_at: fila.scanned_at,
+  zone_level_at_scan: fila.zone_level_at_scan,
+  applied_multiplier: fila.applied_multiplier,
+  trivia_result: fila.trivia_result,
+  trivia_answered_at: fila.trivia_answered_at,
+});
 
 const aPayloadStand = (fila: StandRating) => ({
   id: fila.id,
@@ -142,6 +164,9 @@ function aFilaRanking(fila: Record<string, unknown>): RemoteStandRankingRow {
 }
 
 export const supabaseRatingsRemote: RatingsRemotePort = {
+  // Un sello del mismo estand subido con otro id (reinstalación) se ignora por la clave natural.
+  uploadUserStamps: (rows) => subir('user_stamps', 'user_id,stand_id', rows, aPayloadSello),
+
   uploadStandRatings: (rows) => subir('stand_ratings', 'user_id,stand_id', rows, aPayloadStand),
 
   uploadEventRatings: (rows) => subir('event_ratings', 'evento_id,user_id', rows, aPayloadEvento),

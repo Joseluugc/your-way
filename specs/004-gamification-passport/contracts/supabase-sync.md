@@ -6,7 +6,7 @@ Lo implementa `src/sync/supabaseGamificationRemote.ts` (`supabaseRatingsRemote`,
 
 ## Disparo y serialización
 
-- Se lanza al montar `GamificationProvider` (y al cambiar de perfil o de evento), al pasar de offline a online (`useConexion`) y tras cada valoración si hay red (`useGamification().sincronizarValoraciones`, lo llama la Spec 14b).
+- Se lanza al montar `GamificationProvider` (y al cambiar de perfil o de evento), al pasar de offline a online (`useConexion`) y, si hay red, tras cada sello y cada valoración (`useGamification().sincronizar`). Sube primero los sellos (`user_stamps`, `ON CONFLICT (user_id, stand_id) DO NOTHING`), porque el premio de salida de la Spec 12 los cuenta en el servidor.
 - El contexto sale de `PerfilActivo` (`contextoSyncGamification`): un `USER` usa su evento; un `ADMIN`, su evento activo de la tabla local `eventos` (organizador).
 - Una sola ejecución a la vez; si se pide otra mientras corre, se repite al terminar (mismo patrón que `syncEventos` en `src/sync/eventosSync.ts`).
 - Antes de nada llama a `ensureSession()` (`src/lib/supabase.ts`).

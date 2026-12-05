@@ -148,9 +148,10 @@ export class InMemoryRemote {
     this.#insertIgnoringDuplicates('attendee_factions', rows, (row) => `${row.user_id}|${row.evento_id}`);
   }
 
+  /** Único por `(user_id, stand_id)`; el duplicado de otro móvil cuenta como confirmado. */
   async uploadUserStamps(rows) {
     this.#enter('uploadUserStamps', rows);
-    this.#insertIgnoringDuplicates('user_stamps', rows, (row) => `${row.user_id}|${row.stand_id}`);
+    return this.#uploadRatings('user_stamps', rows, (row) => `${row.user_id}|${row.stand_id}`);
   }
 
   async updateStampTrivia(rows) {

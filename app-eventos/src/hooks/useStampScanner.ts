@@ -36,7 +36,7 @@ export interface RetoPendiente {
 export function useStampScanner() {
   const database = useSQLiteContext();
   const { perfil } = useAuth();
-  const { bus } = useGamification();
+  const { bus, sincronizar } = useGamification();
   const { reader } = useNfcReader();
   const mounted = useRef(true);
 
@@ -81,6 +81,8 @@ export function useStampScanner() {
     setRetoPendiente(null);
     try {
       const outcome = await processStampScan(deps, { userId, eventoId });
+      // El sello ya está en SQLite: se sube en cuanto haya red (Spec 12, premio de salida).
+      if (outcome.kind === 'NEW_STAMP') sincronizar();
       if (!mounted.current) return;
       const next = describeStampScan(outcome);
       setResult(next);
@@ -102,7 +104,7 @@ export function useStampScanner() {
     } finally {
       if (mounted.current) setScanning(false);
     }
-  }, [deps, userId, eventoId, scanning, bus]);
+  }, [deps, userId, eventoId, scanning, bus, sincronizar]);
 
   const cancel = useCallback(() => {
     void reader.cancel();

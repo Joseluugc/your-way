@@ -71,12 +71,18 @@ export type DoorAccessResult =
     /** No se pudo leer la etiqueta. */
     | { kind: 'READ_FAILED'; reason: NfcReadFailureReason };
 
-/** Lee una pulsera y procesa la entrada o la salida en la zona indicada. */
-export async function processDoorScan(
-    deps: DoorAccessDependencies,
-    zone: DoorZone,
-    action: AccessAction,
-): Promise<DoorAccessResult> {
+/** Resultado de leer una pulsera: la persona o por qué no se pudo identificar. */
+export type WristbandReadResult =
+    | { kind: 'WRISTBAND'; user: DoorUser }
+    | Extract<DoorAccessResult, { kind: 'NOT_A_WRISTBAND' | 'UNKNOWN_WRISTBAND' | 'CANCELLED' | 'READ_FAILED' }>;
+
+/**
+ * Lee una etiqueta e identifica a la persona de la pulsera. La usan el control de puertas y el
+ * escaneo de salida de premios (Spec 12, US-12.7).
+ */
+export async function readWristband(
+    deps: Pick<DoorAccessDependencies, 'reader' | 'tags' | 'users'>,
+): Promise<WristbandReadResult> {
     let uid: string;
     try {
         uid = (await deps.reader.readTag()).uid;
@@ -94,9 +100,20 @@ export async function processDoorScan(
     }
 
     const user = await deps.users.findUserById(resolution.tag.userId);
-    if (!user) {
-        return { kind: 'UNKNOWN_WRISTBAND' };
+    return user ? { kind: 'WRISTBAND', user } : { kind: 'UNKNOWN_WRISTBAND' };
+}
+
+/** Lee una pulsera y procesa la entrada o la salida en la zona indicada. */
+export async function processDoorScan(
+    deps: DoorAccessDependencies,
+    zone: DoorZone,
+    action: AccessAction,
+): Promise<DoorAccessResult> {
+    const lectura = await readWristband(deps);
+    if (lectura.kind !== 'WRISTBAND') {
+        return lectura;
     }
+    const { user } = lectura;
 
     try {
         if (action === 'ENTRY') {

@@ -11,6 +11,7 @@ import {
   type RetoSincronizable,
 } from '../domain/retos/sincronizacion';
 import type { LogroSincronizable } from '../domain/gamification/logrosEvento';
+import type { TramoSincronizable } from '../domain/gamification/premios';
 import { ensureSession, supabase } from '../lib/supabase';
 
 const PAGE_SIZE = 500;
@@ -21,7 +22,7 @@ const USER_ROLES: readonly UserRole[] = ['ATTENDEE', 'VIP', 'STAFF', 'EXHIBITOR'
 export class SupabaseMapDataSource implements MapRemoteDataSource {
   async fetchSnapshot(): Promise<RemoteMapSnapshot> {
     await requireSession();
-    const [standRows, zoneRows, accessLogRows, standRetos, logros] = await Promise.all([
+    const [standRows, zoneRows, accessLogRows, standRetos, logros, tramos] = await Promise.all([
       fetchTableRows(
         'stands',
         'id, name, owner_id, map_x, map_y, evento_id, zone_id, creado_por, deleted_at',
@@ -33,6 +34,7 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
       fetchTableRows('access_logs', 'id, zone_id, action, timestamp'),
       fetchStandRetos(),
       fetchLogros(),
+      fetchTramos(),
     ]);
     const stands = standRows.map(parseStand);
     const accessLogs = accessLogRows.map(parseAccessLog);
@@ -50,7 +52,42 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
       users: await fetchReferencedUsers(userIds),
       ...(standRetos === undefined ? {} : { stand_retos: standRetos }),
       ...(logros === undefined ? {} : { event_achievements: logros }),
+      ...(tramos === undefined ? {} : { prize_tiers: tramos }),
     };
+  }
+
+  /**
+   * Spec 12 (TASK-44): primero los quitados y después el resto, uno a uno, para que la unicidad
+   * remota `(evento_id, porcentaje_minimo)` de los activos no rechace un cambio válido. Un tramo
+   * que repite el porcentaje de otro activo en el servidor (`23505`, lo creó otro móvil) se
+   * devuelve como rechazado y sigue `PENDING`. No envía `updated_at`: lo fija el trigger.
+   */
+  async upsertTramos(tramos: readonly TramoSincronizable[]): Promise<readonly string[]> {
+    if (tramos.length === 0) return [];
+    await requireSession();
+    const fila = ({ id, evento_id, porcentaje_minimo, premio, deleted_at }: TramoSincronizable) => ({
+      id,
+      evento_id,
+      porcentaje_minimo,
+      premio,
+      deleted_at,
+    });
+    const quitados = tramos.filter((tramo) => tramo.deleted_at !== null);
+    if (quitados.length > 0) {
+      const { error } = await supabase.from('prize_tiers').upsert(quitados.map(fila), { onConflict: 'id' });
+      if (error) throw new Error(`No se pudieron sincronizar los tramos de premio: ${error.message}`);
+    }
+    const rechazados: string[] = [];
+    for (const tramo of tramos.filter((t) => t.deleted_at === null)) {
+      const { error } = await supabase.from('prize_tiers').upsert(fila(tramo), { onConflict: 'id' });
+      if (error?.code === '23505') {
+        console.warn(`Otro tramo del servidor ya usa el ${tramo.porcentaje_minimo} %: el tramo local sigue pendiente.`);
+        rechazados.push(tramo.id);
+      } else if (error) {
+        throw new Error(`No se pudieron sincronizar los tramos de premio: ${error.message}`);
+      }
+    }
+    return rechazados;
   }
 
   /** Spec 12: upsert por `id`. No envía `updated_at`: lo fija el trigger del servidor. */
@@ -326,6 +363,65 @@ async function fetchLogros(): Promise<LogroSincronizable[] | undefined> {
     }
     if (page.length < PAGE_SIZE) return logros;
   }
+}
+
+/**
+ * Tramos de premio visibles para quien sincroniza (Spec 12, TASK-44). `undefined` si el servidor
+ * aún no tiene `prize_tiers` (migración 0016). Una fila inválida se omite con un aviso.
+ */
+async function fetchTramos(): Promise<TramoSincronizable[] | undefined> {
+  const tramos: TramoSincronizable[] = [];
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('prize_tiers')
+      .select('id, evento_id, porcentaje_minimo, premio, updated_at, deleted_at')
+      .order('id', { ascending: true })
+      .range(offset, offset + PAGE_SIZE - 1);
+    if (error) {
+      if (TABLA_INEXISTENTE.has(error.code)) {
+        console.warn('prize_tiers no existe en el servidor: se omiten los tramos de premio (migración 0016).');
+        return undefined;
+      }
+      throw new Error(`No se pudo sincronizar la tabla prize_tiers: ${error.message}`);
+    }
+    const page: unknown = data;
+    if (!Array.isArray(page)) {
+      throw new Error('La respuesta remota de prize_tiers no tiene el formato esperado.');
+    }
+    for (const row of page) {
+      const tramo = parseTramo(row);
+      if (tramo) tramos.push(tramo);
+      else console.warn('Se omite un tramo de premio remoto con datos inválidos.');
+    }
+    if (page.length < PAGE_SIZE) return tramos;
+  }
+}
+
+function parseTramo(value: unknown): TramoSincronizable | null {
+  if (
+    !isRecord(value) ||
+    !isUuid(value.id) ||
+    !isUuid(value.evento_id) ||
+    typeof value.porcentaje_minimo !== 'number' ||
+    !Number.isInteger(value.porcentaje_minimo) ||
+    value.porcentaje_minimo < 0 ||
+    value.porcentaje_minimo > 100 ||
+    typeof value.premio !== 'string' ||
+    value.premio.trim().length === 0 ||
+    typeof value.updated_at !== 'string' ||
+    !isNullableTimestamp(value.updated_at) ||
+    !isNullableTimestamp(value.deleted_at)
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    evento_id: value.evento_id,
+    porcentaje_minimo: value.porcentaje_minimo,
+    premio: value.premio,
+    updated_at: value.updated_at,
+    deleted_at: value.deleted_at,
+  };
 }
 
 function parseLogro(value: unknown): LogroSincronizable | null {

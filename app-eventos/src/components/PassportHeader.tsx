@@ -27,7 +27,10 @@ export default function PassportHeader({ xpTotal, progreso }: PassportHeaderProp
       <View
         accessibilityRole="progressbar"
         accessibilityLabel="Progreso del pasaporte"
-        accessibilityValue={{ min: 0, max: 100, now: progreso.porcentaje, text: texto }}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progreso.porcentaje}
+        aria-valuetext={texto}
         style={styles.barra}
       >
         <View style={[styles.relleno, { width: `${progreso.porcentaje}%` }]} />

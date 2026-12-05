@@ -278,7 +278,7 @@ test('[US-12.5] la migración nº 21 conserva las insignias y admite logros conf
         ('a1000000-0000-4000-8000-000000000002', '${ANA}', '${EVENTO}', 'CRITICO_ORO', '${NOW}', 0);
     `);
     await runMigrations(temp.database);
-    assert.equal(temp.sqlite.prepare('PRAGMA user_version').get().user_version, 20);
+    assert.ok(temp.sqlite.prepare('PRAGMA user_version').get().user_version >= 20);
     assert.deepEqual(
       temp.sqlite
         .prepare('SELECT code, achievement_id, synced FROM user_achievements ORDER BY id')

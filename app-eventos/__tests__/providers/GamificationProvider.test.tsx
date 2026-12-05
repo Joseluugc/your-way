@@ -47,9 +47,9 @@ const ANA: PerfilActivo = {
 };
 
 function BotonValorar() {
-  const { sincronizarValoraciones } = useGamification();
+  const { sincronizar } = useGamification();
   return (
-    <Pressable accessibilityRole="button" onPress={sincronizarValoraciones}>
+    <Pressable accessibilityRole="button" onPress={sincronizar}>
       <Text>Valorar</Text>
     </Pressable>
   );
@@ -113,7 +113,7 @@ describe('[US-14a.2] GamificationProvider lanza la sincronización de valoracion
     expect(mockSync).toHaveBeenCalledTimes(2);
   });
 
-  it('sincronizarValoraciones (tras valorar) solo lanza si hay conexión', async () => {
+  it('sincronizar (tras valorar) solo lanza si hay conexión', async () => {
     await montar();
     await waitFor(() => expect(mockSync).toHaveBeenCalledTimes(1));
 

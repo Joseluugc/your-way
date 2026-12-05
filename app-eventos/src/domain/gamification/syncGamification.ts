@@ -1,6 +1,6 @@
 /**
- * Sincronización de la gamificación con Supabase (Spec 14a, US-14a.2 y US-14a.3). Por ahora
- * solo las valoraciones: sube `stand_ratings` y `event_ratings` pendientes, baja la media de cada
+ * Sincronización de la gamificación con Supabase (Spec 14a, US-14a.2 y US-14a.3). Sube los
+ * sellos (Spec 12: el premio de salida los cuenta en el servidor) y las valoraciones: sube `stand_ratings` y `event_ratings` pendientes, baja la media de cada
  * estand del evento activo a `ranking_cache` y, en el móvil del ADMIN organizador, las
  * valoraciones de su evento. También sube los intentos de reto cerrados (Spec 13), que no se bajan,
  * y los logros conseguidos (Spec 12, US-12.5): los sube cualquier móvil (el del STAFF de la puerta
@@ -33,6 +33,7 @@ export interface SyncGamificationContext {
 export interface SyncGamificationDeps {
   repository: Pick<
     GamificationRepositoryPort,
+    | 'listPendingStamps'
     | 'listPendingRatings'
     | 'listPendingEventRatings'
     | 'listPendingRetoIntentos'
@@ -102,7 +103,12 @@ export function createSyncGamification(
       return { ...resultado, sinSesion: true };
     }
 
-    // Subida: primero los estands y después el evento.
+    // Sellos (Spec 12): el premio de salida (`entregar_premio`) los cuenta en el servidor.
+    const sellos = await deps.repository.listPendingStamps();
+    if (sellos.length > 0) {
+      await aplicarSubida('user_stamps', await deps.remote.uploadUserStamps(sellos), resultado);
+    }
+    // Valoraciones: primero los estands y después el evento.
     const standRatings = await deps.repository.listPendingRatings();
     if (standRatings.length > 0) {
       await aplicarSubida('stand_ratings', await deps.remote.uploadStandRatings(standRatings), resultado);
@@ -146,18 +152,20 @@ export function createSyncGamification(
   async function aplicarSubida(
     table: Extract<
       SyncableGamificationTable,
-      'stand_ratings' | 'event_ratings' | 'reto_intentos' | 'user_achievements'
+      'user_stamps' | 'stand_ratings' | 'event_ratings' | 'reto_intentos' | 'user_achievements'
     >,
     upload: UploadResult,
     resultado: SyncGamificationResult,
   ): Promise<void> {
     for (const { id, code } of upload.discarded) {
       const fila =
-        table === 'reto_intentos'
-          ? `Intento ${id} de ${table} rechazado`
-          : table === 'user_achievements'
-            ? `Logro ${id} de ${table} rechazado`
-            : `Valoración ${id} de ${table} rechazada`;
+        table === 'user_stamps'
+          ? `Sello ${id} de ${table} rechazado`
+          : table === 'reto_intentos'
+            ? `Intento ${id} de ${table} rechazado`
+            : table === 'user_achievements'
+              ? `Logro ${id} de ${table} rechazado`
+              : `Valoración ${id} de ${table} rechazada`;
       warn(`${fila} por el servidor (${code}); se descarta.`);
     }
     await deps.repository.markSynced(table, [

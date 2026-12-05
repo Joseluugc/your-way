@@ -347,3 +347,57 @@ test('[US-13.4] un intento rechazado por RLS se descarta con aviso', async () =>
     assert.match(avisos[0], /^Intento .* rechazado por el servidor \(42501\)/);
   });
 });
+// Spec 12 (US-12.7): el premio de salida cuenta los sellos del servidor, así que se suben.
+function sellar(sqlite, n, { user = ANA, stand = STAND_A } = {}) {
+  sqlite
+    .prepare(
+      `INSERT INTO user_stamps (id, user_id, stand_id, evento_id, scanned_at, zone_level_at_scan,
+         applied_multiplier, trivia_result, trivia_answered_at, synced)
+       VALUES (?, ?, ?, ?, ?, NULL, 1, 'SKIPPED', NULL, 0)`,
+    )
+    .run(id('3', n), user, stand, EVENTO, `2026-12-04T08:0${n}:00.000Z`);
+  return id('3', n);
+}
+
+test('[US-12.7] sube los sellos pendientes antes que el resto y no los repite', async () => {
+  await withSync(async ({ sync, remote, sqlite }) => {
+    const s1 = sellar(sqlite, 1);
+    const s2 = sellar(sqlite, 2, { stand: STAND_B });
+    valorarStand(sqlite, 1);
+
+    const resultado = await sync(ASISTENTE);
+
+    assert.deepEqual(synced(sqlite, 'user_stamps'), { [s1]: 1, [s2]: 1 });
+    assert.equal(resultado.subidas, 3);
+    const orden = remote.calls.map((c) => c.method).filter((m) => m.startsWith('upload'));
+    assert.deepEqual(orden, ['uploadUserStamps', 'uploadStandRatings']);
+    const subido = remote.rows('user_stamps').find((f) => f.id === s1);
+    assert.equal(subido.trivia_result, 'SKIPPED');
+    assert.ok(!('synced' in subido));
+
+    await sync(ASISTENTE);
+    assert.equal(llamadas(remote, 'uploadUserStamps'), 1);
+  });
+});
+
+test('[US-12.7] el mismo sello subido con otro id cuenta como confirmado; uno rechazado se descarta', async () => {
+  const remote = new InMemoryRemote();
+  await remote.uploadUserStamps([
+    { id: id('9', 1), user_id: ANA, stand_id: STAND_A, evento_id: EVENTO, scanned_at: NOW },
+  ]);
+  await withSync(
+    async ({ sync, sqlite, avisos }) => {
+      const duplicado = sellar(sqlite, 1);
+      const ajeno = sellar(sqlite, 2, { user: LUIS, stand: STAND_B });
+      remote.rejectRow(ajeno, '42501');
+
+      const resultado = await sync(ASISTENTE);
+
+      assert.deepEqual(synced(sqlite, 'user_stamps'), { [duplicado]: 1, [ajeno]: 1 });
+      assert.equal(remote.rows('user_stamps').length, 1);
+      assert.equal(resultado.descartadas, 1);
+      assert.match(avisos[0], /^Sello .* rechazado por el servidor \(42501\)/);
+    },
+    { remote },
+  );
+});

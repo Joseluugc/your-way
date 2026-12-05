@@ -195,7 +195,7 @@ test('[US-06.1] si el seed de la demo ya existía, las filas antiguas se fusiona
       }
     };
     insert('users', DEMO_USERS);
-    insert('zones', DEMO_ZONES);
+    insert('zones', DEMO_ZONES.map(({ id, name, max_capacity, required_role }) => ({ id, name, max_capacity, required_role })));
     insert('stands', DEMO_STANDS);
     insert('nfc_tags', DEMO_NFC_TAGS);
     temp.sqlite.exec(`

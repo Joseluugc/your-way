@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
+import ValorarStandModal from '../components/ValorarStandModal';
 import MinijuegoReto from '../components/minijuegos/MinijuegoReto';
 import { textoLogrosConseguidos } from '../domain/nfc/stampScan';
 import { condicionReto } from '../domain/retos/condicion';
@@ -26,6 +27,10 @@ export default function RetoStandScreen() {
   const { standId } = useLocalSearchParams<{ standId?: string }>();
   const reto = useRetoStand(typeof standId === 'string' ? standId : null);
   const { fase } = reto;
+  // Tras superar el reto con un sello nuevo se ofrece valorar el estand, como en el escáner (TASK-53).
+  // La valoración pide la sincronización (`useGamification().useCases.submitStandRating`).
+  const [valoracionCerrada, setValoracionCerrada] = useState(false);
+  const standParaValorar = fase.fase === 'superado' && fase.selloNuevo && !valoracionCerrada ? fase.stand : null;
 
   const salir = () => {
     void reto.salir().finally(volver);
@@ -122,8 +127,7 @@ export default function RetoStandScreen() {
               Has conseguido el sello de {fase.stand.name}.{fase.xp !== null ? ` +${fase.xp} XP.` : ''}
               {textoLogrosConseguidos(fase.logros)}
             </Text>
-            {/* TASK-53 (Spec 14b): aquí se abrirá `ValorarStandModal` con `fase.stand`. Hasta
-                entonces, el estand queda «sin valorar» en el pasaporte. */}
+            <ValorarStandModal stand={standParaValorar} onCerrar={() => setValoracionCerrada(true)} />
             <Boton etiqueta="Volver al escáner" principal onPress={volver} />
           </View>
         ) : null}

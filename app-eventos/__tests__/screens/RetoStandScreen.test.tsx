@@ -67,6 +67,10 @@ jest.mock('../../src/lib/haptics', () => ({ playHaptic: jest.fn(async () => unde
 jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
 const mockSincronizar = jest.fn();
 const mockPublish = jest.fn();
+// En la app, `submitStandRating` guarda y llama a `sincronizar()` (GamificationProvider).
+const mockSubmitStandRating = jest.fn(async (_input: { standId: string; score: number }) => {
+  mockSincronizar();
+});
 // Avisos `HapticFeedbackRequested` publicados (Spec 13, US-13.7).
 const avisosHapticos = () =>
   mockPublish.mock.calls.filter(([nombre]) => nombre === 'HapticFeedbackRequested').map(([, payload]) => payload);
@@ -74,6 +78,7 @@ jest.mock('../../src/providers/GamificationProvider', () => ({
   useGamification: () => ({
     bus: { publish: mockPublish, subscribe: () => () => undefined },
     sincronizar: mockSincronizar,
+    useCases: { submitStandRating: mockSubmitStandRating },
   }),
 }));
 jest.mock('../../src/database/RetoRepository', () => ({
@@ -163,6 +168,40 @@ describe('[US-13.3] pantalla del reto del estand', () => {
     expect(avisosHapticos()).toEqual([expect.objectContaining({ v: 1, kind: 'STAMP_SUCCESS' })]);
   });
 
+  it('[US-14b.2] tras «¡Reto superado!» ofrece valorar el estand y sincroniza al valorar', async () => {
+    await render(<RetoStandScreen />);
+    await screen.findByRole('button', { name: 'Empezar' });
+    await pulsar('Empezar');
+    await pulsar('4');
+    await pulsar('Azul');
+
+    expect(await screen.findByText('¿Qué te ha parecido este estand?')).toBeTruthy();
+    await pulsar('4 estrellas');
+    await pulsar('Enviar');
+
+    expect(mockSubmitStandRating).toHaveBeenCalledWith(
+      expect.objectContaining({ standId: STAND.id, eventoId: EVENTO, score: 4 }),
+    );
+    // Una por el sello y otra por la valoración.
+    expect(mockSincronizar).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('¿Qué te ha parecido este estand?')).toBeNull();
+    expect(screen.getByText('¡Reto superado!')).toBeTruthy();
+  });
+
+  it('[US-14b.2] «Ahora no» cierra la valoración sin guardarla', async () => {
+    await render(<RetoStandScreen />);
+    await screen.findByRole('button', { name: 'Empezar' });
+    await pulsar('Empezar');
+    await pulsar('4');
+    await pulsar('Azul');
+
+    await screen.findByText('¿Qué te ha parecido este estand?');
+    await pulsar('Ahora no');
+
+    expect(screen.queryByText('¿Qué te ha parecido este estand?')).toBeNull();
+    expect(mockSubmitStandRating).not.toHaveBeenCalled();
+  });
+
   it('[US-13.7] reto superado con el estand ya sellado (carrera) no anuncia el sello', async () => {
     mockCompletarReto.mockImplementationOnce(async (input: { intentoId: string }) => {
       await mockCerrarIntento(input.intentoId, { resultado: 'SUPERADO' });
@@ -176,6 +215,8 @@ describe('[US-13.3] pantalla del reto del estand', () => {
 
     expect(await screen.findByText('¡Reto superado!')).toBeTruthy();
     expect(avisosHapticos()).toEqual([]);
+    // Ya estaba sellado: no se ofrece valorarlo otra vez.
+    expect(screen.queryByText('¿Qué te ha parecido este estand?')).toBeNull();
   });
 
   it('cuestionario fallado: cierra el intento y ofrece jugar otra vez', async () => {

@@ -41,13 +41,23 @@ async function conBase(prueba) {
 }
 
 /** Sello de `user_stamps` (la tabla que escribe el escáner). */
-function sellar(sqlite, n, userId, standId, eventoId) {
+function sellar(sqlite, n, userId, standId, eventoId, synced = 0) {
   sqlite
     .prepare(
-      `INSERT INTO user_stamps (id, user_id, stand_id, evento_id, scanned_at, applied_multiplier, trivia_result)
-       VALUES (?, ?, ?, ?, '2026-12-05T10:00:00Z', 1, 'SKIPPED')`,
+      `INSERT INTO user_stamps (id, user_id, stand_id, evento_id, scanned_at, applied_multiplier, trivia_result, synced)
+       VALUES (?, ?, ?, ?, '2026-12-05T10:00:00Z', 1, 'SKIPPED', ?)`,
     )
-    .run(`99999999-0000-4000-8000-${String(n).padStart(12, '0')}`, userId, standId, eventoId);
+    .run(`99999999-0000-4000-8000-${String(n).padStart(12, '0')}`, userId, standId, eventoId, synced);
+}
+
+/** Fila de `ranking_cache` bajada de la RPC `ranking_stands` (cuenta los sellos del servidor). */
+function cachear(sqlite, standId, stampCount) {
+  sqlite
+    .prepare(
+      `INSERT INTO ranking_cache (evento_id, stand_id, score, rating_count, average, stamp_count)
+       VALUES (?, ?, 0, 0, NULL, ?)`,
+    )
+    .run(DEMO_EVENTO.id, standId, stampCount);
 }
 
 test('[US-01.3] sin evento activo el Resumen está vacío', async () => {
@@ -109,6 +119,28 @@ test('[US-01.3] SELLOS cuenta user_stamps del evento, en total y por estand', as
     assert.equal(porStand(DEMO_STANDS[1].id), antesPorStand(DEMO_STANDS[1].id) + 2);
     assert.equal(porStand(DEMO_STANDS[2].id), antesPorStand(DEMO_STANDS[2].id));
     assert.equal((await repository.getStats(OTRO_EVENTO)).totalStamps, 1);
+  });
+});
+
+test('[US-01.3] SELLOS usa el recuento del servidor más los sellos de este móvil sin subir', async () => {
+  await conBase(async ({ sqlite, repository }) => {
+    // En el servidor hay 3 sellos en AI & Data Lab (de otros móviles) y 1 en Tech Solutions.
+    for (const stand of DEMO_STANDS) cachear(sqlite, stand.id, 0);
+    sqlite.prepare('UPDATE ranking_cache SET stamp_count = 3 WHERE stand_id = ?').run(DEMO_STANDS[1].id);
+    sqlite.prepare('UPDATE ranking_cache SET stamp_count = 1 WHERE stand_id = ?').run(DEMO_STANDS[0].id);
+    // Este móvil: uno ya subido (incluido en el recuento), uno rechazado y descartado (synced = 1,
+    // no está en el servidor) y uno pendiente de subir.
+    sellar(sqlite, 1, DEMO_USERS[0].id, DEMO_STANDS[1].id, DEMO_EVENTO.id, 1);
+    sellar(sqlite, 2, DEMO_USERS[1].id, DEMO_STANDS[2].id, DEMO_EVENTO.id, 1);
+    sellar(sqlite, 3, DEMO_USERS[2].id, DEMO_STANDS[0].id, DEMO_EVENTO.id, 0);
+
+    const stats = await repository.getStats(DEMO_EVENTO.id);
+
+    const porStand = (id) => stats.stands.find((stand) => stand.id === id)?.stampCount;
+    assert.equal(porStand(DEMO_STANDS[1].id), 3);
+    assert.equal(porStand(DEMO_STANDS[2].id), 0);
+    assert.equal(porStand(DEMO_STANDS[0].id), 2);
+    assert.equal(stats.totalStamps, stats.stands.reduce((total, stand) => total + stand.stampCount, 0));
   });
 });
 

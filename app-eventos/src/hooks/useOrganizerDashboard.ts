@@ -19,6 +19,8 @@ const TABLAS_RESUMEN: ReadonlySet<string> = new Set([
   'users',
   'user_stamps',
   'leads',
+  // Recuento de sellos del servidor (ranking).
+  'ranking_cache',
 ]);
 
 /** Estadísticas locales del Resumen del evento `eventoId` (vacías si es `null`). */

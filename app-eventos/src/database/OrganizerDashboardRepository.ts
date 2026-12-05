@@ -66,7 +66,8 @@ const EMPTY_STATS: OrganizerDashboardStats = {
  * Estadísticas locales del Resumen de un evento. La base local guarda datos de todos los eventos
  * que ha visto el dispositivo, así que todo se filtra por `evento_id` (directo, o con un join con
  * `zones` en los accesos y con `users` en los leads) y sin las filas borradas. Los sellos son los
- * de `user_stamps` (la tabla antigua `stamps` ya no se escribe). Las valoraciones no se leen aquí:
+ * de `user_stamps` del servidor más los pendientes de este móvil (la tabla antigua `stamps` ya no
+ * se escribe). Las valoraciones no se leen aquí:
  * el ranking de stands sale de `IRankingProjectionPort` (Spec 14b, US-14b.6).
  */
 export class OrganizerDashboardRepository {
@@ -79,7 +80,7 @@ export class OrganizerDashboardRepository {
   async getStats(eventoId: string | null): Promise<OrganizerDashboardStats> {
     if (!eventoId) return EMPTY_STATS;
 
-    const [roleRows, standRows, zones, accessLogs, leadCount, stampCount] = await Promise.all([
+    const [roleRows, standRows, zones, accessLogs, leadCount] = await Promise.all([
       this.database.getAllAsync<RoleCountRow>(
         `SELECT role, COUNT(*) AS total
          FROM users
@@ -87,20 +88,30 @@ export class OrganizerDashboardRepository {
          GROUP BY role`,
         eventoId,
       ),
+      // Sellos por estand: los del servidor (`ranking_cache.stamp_count`, de la RPC `ranking_stands`,
+      // que cuenta `user_stamps` de todo el evento) más los de este móvil aún sin subir. Los sellos
+      // de otros móviles no se bajan nunca. Sin caché del estand (aún sin sincronizar), los locales.
       this.database.getAllAsync<StandSummaryRow>(
         `SELECT
            stands.id,
            stands.name,
-           COALESCE(stamp_counts.total, 0) AS stamp_count
+           CASE
+             WHEN ranking_cache.stand_id IS NOT NULL
+               THEN ranking_cache.stamp_count + COALESCE(locales.pendientes, 0)
+             ELSE COALESCE(locales.total, 0)
+           END AS stamp_count
          FROM stands
+         LEFT JOIN ranking_cache
+           ON ranking_cache.evento_id = ? AND ranking_cache.stand_id = stands.id
          LEFT JOIN (
-           SELECT stand_id, COUNT(*) AS total
+           SELECT stand_id, COUNT(*) AS total, SUM(synced = 0) AS pendientes
            FROM user_stamps
            WHERE evento_id = ?
            GROUP BY stand_id
-         ) AS stamp_counts ON stamp_counts.stand_id = stands.id
+         ) AS locales ON locales.stand_id = stands.id
          WHERE stands.evento_id = ? AND stands.deleted_at IS NULL
          ORDER BY stands.name COLLATE NOCASE`,
+        eventoId,
         eventoId,
         eventoId,
       ),
@@ -128,15 +139,6 @@ export class OrganizerDashboardRepository {
          WHERE users.evento_id = ? AND leads.deleted_at IS NULL`,
         eventoId,
       ),
-      // Sellos de stands activos del evento, como el contador por estand.
-      this.database.getFirstAsync<CountRow>(
-        `SELECT COUNT(*) AS total
-         FROM user_stamps
-         JOIN stands ON stands.id = user_stamps.stand_id
-         WHERE user_stamps.evento_id = ? AND stands.evento_id = ? AND stands.deleted_at IS NULL`,
-        eventoId,
-        eventoId,
-      ),
     ]);
     const usersByRole = USER_ROLES.map((role) => ({
       role,
@@ -146,7 +148,7 @@ export class OrganizerDashboardRepository {
     return {
       totalUsers: usersByRole.reduce((total, row) => total + row.total, 0),
       totalLeads: leadCount?.total ?? 0,
-      totalStamps: stampCount?.total ?? 0,
+      totalStamps: standRows.reduce((total, row) => total + row.stamp_count, 0),
       totalStands: standRows.length,
       usersByRole,
       stands: standRows.map((row) => ({

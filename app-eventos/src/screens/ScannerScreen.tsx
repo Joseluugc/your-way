@@ -1,5 +1,6 @@
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import ValorarStandModal from '../components/ValorarStandModal';
 import type { StampScanTone } from '../domain/nfc/stampScan';
 import { useStampScanner } from '../hooks/useStampScanner';
 
@@ -23,7 +24,19 @@ const TONE: Record<StampScanTone, { background: string; border: string; text: st
  * consigue su sello. Con el adaptador simulado se prueba en Expo Go y en web.
  */
 export default function ScannerScreen() {
-  const { canUse, scanning, result, error, scan, cancel, clearResult, retoPendiente, cerrarReto } = useStampScanner();
+  const {
+    canUse,
+    scanning,
+    result,
+    error,
+    scan,
+    cancel,
+    clearResult,
+    standParaValorar,
+    cerrarValoracion,
+    retoPendiente,
+    cerrarReto,
+  } = useStampScanner();
 
   // Spec 13: el reto se juega en su pantalla; al volver, el escáner queda listo para otro estand.
   const empezarReto = () => {
@@ -79,8 +92,8 @@ export default function ScannerScreen() {
             <Text style={[styles.resultTitle, { color: tone.text }]}>{result.title}</Text>
             <Text style={[styles.resultMessage, { color: tone.text }]}>{result.message}</Text>
           </View>
-          {/* TASK-53: tras un sello nuevo, aquí se abrirá `ValorarStandModal` con el estand de
-              `standParaValorar` (useStampScanner) y `cerrarValoracion` como «Ahora no». */}
+          {/* TASK-53: tras un sello nuevo se ofrece valorar el estand (Spec 14b, US-14b.2). */}
+          <ValorarStandModal stand={standParaValorar} onCerrar={cerrarValoracion} />
           {retoPendiente ? (
             <Pressable
               accessibilityRole="button"

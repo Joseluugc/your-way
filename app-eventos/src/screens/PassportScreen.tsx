@@ -6,6 +6,7 @@ import PassportLogros from '../components/logros/PassportLogros';
 import PassportStampCard from '../components/PassportStampCard';
 import PassportStampDetailModal from '../components/PassportStampDetailModal';
 import RankingStands from '../components/RankingStands';
+import ValorarEventoBloque from '../components/ValorarEventoBloque';
 import ValorarStandModal, { type StandAValorar } from '../components/ValorarStandModal';
 import type { PassportScreenData } from '../domain/gamification/passportData';
 import { calcularProgreso, type PassportStampCardData } from '../domain/gamification/passportView';
@@ -47,6 +48,7 @@ export function PassportView({ data, ranking = null, pie }: PassportViewProps) {
       {/* Sin stands no hay insignia (Spec 14b). */}
       {!sinEstands ? <InsigniaCriticoStands progreso={data.critico} /> : null}
       {!sinEstands && ranking ? <RankingStands {...ranking} /> : null}
+      <ValorarEventoBloque />
       {!sinEstands && progreso.conseguidos === 0 ? (
         <Text style={styles.aviso}>Visita un estand y acerca tu móvil a su NFC para tu primer sello</Text>
       ) : null}

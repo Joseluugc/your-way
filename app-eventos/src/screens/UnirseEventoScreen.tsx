@@ -8,9 +8,12 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import ValorarEventoModal from '../components/ValorarEventoModal';
+import { CLAVE_VALORAR_EVENTO, parsearAviso } from '../domain/gamification/valoracionPendiente';
 import { useMembresia } from '../hooks/useMembresia';
 import { useAuth } from '../providers/AuthProvider';
 
@@ -24,6 +27,16 @@ export default function UnirseEventoScreen() {
   const { unirse, uniendose } = useMembresia();
   const [codigo, setCodigo] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // Spec 14b (US-14b.5): aviso «Valora [título]» tras la finalización; se muestra una sola vez.
+  const [aviso, setAviso] = useState(() => parsearAviso(localStorage.getItem(CLAVE_VALORAR_EVENTO)));
+  const [valorando, setValorando] = useState(false);
+
+  /** «Enviar» y «Ahora no» borran la clave: el aviso no vuelve a salir. */
+  function cerrarAviso() {
+    localStorage.removeItem(CLAVE_VALORAR_EVENTO);
+    setAviso(null);
+    setValorando(false);
+  }
 
   async function enviar() {
     setError(null);
@@ -41,6 +54,33 @@ export default function UnirseEventoScreen() {
             {perfil ? `Hola, ${perfil.nombre}. ` : ''}
             Escribe el código o escanea el QR que te muestra la organización del evento.
           </Text>
+
+          {aviso ? (
+            <View style={styles.aviso} testID="aviso-valorar-evento">
+              <Text style={styles.avisoTitulo}>Valora {aviso.titulo}</Text>
+              <Text style={styles.avisoTexto}>El evento ha terminado. ¿Qué te ha parecido?</Text>
+              <Pressable
+                style={styles.botonPrincipal}
+                onPress={() => setValorando(true)}
+                accessibilityRole="button"
+                accessibilityLabel={`Valorar ${aviso.titulo}`}
+              >
+                <Text style={styles.botonPrincipalTexto}>Valorar</Text>
+              </Pressable>
+              <Pressable
+                style={styles.enlace}
+                onPress={cerrarAviso}
+                accessibilityRole="button"
+                accessibilityLabel="Ahora no"
+              >
+                <Text style={styles.enlaceTexto}>Ahora no</Text>
+              </Pressable>
+            </View>
+          ) : null}
+          <ValorarEventoModal
+            evento={aviso && valorando ? { id: aviso.eventoId, titulo: aviso.titulo, rol: aviso.rol } : null}
+            onCerrar={cerrarAviso}
+          />
 
           <Text style={styles.label}>Código del evento</Text>
           <TextInput
@@ -120,4 +160,7 @@ const styles = StyleSheet.create({
   deshabilitado: { opacity: 0.6 },
   enlace: { paddingVertical: 14, alignItems: 'center', marginTop: 8 },
   enlaceTexto: { color: '#13695F', fontSize: 14, fontWeight: '600' },
+  aviso: { borderWidth: 1, borderColor: '#DCE5E2', backgroundColor: '#F4F8F7', borderRadius: 8, padding: 16, marginBottom: 24 },
+  avisoTitulo: { fontSize: 17, fontWeight: '700', color: '#173A35', marginBottom: 4 },
+  avisoTexto: { fontSize: 15, color: '#304A44', marginBottom: 8 },
 });

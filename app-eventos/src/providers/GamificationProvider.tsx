@@ -14,11 +14,12 @@ import { SqliteRankingProjection } from '../database/SqliteRankingProjection';
 import { getEventos } from '../database/eventQueries';
 import { createEventBus } from '../domain/events/eventBus';
 import type { GamificationEventMap } from '../domain/gamification/events';
-import type { EventBusPort, IRankingProjectionPort } from '../domain/gamification/ports';
+import type { EventBusPort, EventRating, IRankingProjectionPort } from '../domain/gamification/ports';
 import {
   registerGamificationModule,
   type GamificationModuleDeps,
 } from '../domain/gamification/registerGamificationModule';
+import { submitEventRating, type SubmitEventRatingInput } from '../domain/gamification/submitEventRating';
 import {
   submitStandRating,
   type SubmitStandRatingInput,
@@ -42,6 +43,11 @@ export interface GamificationUseCases {
    * Lanza `RatingError` si no se puede valorar. Al terminar pide la sincronización.
    */
   submitStandRating: (input: SubmitStandRatingInput) => Promise<SubmitStandRatingResult>;
+  /**
+   * Valora el evento, sin XP (Spec 14b, US-14b.5). Lanza `EventRatingError` si no se puede
+   * valorar. Al terminar pide la sincronización.
+   */
+  submitEventRating: (input: SubmitEventRatingInput) => Promise<EventRating>;
 }
 
 interface GamificationContextValue {
@@ -146,6 +152,11 @@ export function GamificationProvider({ children }: PropsWithChildren) {
         const result = await submitStandRating(deps, input);
         sincronizar();
         return result;
+      },
+      submitEventRating: async (input) => {
+        const rating = await submitEventRating(deps, input);
+        sincronizar();
+        return rating;
       },
     }),
     [deps, sincronizar],

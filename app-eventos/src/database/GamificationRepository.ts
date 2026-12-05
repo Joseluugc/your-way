@@ -439,6 +439,28 @@ export class GamificationRepository implements GamificationRepositoryPort {
     return rows.map(toEventRating);
   }
 
+  async getEventRating(userId: UUID, eventoId: UUID): Promise<EventRating | null> {
+    const row = await this.database.getFirstAsync<EventRating>(
+      `SELECT ${EVENT_RATING_COLUMNS} FROM event_ratings WHERE user_id = ? AND evento_id = ?`,
+      userId,
+      eventoId,
+    );
+    return row ? toEventRating(row) : null;
+  }
+
+  async insertEventRating(rating: EventRating): Promise<void> {
+    await this.database.runAsync(
+      `INSERT INTO event_ratings (id, evento_id, user_id, stars, comment, created_at, synced)
+       VALUES (?, ?, ?, ?, ?, ?, 0)`,
+      rating.id,
+      rating.evento_id,
+      rating.user_id,
+      rating.stars,
+      rating.comment,
+      rating.created_at,
+    );
+  }
+
   /** Solo los intentos cerrados: uno en curso aún puede cambiar de resultado (Spec 13). */
   async listPendingRetoIntentos(): Promise<RetoIntento[]> {
     const rows = await this.database.getAllAsync<RetoIntento>(

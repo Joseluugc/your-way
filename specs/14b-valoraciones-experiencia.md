@@ -264,12 +264,12 @@ Cada paso deja el sistema funcionando y con `npm run test:domain`, `npx tsc --no
 - **Para** que el organizador sepa qué mejorar
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] Con el evento abierto, el pasaporte de un `ATTENDEE`, `VIP` o `EXHIBITOR` muestra «Valora el evento»; el `STAFF` y el `ADMIN` no lo ven.
-- [ ] Se guarda en `event_ratings` local con `synced = 0` y sin XP. Después, el bloque muestra las estrellas y el comentario enviados, y no deja volver a valorar.
-- [ ] Un comentario de solo espacios se guarda como `NULL`. Con 501 caracteres no se puede enviar y se avisa con texto.
-- [ ] `eventRating.ts` tiene tests para cada código de `EventRatingError`.
-- [ ] Al llegar la finalización desde el servidor, un asistente que no ha valorado ve una sola vez en `unirse` el aviso «Valora [título]», que abre `ValorarEventoModal`.
-- [ ] Quien abandonó el evento por su cuenta, o ya lo valoró, no ve el aviso.
+- [x] Con el evento abierto, el pasaporte de un `ATTENDEE`, `VIP` o `EXHIBITOR` muestra «Valora el evento»; el `STAFF` y el `ADMIN` no lo ven.
+- [x] Se guarda en `event_ratings` local con `synced = 0` y sin XP. Después, el bloque muestra las estrellas y el comentario enviados, y no deja volver a valorar.
+- [x] Un comentario de solo espacios se guarda como `NULL`. Con 501 caracteres no se puede enviar y se avisa con texto.
+- [x] `eventRating.ts` tiene tests para cada código de `EventRatingError`.
+- [x] Al llegar la finalización desde el servidor, un asistente que no ha valorado ve una sola vez en `unirse` el aviso «Valora [título]», que abre `ValorarEventoModal`.
+- [x] Quien abandonó el evento por su cuenta, o ya lo valoró, no ve el aviso.
 
 ### [US-14b.6] Valoraciones en el Resumen (TASK-56)
 - **Como** organizador
@@ -287,7 +287,7 @@ Cada paso deja el sistema funcionando y con `npm run test:domain`, `npx tsc --no
 **Criterios de Aceptación (Definition of Done):**
 - [x] Cada estrella de `SelectorEstrellas` es un botón de al menos 44 pt, con `accessibilityLabel` «N estrellas» y `accessibilityState.selected`. Con lector de pantalla se elige igual que tocando.
 - [x] La nota elegida se anuncia con texto («4 de 5 estrellas»); las estrellas nunca son la única pista visual.
-- [ ] El contador «N/500» es visible y se anuncia; los errores se muestran con texto y no solo con color.
+- [x] El contador «N/500» es visible y se anuncia; los errores se muestran con texto y no solo con color.
 - [x] Los niveles de la insignia se nombran con texto (Bronce, Plata, Oro), no solo con su color.
 
 ## 6. Decisiones Tomadas y Descartadas

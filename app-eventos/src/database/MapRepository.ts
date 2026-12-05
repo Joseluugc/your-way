@@ -10,6 +10,8 @@ import type { RetoSincronizable } from '../domain/retos/sincronizacion.ts';
 import type { Evento } from './eventQueries.ts';
 import { getEventos } from './eventQueries.ts';
 import { RetoRepository } from './RetoRepository.ts';
+import { LogroEventoRepository } from './LogroEventoRepository.ts';
+import type { LogroSincronizable } from '../domain/gamification/logrosEvento.ts';
 
 interface SyncStateRow {
   last_synced_at: string;
@@ -23,10 +25,21 @@ export class MapRepository implements MapSyncRepositoryPort {
   private readonly database: SQLiteDatabase;
   /** Retos de los stands (Spec 13): se sincronizan con el mapa. */
   private readonly retos: RetoRepository;
+  /** Logros de stands y salas (Spec 12): se sincronizan con el mapa. */
+  private readonly logros: LogroEventoRepository;
 
   constructor(database: SQLiteDatabase) {
     this.database = database;
     this.retos = new RetoRepository(database);
+    this.logros = new LogroEventoRepository(database);
+  }
+
+  getPendingLogros(eventId: string): Promise<LogroSincronizable[]> {
+    return this.logros.getPendientes(eventId);
+  }
+
+  markLogroSynced(logro: LogroSincronizable): Promise<void> {
+    return this.logros.marcarSincronizado(logro);
   }
 
   getPendingRetos(eventId: string): Promise<RetoSincronizable[]> {
@@ -149,12 +162,15 @@ export class MapRepository implements MapSyncRepositoryPort {
   }
 
   async markStandDeleted(standId: string, deletedAt: string): Promise<void> {
-    await this.database.runAsync(
-      `UPDATE stands SET deleted_at = ?, sync_status = 'SYNCED'
-       WHERE id = ? AND deleted_at IS NULL`,
-      deletedAt,
-      standId,
-    );
+    await this.database.withTransactionAsync(async () => {
+      await this.database.runAsync(
+        `UPDATE stands SET deleted_at = ?, sync_status = 'SYNCED'
+         WHERE id = ? AND deleted_at IS NULL`,
+        deletedAt,
+        standId,
+      );
+      await this.logros.quitarLogrosDeOrigenBorrado('stand_id', standId, deletedAt);
+    });
   }
 
   async markZoneDeleted(zoneId: string, deletedAt: string): Promise<void> {
@@ -173,6 +189,7 @@ export class MapRepository implements MapSyncRepositoryPort {
          WHERE zone_id = ? AND deleted_at IS NULL`,
         zoneId,
       );
+      await this.logros.quitarLogrosDeOrigenBorrado('zone_id', zoneId, deletedAt);
     });
   }
 
@@ -435,6 +452,11 @@ export class MapRepository implements MapSyncRepositoryPort {
       // Retos después de los stands que referencian (Spec 13).
       if (snapshot.stand_retos) {
         await this.retos.aplicarRetosRemotos(snapshot.stand_retos);
+      }
+
+      // Logros después de los stands y las salas (Spec 12).
+      if (snapshot.event_achievements) {
+        await this.logros.aplicarRemotos(snapshot.event_achievements);
       }
 
       for (const accessLog of snapshot.access_logs) {

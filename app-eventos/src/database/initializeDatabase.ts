@@ -875,6 +875,24 @@ const MIGRATIONS: string[] = [
     CREATE INDEX idx_reto_intentos_user_stand ON reto_intentos(user_id, stand_id);
     CREATE INDEX idx_reto_intentos_subida ON reto_intentos(synced, en_curso);
   `,
+  // 20 (Spec 12 / TASK-41; `user_version` 19): logros configurables de stands y salas. Siguen el
+  // patrón PENDING/SYNCED del mapa. Sin FK: pueden bajar antes que su stand o su sala.
+  `
+    CREATE TABLE event_achievements (
+      id TEXT PRIMARY KEY NOT NULL,
+      evento_id TEXT NOT NULL,
+      stand_id TEXT,
+      zone_id TEXT,
+      nombre TEXT NOT NULL CHECK (length(trim(nombre)) BETWEEN 1 AND 60),
+      descripcion TEXT CHECK (descripcion IS NULL OR length(descripcion) <= 200),
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT,
+      sync_status TEXT NOT NULL DEFAULT 'SYNCED' CHECK (sync_status IN ('PENDING', 'SYNCED')),
+      CHECK ((stand_id IS NULL) <> (zone_id IS NULL))
+    );
+    CREATE INDEX idx_event_achievements_evento ON event_achievements(evento_id);
+    CREATE INDEX idx_event_achievements_sync ON event_achievements(sync_status);
+  `,
 ];
 
 /**

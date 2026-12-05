@@ -1,5 +1,5 @@
 -- Esquema base de la base central (Supabase / PostgreSQL).
--- Refleja el resultado de aplicar supabase/migrations/0001 a 0012 sobre el esquema inicial.
+-- Refleja el resultado de aplicar supabase/migrations/0001 a 0014 sobre el esquema inicial.
 -- Datos de la demo: supabase/seed.sql.
 
 -- Extensión usada por el valor por defecto de `eventos.id`.
@@ -358,12 +358,16 @@ CREATE TABLE user_achievements (
     user_id UUID NOT NULL,
     evento_id UUID NOT NULL REFERENCES eventos(id),
     -- CRITICO_* (Spec 14b, 0012); EXPERT_CRITIC solo para filas históricas.
-    code TEXT NOT NULL
+    -- NULL si es un logro configurable de stand o sala (achievement_id, 0014).
+    code TEXT
         CONSTRAINT user_achievements_code_check
         CHECK (code IN ('EARLY_BIRD', 'EXPERT_CRITIC', 'SPEEDRUNNER',
                         'CRITICO_BRONCE', 'CRITICO_PLATA', 'CRITICO_ORO')),
+    -- FK a event_achievements(id), añadida en la sección 17.
+    achievement_id UUID,
     unlocked_at TIMESTAMPTZ NOT NULL,
-    CONSTRAINT user_achievements_user_evento_code_key UNIQUE (user_id, evento_id, code)
+    CONSTRAINT user_achievements_user_evento_code_key UNIQUE (user_id, evento_id, code),
+    CONSTRAINT user_achievements_un_tipo CHECK ((code IS NULL) <> (achievement_id IS NULL))
 );
 
 CREATE TABLE roulette_spins (
@@ -1322,3 +1326,75 @@ REVOKE DELETE, TRUNCATE ON public.stand_retos FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.stand_retos TO authenticated;
 REVOKE UPDATE, DELETE, TRUNCATE ON public.reto_intentos FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT ON public.reto_intentos TO authenticated;
+
+-- 17. Logros configurables de stands y salas (Spec 12, 0014_logros_stands_salas.sql)
+-- Cero o más logros por stand o por sala (nunca de los dos). Los editan el STAFF del evento y el
+-- ADMIN organizador (puede_gestionar_evento). Quitar uno = deleted_at; borrar_stand y borrar_sala
+-- quitan los suyos. No dan XP.
+
+-- 1. Logros configurables.
+CREATE TABLE IF NOT EXISTS public.event_achievements (
+  id          UUID PRIMARY KEY,
+  evento_id   UUID NOT NULL REFERENCES public.eventos(id) ON DELETE CASCADE,
+  stand_id    UUID REFERENCES public.stands(id),
+  zone_id     UUID REFERENCES public.zones(id),
+  nombre      VARCHAR(60) NOT NULL CHECK (length(trim(nombre)) > 0),
+  descripcion VARCHAR(200),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at  TIMESTAMPTZ,
+  CONSTRAINT event_achievements_un_origen CHECK ((stand_id IS NULL) <> (zone_id IS NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_event_achievements_evento ON public.event_achievements (evento_id);
+CREATE INDEX IF NOT EXISTS idx_event_achievements_stand ON public.event_achievements (stand_id);
+CREATE INDEX IF NOT EXISTS idx_event_achievements_zone ON public.event_achievements (zone_id);
+ALTER TABLE public.event_achievements ENABLE ROW LEVEL SECURITY;
+
+DROP TRIGGER IF EXISTS trg_event_achievements_updated_at ON public.event_achievements;
+CREATE TRIGGER trg_event_achievements_updated_at BEFORE UPDATE ON public.event_achievements
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- evento_id sale siempre del stand o de la sala; el origen y created_at no cambian.
+CREATE OR REPLACE FUNCTION public.fijar_campos_event_achievement() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    NEW.stand_id := OLD.stand_id;
+    NEW.zone_id := OLD.zone_id;
+    NEW.created_at := OLD.created_at;
+  END IF;
+  IF NEW.stand_id IS NOT NULL THEN
+    SELECT s.evento_id INTO NEW.evento_id FROM public.stands s WHERE s.id = NEW.stand_id;
+  ELSE
+    SELECT COALESCE(z.evento_id, NEW.evento_id) INTO NEW.evento_id
+    FROM public.zones z WHERE z.id = NEW.zone_id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.fijar_campos_event_achievement() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_event_achievements_campos ON public.event_achievements;
+CREATE TRIGGER trg_event_achievements_campos BEFORE INSERT OR UPDATE ON public.event_achievements
+FOR EACH ROW EXECUTE FUNCTION public.fijar_campos_event_achievement();
+
+DROP POLICY IF EXISTS event_achievements_select ON public.event_achievements;
+DROP POLICY IF EXISTS event_achievements_insert ON public.event_achievements;
+DROP POLICY IF EXISTS event_achievements_update ON public.event_achievements;
+CREATE POLICY event_achievements_select ON public.event_achievements FOR SELECT TO authenticated
+  USING (public.es_organizador(evento_id) OR public.es_miembro(evento_id));
+CREATE POLICY event_achievements_insert ON public.event_achievements FOR INSERT TO authenticated
+  WITH CHECK (public.puede_gestionar_evento(evento_id));
+CREATE POLICY event_achievements_update ON public.event_achievements FOR UPDATE TO authenticated
+  USING (public.puede_gestionar_evento(evento_id))
+  WITH CHECK (public.puede_gestionar_evento(evento_id));
+
+REVOKE DELETE, TRUNCATE ON public.event_achievements FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.event_achievements TO authenticated;
+
+-- 2. Logros conseguidos (user_achievements): un logro configurable por persona.
+ALTER TABLE public.user_achievements
+  ADD CONSTRAINT user_achievements_achievement_id_fkey
+  FOREIGN KEY (achievement_id) REFERENCES public.event_achievements(id);
+CREATE UNIQUE INDEX user_achievements_user_achievement_key
+  ON public.user_achievements (user_id, achievement_id) WHERE achievement_id IS NOT NULL;

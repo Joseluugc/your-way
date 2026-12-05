@@ -10,6 +10,7 @@ import {
   retoDesdeColumnas,
   type RetoSincronizable,
 } from '../domain/retos/sincronizacion';
+import type { LogroSincronizable } from '../domain/gamification/logrosEvento';
 import { ensureSession, supabase } from '../lib/supabase';
 
 const PAGE_SIZE = 500;
@@ -20,7 +21,7 @@ const USER_ROLES: readonly UserRole[] = ['ATTENDEE', 'VIP', 'STAFF', 'EXHIBITOR'
 export class SupabaseMapDataSource implements MapRemoteDataSource {
   async fetchSnapshot(): Promise<RemoteMapSnapshot> {
     await requireSession();
-    const [standRows, zoneRows, accessLogRows, standRetos] = await Promise.all([
+    const [standRows, zoneRows, accessLogRows, standRetos, logros] = await Promise.all([
       fetchTableRows(
         'stands',
         'id, name, owner_id, map_x, map_y, evento_id, zone_id, creado_por, deleted_at',
@@ -31,6 +32,7 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
       ),
       fetchTableRows('access_logs', 'id, zone_id, action, timestamp'),
       fetchStandRetos(),
+      fetchLogros(),
     ]);
     const stands = standRows.map(parseStand);
     const accessLogs = accessLogRows.map(parseAccessLog);
@@ -47,7 +49,27 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
       access_logs: accessLogs,
       users: await fetchReferencedUsers(userIds),
       ...(standRetos === undefined ? {} : { stand_retos: standRetos }),
+      ...(logros === undefined ? {} : { event_achievements: logros }),
     };
+  }
+
+  /** Spec 12: upsert por `id`. No envía `updated_at`: lo fija el trigger del servidor. */
+  async upsertLogros(logros: readonly LogroSincronizable[]): Promise<void> {
+    if (logros.length === 0) return;
+    await requireSession();
+    const rows = logros.map(({ id, evento_id, stand_id, zone_id, nombre, descripcion, deleted_at }) => ({
+      id,
+      evento_id,
+      stand_id,
+      zone_id,
+      nombre,
+      descripcion,
+      deleted_at,
+    }));
+    const { error } = await supabase.from('event_achievements').upsert(rows, { onConflict: 'id' });
+    if (error) {
+      throw new Error(`No se pudieron sincronizar los logros pendientes: ${error.message}`);
+    }
   }
 
   /**
@@ -272,6 +294,66 @@ async function fetchStandRetos(): Promise<RetoSincronizable[] | undefined> {
     }
     if (page.length < PAGE_SIZE) return retos;
   }
+}
+
+/**
+ * Logros visibles para quien sincroniza (Spec 12). `undefined` si el servidor aún no tiene
+ * `event_achievements` (migración 0014). Una fila inválida se omite con un aviso.
+ */
+async function fetchLogros(): Promise<LogroSincronizable[] | undefined> {
+  const logros: LogroSincronizable[] = [];
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('event_achievements')
+      .select('id, evento_id, stand_id, zone_id, nombre, descripcion, updated_at, deleted_at')
+      .order('id', { ascending: true })
+      .range(offset, offset + PAGE_SIZE - 1);
+    if (error) {
+      if (TABLA_INEXISTENTE.has(error.code)) {
+        console.warn('event_achievements no existe en el servidor: se omiten los logros (migración 0014).');
+        return undefined;
+      }
+      throw new Error(`No se pudo sincronizar la tabla event_achievements: ${error.message}`);
+    }
+    const page: unknown = data;
+    if (!Array.isArray(page)) {
+      throw new Error('La respuesta remota de event_achievements no tiene el formato esperado.');
+    }
+    for (const row of page) {
+      const logro = parseLogro(row);
+      if (logro) logros.push(logro);
+      else console.warn('Se omite un logro remoto con datos inválidos.');
+    }
+    if (page.length < PAGE_SIZE) return logros;
+  }
+}
+
+function parseLogro(value: unknown): LogroSincronizable | null {
+  if (
+    !isRecord(value) ||
+    !isUuid(value.id) ||
+    !isUuid(value.evento_id) ||
+    !isNullableUuid(value.stand_id) ||
+    !isNullableUuid(value.zone_id) ||
+    (value.stand_id === null) === (value.zone_id === null) ||
+    typeof value.nombre !== 'string' ||
+    !isNullableString(value.descripcion) ||
+    typeof value.updated_at !== 'string' ||
+    !isNullableTimestamp(value.updated_at) ||
+    !isNullableTimestamp(value.deleted_at)
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    evento_id: value.evento_id,
+    stand_id: value.stand_id,
+    zone_id: value.zone_id,
+    nombre: value.nombre,
+    descripcion: value.descripcion,
+    updated_at: value.updated_at,
+    deleted_at: value.deleted_at,
+  };
 }
 
 function parseStandReto(value: unknown): RetoSincronizable | null {

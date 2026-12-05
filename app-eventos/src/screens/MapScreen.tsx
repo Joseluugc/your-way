@@ -15,7 +15,7 @@ import EventMapCanvas, {
   getOccupancyFreshnessLabel,
 } from '../components/EventMapCanvas';
 import { MapRepository } from '../database/MapRepository';
-import { createOrUpdateStand } from '../domain/map/manageStand';
+import { createOrUpdateStand, generateUuidV4 } from '../domain/map/manageStand';
 import type { MapAreaPoint, Stand, Zone } from '../domain/map/mapTypes';
 import { createOrUpdateZone, type ZoneManagementActor } from '../domain/map/manageZone';
 import { SupabaseMapDataSource } from '../sync/supabaseMapDataSource';
@@ -26,6 +26,15 @@ import { expositoresDelEvento, resumenReto } from '../domain/retos/expositor';
 import { puedeEditarReto, type RetoStand } from '../domain/retos/reto';
 import { RetoRepository } from '../database/RetoRepository';
 import EditorRetoModal from '../components/retos/EditorRetoModal';
+import EditorLogros, { type BorradorLogroUi } from '../components/logros/EditorLogros';
+import { LogroEventoRepository } from '../database/LogroEventoRepository';
+import {
+  calcularCambiosLogros,
+  logrosDeOrigen,
+  type EventAchievement,
+  type OrigenLogro,
+} from '../domain/gamification/logrosEvento';
+import { useLogrosEvento } from '../hooks/useLogrosEvento';
 import { useMiembrosEvento } from '../hooks/useMiembrosEvento';
 import { useMapData } from '../hooks/useMapData';
 import { useAuth } from '../providers/AuthProvider';
@@ -40,6 +49,8 @@ interface StandDraft {
   expositorElegido?: MiembroEvento;
   map_x: number | null;
   map_y: number | null;
+  /** Spec 12: logros del stand en edición. */
+  logros: BorradorLogroUi[];
 }
 
 interface ZoneDraft {
@@ -48,6 +59,21 @@ interface ZoneDraft {
   maxCapacity: string;
   requiredRole: 'ATTENDEE' | 'VIP' | 'STAFF' | 'EXHIBITOR';
   area: MapAreaPoint[];
+  /** Spec 12: logros de la sala en edición. */
+  logros: BorradorLogroUi[];
+}
+
+/** Borradores del formulario a partir de los logros guardados del stand o la sala. */
+function borradoresDeLogros(
+  logros: readonly EventAchievement[],
+  origen: OrigenLogro,
+): BorradorLogroUi[] {
+  return logrosDeOrigen(logros, origen).map((logro) => ({
+    clave: logro.id,
+    id: logro.id,
+    nombre: logro.nombre,
+    descripcion: logro.descripcion ?? '',
+  }));
 }
 
 type PendingMapDelete =
@@ -102,6 +128,9 @@ export default function MapScreen() {
   const [retoDelStand, setRetoDelStand] = useState<{ standId: string; reto: RetoStand | null } | null>(null);
   const [editandoReto, setEditandoReto] = useState(false);
   const [retoVersion, setRetoVersion] = useState(0);
+  // Spec 12 (TASK-41): logros configurables del evento.
+  const [logrosVersion, setLogrosVersion] = useState(0);
+  const logrosEvento = useLogrosEvento(activeEventId, snapshot, logrosVersion);
   const lastUpdatedAt = snapshot?.last_synced_at ?? null;
   const mapStands = snapshot?.stands ?? [];
   const mapZones = snapshot?.zones ?? [];
@@ -158,7 +187,7 @@ export default function MapScreen() {
 
   const startNewStand = () => {
     setStandFormError(null);
-    setStandDraft({ name: '', ownerId: null, map_x: null, map_y: null });
+    setStandDraft({ name: '', ownerId: null, map_x: null, map_y: null, logros: [] });
     setPlacingStandLocation(false);
   };
 
@@ -170,6 +199,7 @@ export default function MapScreen() {
       ownerId: stand.owner_id ?? null,
       map_x: stand.map_x,
       map_y: stand.map_y,
+      logros: borradoresDeLogros(logrosEvento, { tipo: 'STAND', id: stand.id }),
     });
     setPlacingStandLocation(false);
   };
@@ -184,6 +214,15 @@ export default function MapScreen() {
     setStandFormError(null);
     try {
       const repository = new MapRepository(database);
+      // Los logros se validan antes de guardar nada, para no dejar el stand a medias.
+      const standId = standDraft.id ?? generateUuidV4();
+      const cambiosLogros = calcularCambiosLogros(
+        logrosEvento,
+        standDraft.logros,
+        { tipo: 'STAND', id: standId },
+        activeEventId,
+        generateUuidV4,
+      );
       const elegido = standDraft.expositorElegido;
       if (elegido && elegido.userId === standDraft.ownerId) {
         if (!elegido.email) {
@@ -195,7 +234,7 @@ export default function MapScreen() {
         // Spec 09b: el ADMIN organizador puede modificar lo mismo que el STAFF del evento.
         staff ? 'STAFF' : (perfil?.evento?.rol ?? 'ATTENDEE'),
         {
-          id: standDraft.id,
+          id: standId,
           name: standDraft.name,
           owner_id: standDraft.ownerId,
           map_x: standDraft.map_x ?? Number.NaN,
@@ -205,6 +244,8 @@ export default function MapScreen() {
         },
         repository,
       );
+      await new LogroEventoRepository(database).guardarCambios(cambiosLogros);
+      setLogrosVersion((version) => version + 1);
       setStandDraft(null);
       setPlacingStandLocation(false);
       refresh();
@@ -224,6 +265,7 @@ export default function MapScreen() {
       maxCapacity: '100',
       requiredRole: 'ATTENDEE',
       area: [],
+      logros: [],
     });
     setPlacingZoneArea(false);
     setMovingZoneVertexIndex(null);
@@ -237,6 +279,7 @@ export default function MapScreen() {
       maxCapacity: String(zone.max_capacity),
       requiredRole: zone.required_role ?? 'ATTENDEE',
       area: zone.area ?? [],
+      logros: borradoresDeLogros(logrosEvento, { tipo: 'SALA', id: zone.id }),
     });
     setPlacingZoneArea(false);
     setMovingZoneVertexIndex(null);
@@ -260,10 +303,18 @@ export default function MapScreen() {
         eventFinalizadoAt: activeEvent?.finalizado_at ?? null,
         eventDeletedAt: activeEvent?.deleted_at ?? null,
       };
+      const zoneId = zoneDraft.id ?? generateUuidV4();
+      const cambiosLogros = calcularCambiosLogros(
+        logrosEvento,
+        zoneDraft.logros,
+        { tipo: 'SALA', id: zoneId },
+        activeEventId,
+        generateUuidV4,
+      );
       await createOrUpdateZone(
         actor,
         {
-          id: zoneDraft.id,
+          id: zoneId,
           name: zoneDraft.name,
           max_capacity: maxCapacity,
           required_role: zoneDraft.requiredRole,
@@ -272,6 +323,8 @@ export default function MapScreen() {
         },
         new MapRepository(database),
       );
+      await new LogroEventoRepository(database).guardarCambios(cambiosLogros);
+      setLogrosVersion((version) => version + 1);
       setZoneDraft(null);
       setPlacingZoneArea(false);
       setMovingZoneVertexIndex(null);
@@ -467,6 +520,10 @@ export default function MapScreen() {
             ) : standDraft.id ? null : (
               <Text style={styles.coordinateLabel}>Guarda el estand para configurar su reto.</Text>
             )}
+            <EditorLogros
+              logros={standDraft.logros}
+              onCambiar={(logros) => setStandDraft((draft) => (draft ? { ...draft, logros } : draft))}
+            />
             <Text style={styles.coordinateLabel}>
               Ubicación:{' '}
               {standDraft.map_x === null || standDraft.map_y === null
@@ -655,6 +712,10 @@ export default function MapScreen() {
                 </Pressable>
               </View>
             ))}
+            <EditorLogros
+              logros={zoneDraft.logros}
+              onCambiar={(logros) => setZoneDraft((draft) => (draft ? { ...draft, logros } : draft))}
+            />
             <View style={styles.standFormActions}>
               <Pressable
                 accessibilityRole="button"
@@ -695,6 +756,7 @@ export default function MapScreen() {
           stands={mapStands}
           zones={mapZones}
           mapImageUri={activeEvent?.mapa_local_uri ?? null}
+          logros={logrosEvento}
           occupancyDataSource={occupancyDataSource}
           lastUpdatedAt={lastUpdatedAt}
           loading={loading}

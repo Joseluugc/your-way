@@ -138,6 +138,7 @@ test('[US-06.1] una base en versión 4 migra a la versión actual sin perder fil
       event_ratings: 0,
       stand_retos: 0,
       reto_intentos: 0,
+      event_achievements: 0,
     };
     delete expectedCounts.zone_occupancy_cache;
     delete expectedCounts.flash_mission_alerts;

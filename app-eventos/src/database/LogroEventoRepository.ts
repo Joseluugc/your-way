@@ -1,0 +1,150 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+import type { ClockPort } from '../domain/gamification/ports.ts';
+import type {
+  CambiosLogros,
+  EventAchievement,
+  LogroSincronizable,
+} from '../domain/gamification/logrosEvento.ts';
+import type { UUID } from '../domain/map/mapTypes.ts';
+import { systemClock } from '../lib/systemAdapters.ts';
+
+/**
+ * Logros configurables de stands y salas en SQLite (Spec 12, TASK-41). Escribe primero en local y
+ * deja las filas `PENDING`; la subida es de la sincronización del mapa.
+ * Solo `import type` de `expo-sqlite`: los tests lo ejecutan con Node.
+ */
+
+const COLUMNAS = 'id, evento_id, stand_id, zone_id, nombre, descripcion';
+const COLUMNAS_SYNC = `${COLUMNAS}, updated_at, deleted_at`;
+
+export class LogroEventoRepository {
+  private readonly db: SQLiteDatabase;
+  private readonly clock: ClockPort;
+
+  constructor(db: SQLiteDatabase, clock: ClockPort = systemClock) {
+    this.db = db;
+    this.clock = clock;
+  }
+
+  /** Logros activos del evento, de stands y salas no borrados. */
+  getLogrosDeEvento(eventoId: UUID): Promise<EventAchievement[]> {
+    return this.db.getAllAsync<EventAchievement>(
+      `SELECT a.id, a.evento_id, a.stand_id, a.zone_id, a.nombre, a.descripcion
+       FROM event_achievements a
+       LEFT JOIN stands s ON s.id = a.stand_id
+       LEFT JOIN zones z ON z.id = a.zone_id
+       WHERE a.evento_id = ? AND a.deleted_at IS NULL
+         AND s.deleted_at IS NULL AND z.deleted_at IS NULL
+       ORDER BY a.nombre COLLATE NOCASE, a.id`,
+      eventoId,
+    );
+  }
+
+  /** Guarda los cambios calculados por `calcularCambiosLogros` en una transacción. */
+  async guardarCambios(cambios: CambiosLogros): Promise<void> {
+    if (cambios.guardar.length === 0 && cambios.quitar.length === 0) return;
+    const ahora = this.clock.now().toISOString();
+    await this.db.withTransactionAsync(async () => {
+      for (const logro of cambios.guardar) {
+        await this.db.runAsync(
+          `INSERT INTO event_achievements (
+             id, evento_id, stand_id, zone_id, nombre, descripcion, updated_at, deleted_at, sync_status
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'PENDING')
+           ON CONFLICT(id) DO UPDATE SET
+             nombre = excluded.nombre,
+             descripcion = excluded.descripcion,
+             updated_at = excluded.updated_at,
+             deleted_at = NULL,
+             sync_status = 'PENDING'`,
+          logro.id,
+          logro.evento_id,
+          logro.stand_id,
+          logro.zone_id,
+          logro.nombre,
+          logro.descripcion,
+          ahora,
+        );
+      }
+      for (const id of cambios.quitar) {
+        await this.db.runAsync(
+          `UPDATE event_achievements SET deleted_at = ?, updated_at = ?, sync_status = 'PENDING'
+           WHERE id = ? AND deleted_at IS NULL`,
+          ahora,
+          ahora,
+          id,
+        );
+      }
+    });
+  }
+
+  /**
+   * Refleja en local el borrado de un stand o una sala hecho por la RPC (`borrar_stand`,
+   * `borrar_sala`), que ya quitó sus logros en el servidor. No abre transacción.
+   */
+  async quitarLogrosDeOrigenBorrado(
+    columna: 'stand_id' | 'zone_id',
+    origenId: UUID,
+    deletedAt: string,
+  ): Promise<void> {
+    await this.db.runAsync(
+      `UPDATE event_achievements SET deleted_at = ?, updated_at = ?, sync_status = 'SYNCED'
+       WHERE ${columna} = ? AND deleted_at IS NULL`,
+      deletedAt,
+      deletedAt,
+      origenId,
+    );
+  }
+
+  /** Logros `PENDING` del evento (incluidos los quitados), para subirlos. */
+  getPendientes(eventoId: UUID): Promise<LogroSincronizable[]> {
+    return this.db.getAllAsync<LogroSincronizable>(
+      `SELECT ${COLUMNAS_SYNC} FROM event_achievements
+       WHERE evento_id = ? AND sync_status = 'PENDING'
+       ORDER BY updated_at, id`,
+      eventoId,
+    );
+  }
+
+  /** Marca `SYNCED` solo si el logro no cambió desde que se leyó para subirlo. */
+  async marcarSincronizado(subido: LogroSincronizable): Promise<void> {
+    await this.db.runAsync(
+      `UPDATE event_achievements SET sync_status = 'SYNCED'
+       WHERE id = ? AND updated_at = ? AND deleted_at IS ? AND sync_status = 'PENDING'`,
+      subido.id,
+      subido.updated_at,
+      subido.deleted_at,
+    );
+  }
+
+  /**
+   * Aplica los logros bajados de Supabase sin pisar los `PENDING` locales. No abre transacción:
+   * lo llama `MapRepository` dentro de la suya.
+   */
+  async aplicarRemotos(logros: readonly LogroSincronizable[]): Promise<void> {
+    for (const logro of logros) {
+      await this.db.runAsync(
+        `INSERT INTO event_achievements (
+           id, evento_id, stand_id, zone_id, nombre, descripcion, updated_at, deleted_at, sync_status
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')
+         ON CONFLICT(id) DO UPDATE SET
+           evento_id = excluded.evento_id,
+           stand_id = excluded.stand_id,
+           zone_id = excluded.zone_id,
+           nombre = excluded.nombre,
+           descripcion = excluded.descripcion,
+           updated_at = excluded.updated_at,
+           deleted_at = excluded.deleted_at,
+           sync_status = 'SYNCED'
+         WHERE event_achievements.sync_status != 'PENDING'`,
+        logro.id,
+        logro.evento_id,
+        logro.stand_id,
+        logro.zone_id,
+        logro.nombre,
+        logro.descripcion,
+        logro.updated_at,
+        logro.deleted_at,
+      );
+    }
+  }
+}

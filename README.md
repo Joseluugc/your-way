@@ -217,6 +217,10 @@ erDiagram
     eventos ||--o{ user_stamps : ""
     eventos ||--o{ xp_transactions : ""
     eventos ||--o{ user_achievements : ""
+    stands ||--o{ event_achievements : "logros"
+    zones ||--o{ event_achievements : "logros"
+    eventos ||--o{ event_achievements : ""
+    event_achievements |o--o{ user_achievements : "conseguido"
     eventos ||--o{ roulette_spins : ""
 
     factions {
@@ -275,7 +279,17 @@ erDiagram
         uuid id PK
         uuid user_id
         uuid evento_id FK
-        enum code "EARLY_BIRD | EXPERT_CRITIC | SPEEDRUNNER | CRITICO_BRONCE | CRITICO_PLATA | CRITICO_ORO"
+        enum code "EARLY_BIRD | EXPERT_CRITIC | SPEEDRUNNER | CRITICO_BRONCE | CRITICO_PLATA | CRITICO_ORO, o NULL"
+        uuid achievement_id FK "logro configurable, UK con user_id"
+    }
+    event_achievements {
+        uuid id PK
+        uuid evento_id FK "trigger, del stand o la sala"
+        uuid stand_id FK "o zone_id, nunca los dos"
+        uuid zone_id FK
+        string nombre "1-60"
+        string descripcion "<= 200, opcional"
+        timestamptz deleted_at "quitar el logro"
     }
     roulette_spins {
         uuid id PK
@@ -292,7 +306,7 @@ erDiagram
     }
 ```
 
-`xp_transactions` es un libro mayor append-only (sin `UPDATE` ni `DELETE`). Las valoraciones (`stand_ratings`, `event_ratings`) también son inmutables. Solo valora un `ATTENDEE`, `VIP` o `EXHIBITOR` del evento abierto (`puede_valorar_evento`); cada uno lee solo sus valoraciones, el organizador lee las `event_ratings` de su evento y la media de cada stand se obtiene con la RPC `ranking_stands`, sin exponer quién votó qué (Spec 14a).
+`xp_transactions` es un libro mayor append-only (sin `UPDATE` ni `DELETE`). Las valoraciones (`stand_ratings`, `event_ratings`) también son inmutables. Los logros configurables de stands y salas (`event_achievements`, Spec 12) los editan el `STAFF` y el `ADMIN` organizador (`puede_gestionar_evento`) y los leen los miembros; no dan XP, y cada fila de `user_achievements` es una insignia fija (`code`) o un logro configurable (`achievement_id`), nunca las dos. Solo valora un `ATTENDEE`, `VIP` o `EXHIBITOR` del evento abierto (`puede_valorar_evento`); cada uno lee solo sus valoraciones, el organizador lee las `event_ratings` de su evento y la media de cada stand se obtiene con la RPC `ranking_stands`, sin exponer quién votó qué (Spec 14a).
 
 ### Retos de los stands (Spec 13)
 
@@ -335,7 +349,7 @@ erDiagram
 El expositor de un stand es `stands.owner_id`. Editan el reto el `STAFF` del evento, el `ADMIN` organizador y el `EXHIBITOR` dueño del stand (`puede_editar_reto`); lo leen el organizador y los miembros. `reto_intentos` es append-only: cada asistente inserta solo los suyos y los lee él o quien gestiona el evento. Superar el reto lo decide el móvil, sin red: el sello (+100 XP) se crea en la misma transacción que el intento `SUPERADO`. Hay como mucho 3 intentos por persona y stand. El reto sustituye a la Micro-Trivia: `stand_trivia` sigue en el esquema, pero ya no se usa.
 ### Solo en local (SQLite, `your-way-v2.db`)
 
-- `sync_status` en `eventos` (`'pending' | 'synced'`), `stands` y `stand_retos` (`'PENDING' | 'SYNCED'`); `synced` en las tablas de gamificación y en `reto_intentos` (cola de subida).
+- `sync_status` en `eventos` (`'pending' | 'synced'`), `stands`, `stand_retos` y `event_achievements` (`'PENDING' | 'SYNCED'`); `synced` en las tablas de gamificación y en `reto_intentos` (cola de subida).
 - `reto_intentos.en_curso`: el intento se guarda al empezar como `ABANDONADO` y en curso; solo se sube ya cerrado. Al abrir la app, los que quedaron a medias se cierran como `ABANDONADO`.
 - `local_sync_state` (cursores de bajada), `local_map_metadata` y `cached_notifications`.
 - Cachés de gamificación: `ranking_cache` y `faction_score_cache`. La ocupación de zonas se calcula desde `access_logs`; no hay bonos de gamificación por zona.

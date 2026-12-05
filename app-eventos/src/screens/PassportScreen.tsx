@@ -85,7 +85,12 @@ export default function PassportScreen() {
     return (
       <View style={[styles.contenedor, styles.vacio]}>
         <Text style={styles.textoVacio}>{error}</Text>
-        <Pressable accessibilityRole="button" onPress={refresh} style={styles.boton}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Reintentar"
+          onPress={refresh}
+          style={styles.boton}
+        >
           <Text style={styles.textoBoton}>Reintentar</Text>
         </Pressable>
       </View>

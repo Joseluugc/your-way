@@ -175,6 +175,15 @@ describe('[US-01.3] dashboard del organizador', () => {
     }
   });
 
+  it('[US-14b.6] el repositorio ya no consulta la tabla antigua ratings', async () => {
+    temp.sqlite.exec('DROP TABLE ratings');
+
+    const stats = await new OrganizerDashboardRepository(temp.database).getStats();
+
+    expect(stats.totalStands).toBe(stats.stands.length);
+    expect(stats.stands[0]).not.toHaveProperty('averageRating');
+  });
+
   it('[TASK-27] recalcula el aforo cuando SQLite recibe un nuevo access_log', async () => {
     await renderLoaded();
 

@@ -148,10 +148,23 @@ describe('[US-07.1] CreateEventScreen: validación del formulario', () => {
     expect(mockedInsertEvent).not.toHaveBeenCalled();
   });
 
+  it('[US-11.1] propone hoy de 10:00 a 12:00 por defecto', async () => {
+    await render(<CreateEventScreen />);
+    await fillRequiredFields();
+    await save();
+
+    await waitFor(() => expect(mockedInsertEvent).toHaveBeenCalled());
+    const hoy = new Date();
+    const [, guardado] = mockedInsertEvent.mock.calls[0];
+    expect(guardado.fecha_inicio).toBe(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate(), 10, 0).toISOString());
+    expect(guardado.fecha_fin).toBe(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate(), 12, 0).toISOString());
+  });
+
   it('[US-07.1] guarda un evento válido, pide sincronizar y cierra el formulario', async () => {
     const onClose = jest.fn();
     await render(<CreateEventScreen onClose={onClose} />);
     await fillRequiredFields();
+    await setField('Fecha de inicio *', new Date(2026, 10, 15));
     await setField('Fecha de fin *', new Date(2026, 10, 16));
     await setField('Hora de fin *', new Date(2026, 10, 16, 9, 30));
     await save();
@@ -245,6 +258,7 @@ describe('[US-07.1] CreateEventScreen: validación del formulario', () => {
     await fillRequiredFields();
     await fireEvent.press(screen.getByLabelText('Seleccionar plano del recinto'));
     await screen.findByLabelText('Vista previa del plano del recinto');
+    await setField('Fecha de inicio *', new Date(2026, 10, 15));
     await setField('Fecha de fin *', new Date(2026, 10, 16));
     await setField('Hora de fin *', new Date(2026, 10, 16, 9, 30));
     await save();

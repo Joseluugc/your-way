@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import * as Linking from 'expo-linking';
 import { useNetworkState } from 'expo-network';
@@ -68,6 +69,8 @@ export function NotificationProvider({ children }: PropsWithChildren) {
   const { perfil, estado } = useAuth();
   const perfilId = perfil?.id ?? null;
   const networkState = useNetworkState();
+  // `null` sin SafeAreaProvider (tests): entonces el aviso solo se separa por la cabecera.
+  const safeArea = useContext(SafeAreaInsetsContext);
   const isOnline =
     networkState.isConnected === true && networkState.isInternetReachable !== false;
   const [notifications, setNotifications] = useState<EventNotification[]>([]);
@@ -455,11 +458,14 @@ export function NotificationProvider({ children }: PropsWithChildren) {
     ],
   );
 
+  // El aviso va debajo de la cabecera de las pestañas para no tapar «Cerrar sesión».
+  const bannerTop = (safeArea?.top ?? 0) + ALTO_CABECERA + 8;
+
   return (
     <NotificationContext.Provider value={contextValue}>
       {children}
       {banner ? (
-        <View pointerEvents="box-none" style={styles.bannerContainer}>
+        <View pointerEvents="box-none" style={[styles.bannerContainer, { top: bannerTop }]}>
           <View accessibilityLiveRegion="polite" style={styles.banner}>
             <View style={styles.bannerCopy}>
               <Text style={styles.bannerTitle}>{banner.title}</Text>
@@ -488,6 +494,9 @@ export function useEventNotifications(): NotificationContextValue {
 
   return context;
 }
+
+/** Alto de la cabecera de React Navigation sin el área segura (iOS, Android, web). */
+const ALTO_CABECERA = Platform.select({ ios: 44, android: 56, default: 64 });
 
 function createUuidV4(): string {
   const cryptoApi = (globalThis as {
@@ -536,7 +545,6 @@ function errorMessage(error: unknown, fallback: string): string {
 const styles = StyleSheet.create({
   bannerContainer: {
     position: 'absolute',
-    top: 8,
     left: 16,
     right: 16,
   },

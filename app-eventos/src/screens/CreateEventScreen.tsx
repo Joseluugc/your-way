@@ -31,6 +31,11 @@ import { bytesAleatorios } from '../lib/bytesAleatorios';
 import { useAuth } from '../providers/AuthProvider';
 import { useSync } from '../providers/SyncProvider';
 
+const pad = (n: number) => String(n).padStart(2, '0');
+const formatFecha = (d: Date) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+/** El mismo día que `d`, a la hora en punto indicada. */
+const aLasHoras = (d: Date, horas: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), horas, 0);
+
 export default function CreateEventScreen({ onClose }: { onClose?: () => void }) {
   const db = useSQLiteContext();
   const { requestSync } = useSync();
@@ -44,15 +49,17 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
   const [planoSeleccionado, setPlanoSeleccionado] = useState<ImagenMapaSeleccionada | null>(null);
   const [planoError, setPlanoError] = useState<string | null>(null);
 
-  const [textFechaInicio, setTextFechaInicio] = useState('15/11/2026');
-  const [textFechaFin, setTextFechaFin] = useState('15/11/2026');
+  // Por defecto, hoy de 10:00 a 12:00.
+  const [hoy] = useState(() => new Date());
+  const [textFechaInicio, setTextFechaInicio] = useState(() => formatFecha(hoy));
+  const [textFechaFin, setTextFechaFin] = useState(() => formatFecha(hoy));
   const [textHoraInicio, setTextHoraInicio] = useState('10:00');
   const [textHoraFin, setTextHoraFin] = useState('12:00');
 
-  const [dateInicioObj, setDateInicioObj] = useState(new Date(2026, 10, 15, 10, 0));
-  const [dateFinObj, setDateFinObj] = useState(new Date(2026, 10, 15, 12, 0));
-  const [startTimeObj, setStartTimeObj] = useState(new Date(2026, 10, 15, 10, 0));
-  const [endTimeObj, setEndTimeObj] = useState(new Date(2026, 10, 15, 12, 0));
+  const [dateInicioObj, setDateInicioObj] = useState(() => aLasHoras(hoy, 10));
+  const [dateFinObj, setDateFinObj] = useState(() => aLasHoras(hoy, 12));
+  const [startTimeObj, setStartTimeObj] = useState(() => aLasHoras(hoy, 10));
+  const [endTimeObj, setEndTimeObj] = useState(() => aLasHoras(hoy, 12));
 
   const [showPickerFechaInicio, setShowPickerFechaInicio] = useState(false);
   const [showPickerFechaFin, setShowPickerFechaFin] = useState(false);
@@ -94,8 +101,6 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
     setShowPickerHoraInicio(false);
   };
 
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const formatFecha = (d: Date) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
   const formatHora = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
   const onDateInicioChange = (selectedDate: Date) => {

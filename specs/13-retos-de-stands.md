@@ -197,7 +197,8 @@ Cada paso deja `npm run test:domain`, `npx tsc --noEmit`, `npm run lint` y `npm 
 6. **Editor del reto (TASK-48).** Componente `EditorReto` en `src/components/retos/`, usado desde `MiStandScreen` y desde la ficha del stand en `MapScreen`. Elige tipo, preguntas y opciones, o juego del catálogo, umbral y límite. Errores de `validarReto` con texto.
 7. **Reto en el escaneo (TASK-49).** `processStampScan` consulta el reto y los intentos antes de sellar. `useStampScanner` expone `retoPendiente`. Retirar la Micro-Trivia de `stamp.ts` (`trivia_result = 'SKIPPED'`) y actualizar la Spec 04.
 8. **Pantalla del reto (TASK-49).** `RetoStandScreen` (ruta `reto/[standId]`): cuestionario con barajado y cuenta atrás por pregunta, o `MinijuegoReto`; registra el intento al empezar, lo cierra al terminar o salir, y si se supera llama a `completarReto` y abre `ValorarStandModal`. Al abrir la app, los intentos a medias quedan `ABANDONADO`.
-9. **Datos demo y documentación.** Un cuestionario y un minijuego en `demoSeedData.ts` y `supabase/seed.sql` (`tests/demoSeed.test.mjs`). Diagramas ER de `README.md` y secciones de `CLAUDE.md`.
+9. **Aviso del sello (TASK-49, cierre; US-13.7).** `anunciarSelloConseguido` en `domain/gamification/` con su test. Llamarla en `useStampScanner` y en `useRetoStand` justo antes de `anunciarLogrosConseguidos`, solo con `NEW_STAMP`. El consumidor de `GamificationProvider` ignora `STAMP_SUCCESS` para no vibrar dos veces. Tests con un bus espía.
+10. **Datos demo y documentación.** Un cuestionario y un minijuego en `demoSeedData.ts` y `supabase/seed.sql` (`tests/demoSeed.test.mjs`). Diagramas ER de `README.md` y secciones de `CLAUDE.md`.
 
 ## 5. Historias de Usuario
 
@@ -264,6 +265,35 @@ Cada paso deja `npm run test:domain`, `npx tsc --noEmit`, `npm run lint` y `npm 
 - [ ] La cuenta atrás y el resultado (aciertos, puntuación, intentos restantes) se muestran y se anuncian con texto.
 - [ ] `npm run test:domain`, `npx tsc --noEmit`, `npx expo lint` y `npm test` pasan.
 
+### [US-13.7] Aviso del sello conseguido (TASK-49, cierre)
+- **Como** asistente
+- **Quiero** notar una vibración al conseguir un sello, con reto o sin él
+- **Para** saber que lo tengo sin leer la pantalla
+
+Cubre el único criterio de cierre de la TASK-49 (#67) que faltaba: «se publica `STAMP_SUCCESS`». El tipo `HapticFeedbackKind` ya incluye `'STAMP_SUCCESS'` (`domain/gamification/events.ts`), pero nadie lo publica.
+
+**Criterios de Aceptación (Definition of Done):**
+- [ ] Una función de dominio `anunciarSelloConseguido(bus, clock)` en `domain/gamification/` publica `HapticFeedbackRequested { v: 1, kind: 'STAMP_SUCCESS', requestedAt }`.
+- [ ] Se publica una sola vez por sello nuevo (`NEW_STAMP`): en `useStampScanner` (stand sin reto) y en `useRetoStand` (reto superado).
+- [ ] No se publica con `ALREADY_STAMPED`, `STAND_UNAVAILABLE`, `CHALLENGE_REQUIRED`, `CHALLENGE_EXHAUSTED`, un reto no superado ni un error.
+- [ ] Si el sello trae logros, se publica primero `STAMP_SUCCESS` y después `ACHIEVEMENT_UNLOCKED`, como hoy (`anunciarLogrosConseguidos`).
+- [ ] Una sola vibración por sello: la pantalla que sella ya vibra (`playHaptic`), así que el consumidor de `GamificationProvider` ignora `STAMP_SUCCESS` y sigue vibrando con el resto de avisos.
+- [ ] El texto en pantalla y el anuncio al lector de pantalla no cambian.
+- [ ] Test de dominio: `anunciarSelloConseguido` publica un evento con `kind: 'STAMP_SUCCESS'` y la hora del reloj inyectado.
+- [ ] Tests de `RetoStandScreen`: el bus recibe `STAMP_SUCCESS` con un sello nuevo y no con un stand ya sellado, con un reto fallado ni con un `ALREADY_STAMPED` tras superar el reto. Test de `GamificationProvider`: `STAMP_SUCCESS` no vibra y `ACHIEVEMENT_UNLOCKED` sí.
+- [ ] `npm run test:domain`, `npx tsc --noEmit`, `npx expo lint` y `npm test` pasan.
+
+**Correspondencia con los criterios de cierre de la issue #67:**
+
+| Criterio de la issue | Dónde se cumple |
+| --- | --- |
+| Escanear un stand con reto abre el cuestionario o el minijuego; sin reto se sella | US-13.3 (`CHALLENGE_REQUIRED`, ruta `reto/[standId]`) |
+| Al superarlo: sello `UNIQUE(user_id, stand_id)`, logros del stand (TASK-42) y `STAMP_SUCCESS` | US-13.3 (`completarReto`, `NEW_STAMP.logros`) y US-13.7 |
+| Si no se supera, el intento se guarda y se puede reintentar «según el límite configurado»; se muestran los intentos restantes | US-13.4. El límite es fijo de 3 (`MAX_INTENTOS_RETO`, ver *Decisiones*); «configurado» se lee como esa constante |
+| Un stand ya sellado no vuelve a jugar el reto | US-13.3 («Ya tenías este sello») |
+| Sin conexión; intentos y sello se sincronizan sin duplicados | US-13.3, US-13.4 (`reto_intentos` con `ON CONFLICT (id) DO NOTHING`) y la subida de sellos de la Spec 12 (TASK-44, `0017_sellos_rls.sql`) |
+| Tests de dominio de evaluación, límite de intentos y sellos no duplicados | Paso 1 del plan y tests de `stamp`/`stampScanner`; US-13.7 añade el del aviso |
+
 ## 6. Decisiones Tomadas y Descartadas
 
 - **Sí:** el cuestionario sustituye a la Micro-Trivia de la Spec 04. Dos mecanismos de preguntas por stand confundirían.
@@ -276,7 +306,9 @@ Cada paso deja `npm run test:domain`, `npx tsc --noEmit`, `npm run lint` y `npm 
 - **Sí:** salir a mitad cuenta como intento. Evita abandonar cuando va mal para no gastarlo.
 - **Sí:** un error antes de `listo` no cuenta. Coherente con «Reintentar» de la Spec 13b.
 - **Sí:** 3 intentos fijos (`MAX_INTENTOS_RETO`). Decidido en la Spec 13b.
-- **No:** `max_intentos` configurable.
+- **No:** `max_intentos` configurable. El «límite configurado» de la issue #67 es esta constante.
+- **Sí:** `STAMP_SUCCESS` con cualquier sello nuevo, con reto o sin él (US-13.7). Una sola vibración de «sello conseguido» en toda la app.
+- **No:** vibración distinta para el reto superado.
 - **Sí:** sin sello tras agotar los intentos, de forma definitiva.
 - **No:** que el expositor conceda intentos extra, ni sellar igualmente.
 - **Sí:** preguntas en `preguntas_json`. Una fila por reto se sincroniza de forma atómica, como `area_json` (Spec 12).
@@ -300,7 +332,7 @@ Cada paso deja `npm run test:domain`, `npx tsc --noEmit`, `npm run lint` y `npm 
 | Reinstalar la app o cambiar de móvil reinicia los intentos. | Se acepta. Los intentos quedan en el servidor por si una spec futura los baja. |
 | El expositor cambia el reto mientras un asistente juega. | El intento usa la versión cargada al empezar. Los intentos no se reinician. |
 | Un móvil con una versión antigua recibe un `minijuego_id` que no conoce. | `MinijuegoReto` muestra «no disponible» y no gasta intento (Spec 13b). |
-| `user_stamps` aún no se sincroniza. | El sello queda en local como hoy. Su subida no es de esta spec. |
+| `user_stamps` aún no se sincroniza. | Resuelto por la Spec 12 (TASK-44, `0017_sellos_rls.sql`): los sellos se suben con `syncGamification`. |
 | `reto_intentos` remoto no admite UPDATE y un intento a medias podría subirse antes de cerrarse. | Solo se suben filas con `en_curso = 0`, con `ON CONFLICT (id) DO NOTHING`. |
 
 ## Lo que **no** incluye esta spec

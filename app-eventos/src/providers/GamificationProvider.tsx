@@ -92,9 +92,11 @@ export function GamificationProvider({ children }: PropsWithChildren) {
 
   // Consumidor de `HapticFeedbackRequested` (p. ej. un logro conseguido, Spec 12): vibración de
   // éxito. El texto en pantalla y el anuncio al lector de pantalla los da quien lo publica.
+  // `STAMP_SUCCESS` no vibra aquí: la pantalla que sella ya vibra (Spec 13, US-13.7).
   useEffect(
     () =>
-      deps.bus.subscribe('HapticFeedbackRequested', () => {
+      deps.bus.subscribe('HapticFeedbackRequested', ({ kind }) => {
+        if (kind === 'STAMP_SUCCESS') return;
         void playHaptic('success');
       }),
     [deps],

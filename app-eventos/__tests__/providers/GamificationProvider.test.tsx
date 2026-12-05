@@ -38,6 +38,8 @@ const mockSubmitStandRating = jest.fn<(deps: unknown, input: unknown) => Promise
 jest.mock('../../src/domain/gamification/submitStandRating', () => ({
   submitStandRating: (deps: unknown, input: unknown) => mockSubmitStandRating(deps, input),
 }));
+const mockPlayHaptic = jest.fn(async (_tipo: string) => undefined);
+jest.mock('../../src/lib/haptics', () => ({ playHaptic: (tipo: string) => mockPlayHaptic(tipo) }));
 jest.mock('../../src/domain/gamification/syncGamification', () => ({
   ...jest.requireActual<object>('../../src/domain/gamification/syncGamification'),
   createSyncGamification: () => mockSync,
@@ -194,5 +196,39 @@ describe('[US-14b.2] useCases.submitStandRating pide la sincronización', () => 
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(mockSync).toHaveBeenCalledTimes(1);
+  });
+});
+
+function BotonAviso({ kind }: { kind: 'STAMP_SUCCESS' | 'ACHIEVEMENT_UNLOCKED' }) {
+  const { bus } = useGamification();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => bus.publish('HapticFeedbackRequested', { v: 1, kind, requestedAt: '2026-12-05T10:00:00.000Z' })}
+    >
+      <Text>{kind}</Text>
+    </Pressable>
+  );
+}
+
+describe('[US-13.7] GamificationProvider y los avisos de vibración', () => {
+  beforeEach(() => {
+    mockPlayHaptic.mockClear();
+    mockPerfil = ANA;
+  });
+
+  it('vibra con un logro y no con STAMP_SUCCESS, que ya vibra en la pantalla que sella', async () => {
+    await render(
+      <GamificationProvider>
+        <BotonAviso kind="STAMP_SUCCESS" />
+        <BotonAviso kind="ACHIEVEMENT_UNLOCKED" />
+      </GamificationProvider>,
+    );
+
+    fireEvent.press(screen.getByText('STAMP_SUCCESS'));
+    expect(mockPlayHaptic).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByText('ACHIEVEMENT_UNLOCKED'));
+    expect(mockPlayHaptic).toHaveBeenCalledWith('success');
   });
 });

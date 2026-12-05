@@ -66,9 +66,13 @@ jest.mock('expo-router', () => ({
 jest.mock('../../src/lib/haptics', () => ({ playHaptic: jest.fn(async () => undefined) }));
 jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
 const mockSincronizar = jest.fn();
+const mockPublish = jest.fn();
+// Avisos `HapticFeedbackRequested` publicados (Spec 13, US-13.7).
+const avisosHapticos = () =>
+  mockPublish.mock.calls.filter(([nombre]) => nombre === 'HapticFeedbackRequested').map(([, payload]) => payload);
 jest.mock('../../src/providers/GamificationProvider', () => ({
   useGamification: () => ({
-    bus: { publish: () => undefined, subscribe: () => () => undefined },
+    bus: { publish: mockPublish, subscribe: () => () => undefined },
     sincronizar: mockSincronizar,
   }),
 }));
@@ -155,6 +159,23 @@ describe('[US-13.3] pantalla del reto del estand', () => {
     expect(mockCompletarReto).toHaveBeenCalledWith(
       expect.objectContaining({ intentoId: 'intento-1', standId: STAND.id, eventoId: EVENTO, aciertos: 2, puntuacion: null }),
     );
+    // [US-13.7] Un solo aviso de sello nuevo.
+    expect(avisosHapticos()).toEqual([expect.objectContaining({ v: 1, kind: 'STAMP_SUCCESS' })]);
+  });
+
+  it('[US-13.7] reto superado con el estand ya sellado (carrera) no anuncia el sello', async () => {
+    mockCompletarReto.mockImplementationOnce(async (input: { intentoId: string }) => {
+      await mockCerrarIntento(input.intentoId, { resultado: 'SUPERADO' });
+      return { kind: 'ALREADY_STAMPED', stand: STAND, xp: { final_xp: 0 }, logros: [] };
+    });
+    await render(<RetoStandScreen />);
+    await screen.findByRole('button', { name: 'Empezar' });
+    await pulsar('Empezar');
+    await pulsar('4');
+    await pulsar('Azul');
+
+    expect(await screen.findByText('¡Reto superado!')).toBeTruthy();
+    expect(avisosHapticos()).toEqual([]);
   });
 
   it('cuestionario fallado: cierra el intento y ofrece jugar otra vez', async () => {
@@ -165,6 +186,7 @@ describe('[US-13.3] pantalla del reto del estand', () => {
     await pulsar('Azul');
 
     expect(await screen.findByText('Reto no superado')).toBeTruthy();
+    expect(avisosHapticos()).toEqual([]);
     expect(screen.getByText('Has acertado 1 de 2. Necesitabas 2.')).toBeTruthy();
     expect(screen.getByText('Te quedan 2 intentos.')).toBeTruthy();
     expect(mockIntentos).toEqual([{ id: 'intento-1', resultado: 'FALLADO', enCurso: false }]);
@@ -247,5 +269,6 @@ describe('[US-13.3] pantalla del reto del estand', () => {
 
     expect(await screen.findByText('Ya tenías este sello')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Empezar' })).toBeNull();
+    expect(avisosHapticos()).toEqual([]);
   });
 });

@@ -9,6 +9,7 @@
  */
 import type {
   ClockPort,
+  EventBusPort,
   GamificationRepositoryPort,
   GamificationStand,
   IdGeneratorPort,
@@ -168,4 +169,17 @@ export async function sellarDentroDeTransaccion(
     { userId: input.userId, origen: { tipo: 'STAND', id: stand.id }, unlockedAt: scannedAt },
   );
   return { kind: 'NEW_STAMP', stand: stampedStand, stamp, xp, logros };
+}
+
+/**
+ * Avisa de un sello nuevo (Spec 13, US-13.7): publica `HapticFeedbackRequested` con
+ * `STAMP_SUCCESS`. Se llama una sola vez por `NEW_STAMP`, con reto o sin él, antes del aviso de
+ * logros. La vibración en pantalla la da quien sella; el evento es para otros consumidores.
+ */
+export function anunciarSelloConseguido(bus: Pick<EventBusPort, 'publish'>, clock: ClockPort): void {
+  bus.publish('HapticFeedbackRequested', {
+    v: 1,
+    kind: 'STAMP_SUCCESS',
+    requestedAt: clock.now().toISOString(),
+  });
 }

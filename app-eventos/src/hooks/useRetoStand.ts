@@ -5,7 +5,7 @@ import { RetoRepository } from '../database/RetoRepository';
 import { StampRepository } from '../database/StampRepository';
 import { anunciarLogrosConseguidos } from '../domain/gamification/logrosConseguidos';
 import type { EventAchievement } from '../domain/gamification/logrosEvento';
-import type { StampedStand } from '../domain/gamification/stamp';
+import { anunciarSelloConseguido, type StampedStand } from '../domain/gamification/stamp';
 import { textoLogrosConseguidos } from '../domain/nfc/stampScan';
 import { corregirMinijuego } from '../domain/retos/correccion';
 import { estadoRetoDelAsistente } from '../domain/retos/intentos';
@@ -182,6 +182,8 @@ export function useRetoStand(standId: string | null) {
           const anuncio = `¡Reto superado! Has conseguido el sello de ${sellado.stand.name}.${textoLogrosConseguidos(logros)}`;
           AccessibilityInfo.announceForAccessibility(anuncio);
           void playHaptic('success');
+          // Solo un sello nuevo (Spec 13, US-13.7): si ya estaba sellado no se anuncia.
+          if (sellado.kind === 'NEW_STAMP') anunciarSelloConseguido(bus, systemClock);
           anunciarLogrosConseguidos(bus, systemClock, logros);
           return;
         }

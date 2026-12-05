@@ -244,6 +244,36 @@ export class GamificationRepository implements GamificationRepositoryPort {
     return result.changes > 0;
   }
 
+  async countActiveStands(eventoId: UUID): Promise<number> {
+    const row = await this.database.getFirstAsync<{ total: number }>(
+      'SELECT COUNT(*) AS total FROM stands WHERE evento_id = ? AND deleted_at IS NULL',
+      eventoId,
+    );
+    return row?.total ?? 0;
+  }
+
+  listAchievements(userId: UUID, eventoId: UUID): Promise<UserAchievement[]> {
+    return this.database.getAllAsync<AchievementRow>(
+      `SELECT ${ACHIEVEMENT_COLUMNS} FROM user_achievements
+       WHERE user_id = ? AND evento_id = ? ORDER BY unlocked_at, id`,
+      userId,
+      eventoId,
+    );
+  }
+
+  async insertAchievement(achievement: UserAchievement): Promise<boolean> {
+    const result = await this.database.runAsync(
+      `INSERT OR IGNORE INTO user_achievements (id, user_id, evento_id, code, unlocked_at, synced)
+       VALUES (?, ?, ?, ?, ?, 0)`,
+      achievement.id,
+      achievement.user_id,
+      achievement.evento_id,
+      achievement.code,
+      achievement.unlocked_at,
+    );
+    return result.changes > 0;
+  }
+
   async sumXp(userId: UUID, eventoId: UUID): Promise<number> {
     const row = await this.database.getFirstAsync<{ total: number }>(
       `SELECT COALESCE(SUM(final_xp), 0) AS total

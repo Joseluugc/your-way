@@ -3,6 +3,7 @@ import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, StyleSheet
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import MinijuegoReto from '../components/minijuegos/MinijuegoReto';
+import { textoLogrosConseguidos } from '../domain/nfc/stampScan';
 import { condicionReto } from '../domain/retos/condicion';
 import { preguntaActual } from '../domain/retos/partidaCuestionario';
 import { MAX_INTENTOS_RETO } from '../domain/retos/reto';
@@ -119,6 +120,7 @@ export default function RetoStandScreen() {
             <Text style={styles.titulo}>¡Reto superado!</Text>
             <Text style={styles.texto}>
               Has conseguido el sello de {fase.stand.name}.{fase.xp !== null ? ` +${fase.xp} XP.` : ''}
+              {textoLogrosConseguidos(fase.logros)}
             </Text>
             {/* TASK-53 (Spec 14b): aquí se abrirá `ValorarStandModal` con `fase.stand`. Hasta
                 entonces, el estand queda «sin valorar» en el pasaporte. */}

@@ -1,4 +1,5 @@
 // app-eventos/src/domain/b2b/doorAccess.ts
+import type { ZoneEntryRegistered } from '../gamification/events.ts';
 import type { HapticPattern, NfcReadResult } from '../nfc/nfcFeedback.ts';
 import { NfcReadError, type NfcReader, type NfcReadFailureReason } from '../nfc/nfcReader.ts';
 import { resolveTagUid, type NfcTagLookupPort } from '../nfc/nfcTag.ts';
@@ -33,7 +34,8 @@ export interface DoorUserLookupPort {
 
 /** Puerto para registrar entradas y salidas. Lo implementa `AccessLogRepository`. */
 export interface AccessLogWriterPort {
-    registerEntry(userId: UUID, zoneId: UUID): Promise<unknown>;
+    /** Devuelve el registro guardado; su `timestamp` es la hora de la entrada. */
+    registerEntry(userId: UUID, zoneId: UUID): Promise<{ timestamp: string }>;
     registerExit(userId: UUID, zoneId: UUID): Promise<unknown>;
 }
 
@@ -42,6 +44,11 @@ export interface DoorAccessDependencies {
     tags: NfcTagLookupPort;
     users: DoorUserLookupPort;
     accessLogs: AccessLogWriterPort;
+    /**
+     * Bus de eventos: tras una entrada válida se publica `ZoneEntryRegistered` para que la
+     * gamificación dé los logros de la sala (Spec 12, US-12.5).
+     */
+    events: { publish(name: 'ZoneEntryRegistered', payload: ZoneEntryRegistered): void };
 }
 
 export type DoorAccessResult =
@@ -96,7 +103,13 @@ export async function processDoorScan(
             if (!validateZoneAccess(user.role, zone.required_role)) {
                 return { kind: 'ENTRY_DENIED', user };
             }
-            await deps.accessLogs.registerEntry(user.id, zone.id);
+            const entrada = await deps.accessLogs.registerEntry(user.id, zone.id);
+            deps.events.publish('ZoneEntryRegistered', {
+                v: 1,
+                userId: user.id,
+                zoneId: zone.id,
+                registeredAt: entrada.timestamp,
+            });
             return { kind: 'ENTRY_GRANTED', user };
         }
         await deps.accessLogs.registerExit(user.id, zone.id);

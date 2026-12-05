@@ -23,6 +23,7 @@ import {
   createSyncGamification,
 } from '../domain/gamification/syncGamification';
 import { useConexion } from '../hooks/useConexion';
+import { playHaptic } from '../lib/haptics';
 import { ensureSession } from '../lib/supabase';
 import { cryptoIds, mathRandom, systemClock } from '../lib/systemAdapters';
 import { supabaseRatingsRemote } from '../sync/supabaseGamificationRemote';
@@ -67,6 +68,16 @@ export function GamificationProvider({ children }: PropsWithChildren) {
   );
 
   useEffect(() => registerGamificationModule(deps), [deps]);
+
+  // Consumidor de `HapticFeedbackRequested` (p. ej. un logro conseguido, Spec 12): vibración de
+  // éxito. El texto en pantalla y el anuncio al lector de pantalla los da quien lo publica.
+  useEffect(
+    () =>
+      deps.bus.subscribe('HapticFeedbackRequested', () => {
+        void playHaptic('success');
+      }),
+    [deps],
+  );
 
   // Spec 13 (US-13.4): un reto a medias al cerrar la app queda gastado. Al abrirla, los intentos
   // aún en curso pasan a `ABANDONADO` y se pueden subir. Solo al montar: nunca durante un reto.

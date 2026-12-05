@@ -112,14 +112,20 @@ export interface XpTransaction {
   created_at: IsoDateTime;
 }
 
-/** `user_achievements`: inmutable; cada insignia una vez por asistente y evento. */
-export interface UserAchievement {
+/**
+ * `user_achievements`: inmutable. Es una insignia fija (`code`, una vez por asistente y evento)
+ * o un logro configurable de stand o sala (`achievement_id`, una vez por persona; Spec 12).
+ * Siempre uno de los dos y nunca ambos.
+ */
+export type UserAchievement = {
   id: UUID;
   user_id: UUID;
   evento_id: UUID;
-  code: AchievementCode;
   unlocked_at: IsoDateTime;
-}
+} & (
+  | { code: AchievementCode; achievement_id: null }
+  | { code: null; achievement_id: UUID }
+);
 
 /** `roulette_spins`: una por cada múltiplo de X sellos. */
 export interface RouletteSpin {

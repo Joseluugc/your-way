@@ -4,7 +4,7 @@ import type {
   RemoteStandRankingRow,
   UploadResult,
 } from '../domain/gamification/ports';
-import type { StandRating, UUID } from '../domain/gamification/types';
+import type { StandRating, UserAchievement, UUID } from '../domain/gamification/types';
 import type { RetoIntento } from '../domain/retos/sincronizacion';
 import { supabase } from '../lib/supabase';
 
@@ -31,7 +31,7 @@ interface ErrorRemoto {
   message: string;
 }
 
-type Tabla = 'stand_ratings' | 'event_ratings' | 'reto_intentos';
+type Tabla = 'stand_ratings' | 'event_ratings' | 'reto_intentos' | 'user_achievements';
 
 async function upsertIgnorandoDuplicados(
   tabla: Tabla,
@@ -112,6 +112,19 @@ const aPayloadIntento = (fila: RetoIntento) => ({
   created_at: fila.created_at,
 });
 
+/**
+ * Logro conseguido (Spec 12). En los configurables, `evento_id` lo corrige un trigger a partir
+ * del logro; se envía porque es `NOT NULL`.
+ */
+const aPayloadLogro = (fila: UserAchievement) => ({
+  id: fila.id,
+  user_id: fila.user_id,
+  evento_id: fila.evento_id,
+  code: fila.code,
+  achievement_id: fila.achievement_id,
+  unlocked_at: fila.unlocked_at,
+});
+
 /** `numeric` llega como número o como texto según la versión de PostgREST. */
 function aNumero(valor: unknown): number {
   return typeof valor === 'number' ? valor : Number(valor);
@@ -136,6 +149,28 @@ export const supabaseRatingsRemote: RatingsRemotePort = {
   // Sin UPDATE en remoto: ON CONFLICT (id) DO NOTHING. Si la tabla aún no existe (0013 sin
   // aplicar), el error no es de red ni descartable: los intentos siguen pendientes.
   uploadRetoIntentos: (rows) => subir('reto_intentos', 'id', rows, aPayloadIntento),
+
+  // ON CONFLICT (id) DO NOTHING. El mismo logro subido por otro móvil (otro id) choca con el
+  // índice único (user_id, achievement_id): 23505, que `subir` cuenta como confirmado.
+  uploadUserAchievements: (rows) => subir('user_achievements', 'id', rows, aPayloadLogro),
+
+  async downloadUserAchievements(userId, eventoId) {
+    const filas: UserAchievement[] = [];
+    for (let desde = 0; ; desde += PAGINA) {
+      const { data, error } = await supabase
+        .from('user_achievements')
+        .select('id, user_id, evento_id, code, achievement_id, unlocked_at')
+        .eq('user_id', userId)
+        .eq('evento_id', eventoId)
+        .not('achievement_id', 'is', null)
+        .order('id', { ascending: true })
+        .range(desde, desde + PAGINA - 1);
+      if (error) throw error;
+      const pagina = (data ?? []) as UserAchievement[];
+      filas.push(...pagina);
+      if (pagina.length < PAGINA) return filas;
+    }
+  },
 
   async downloadStandRanking(eventoId) {
     const { data, error } = await supabase.rpc('ranking_stands', { p_evento_id: eventoId });

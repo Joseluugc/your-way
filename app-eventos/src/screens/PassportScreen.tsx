@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import PassportHeader from '../components/PassportHeader';
+import PassportLogros from '../components/logros/PassportLogros';
 import PassportStampCard from '../components/PassportStampCard';
 import PassportStampDetailModal from '../components/PassportStampDetailModal';
 import {
@@ -13,16 +14,20 @@ import {
   type PassportStampCardData,
   type PassportViewData,
 } from '../domain/gamification/passportView';
+import { useLogrosPasaporte } from '../hooks/useLogrosPasaporte';
+import { useAuth } from '../providers/AuthProvider';
 
 interface PassportViewProps {
   data: PassportViewData;
+  /** Contenido tras los sellos (los logros del evento, Spec 12). */
+  pie?: ReactNode;
 }
 
 /**
  * Vista presentacional del pasaporte (Spec 09a). Recibe sus datos por props: `usePassport`
  * (T031) sustituirá al mock sin cambiar este componente.
  */
-export function PassportView({ data }: PassportViewProps) {
+export function PassportView({ data, pie }: PassportViewProps) {
   const [seleccionado, setSeleccionado] = useState<PassportStampCardData | null>(null);
   const progreso = calcularProgreso(data.sellos);
   const sinEstands = progreso.total === 0;
@@ -43,6 +48,7 @@ export function PassportView({ data }: PassportViewProps) {
         <View style={styles.vacio}>
           <Text style={styles.textoVacio}>Este evento aún no tiene estands</Text>
         </View>
+        {pie ? <View style={styles.lista}>{pie}</View> : null}
       </View>
     );
   }
@@ -54,6 +60,7 @@ export function PassportView({ data }: PassportViewProps) {
         keyExtractor={(sello) => sello.standId}
         numColumns={2}
         ListHeaderComponent={cabecera}
+        ListFooterComponent={pie ? <>{pie}</> : undefined}
         contentContainerStyle={styles.lista}
         renderItem={({ item, index }) => (
           <PassportStampCard
@@ -71,9 +78,14 @@ export function PassportView({ data }: PassportViewProps) {
 
 const ESCENARIOS: EscenarioPasaporte[] = ['sinEstands', 'sinSellos', 'parcial', 'completo'];
 
-/** Contenedor de la pestaña Pasaporte: de momento usa el mock (TASK-10). */
+/**
+ * Contenedor de la pestaña Pasaporte: los sellos aún usan el mock (TASK-10); los logros del
+ * evento ya salen de SQLite (Spec 12, US-12.5).
+ */
 export default function PassportScreen() {
   const [escenario, setEscenario] = useState<EscenarioPasaporte>(ESCENARIO_POR_DEFECTO);
+  const { perfil } = useAuth();
+  const logros = useLogrosPasaporte(perfil?.id ?? null, perfil?.evento?.id ?? null);
 
   return (
     <View style={styles.contenedor}>
@@ -97,7 +109,11 @@ export default function PassportScreen() {
         </View>
       ) : null}
       {/* `key` reinicia la ficha abierta al cambiar de escenario. */}
-      <PassportView key={escenario} data={ESCENARIOS_PASAPORTE[escenario]} />
+      <PassportView
+        key={escenario}
+        data={ESCENARIOS_PASAPORTE[escenario]}
+        pie={<PassportLogros logros={logros} />}
+      />
     </View>
   );
 }

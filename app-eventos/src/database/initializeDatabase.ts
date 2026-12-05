@@ -893,6 +893,33 @@ const MIGRATIONS: string[] = [
     CREATE INDEX idx_event_achievements_evento ON event_achievements(evento_id);
     CREATE INDEX idx_event_achievements_sync ON event_achievements(sync_status);
   `,
+  // 21 (Spec 12 / TASK-42; `user_version` 20): `user_achievements` guarda también los logros
+  // configurables conseguidos (`achievement_id`, uno por persona). `code` pasa a admitir NULL y
+  // SQLite no permite `ALTER COLUMN`: se reconstruye como en la nº 18, conservando todas sus filas.
+  `
+    DROP INDEX IF EXISTS idx_user_achievements_synced;
+    ALTER TABLE user_achievements RENAME TO user_achievements_v20;
+    CREATE TABLE user_achievements (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL,
+      evento_id TEXT NOT NULL,
+      code TEXT
+        CHECK (code IN ('EARLY_BIRD', 'EXPERT_CRITIC', 'SPEEDRUNNER',
+                        'CRITICO_BRONCE', 'CRITICO_PLATA', 'CRITICO_ORO')),
+      achievement_id TEXT,
+      unlocked_at TEXT NOT NULL,
+      synced INTEGER NOT NULL DEFAULT 0 CHECK (synced IN (0, 1)),
+      UNIQUE (user_id, evento_id, code),
+      CHECK ((code IS NULL) <> (achievement_id IS NULL))
+    );
+    INSERT INTO user_achievements (id, user_id, evento_id, code, achievement_id, unlocked_at, synced)
+    SELECT id, user_id, evento_id, code, NULL, unlocked_at, synced
+    FROM user_achievements_v20;
+    DROP TABLE user_achievements_v20;
+    CREATE INDEX idx_user_achievements_synced ON user_achievements(synced);
+    CREATE UNIQUE INDEX idx_user_achievements_user_achievement
+      ON user_achievements(user_id, achievement_id) WHERE achievement_id IS NOT NULL;
+  `,
 ];
 
 /**

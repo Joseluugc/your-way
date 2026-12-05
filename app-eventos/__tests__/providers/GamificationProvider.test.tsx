@@ -72,14 +72,14 @@ describe('[US-14a.2] GamificationProvider lanza la sincronización de valoracion
   it('al montar, con el evento del perfil', async () => {
     await montar();
     await waitFor(() => expect(mockSync).toHaveBeenCalledTimes(1));
-    expect(mockSync).toHaveBeenCalledWith({ eventoId: 'evento-demo', esOrganizador: false });
+    expect(mockSync).toHaveBeenCalledWith({ eventoId: 'evento-demo', esOrganizador: false, userId: ANA.id });
   });
 
   it('el ADMIN sincroniza su evento activo como organizador', async () => {
     mockPerfil = { id: 'admin-1', nombre: 'Elena', email: 'e@x', rol: 'ADMIN', evento: null };
     await montar();
     await waitFor(() =>
-      expect(mockSync).toHaveBeenCalledWith({ eventoId: 'evento-admin', esOrganizador: true }),
+      expect(mockSync).toHaveBeenCalledWith({ eventoId: 'evento-admin', esOrganizador: true, userId: null }),
     );
   });
 

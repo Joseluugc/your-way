@@ -40,6 +40,25 @@ export class LogroEventoRepository {
     );
   }
 
+  /**
+   * Logros configurables que tiene la persona en el evento (Spec 12, US-12.5), aunque después se
+   * quitaran: quitar un logro no retira los ya conseguidos.
+   */
+  getLogrosConseguidos(
+    userId: UUID,
+    eventoId: UUID,
+  ): Promise<(EventAchievement & { unlocked_at: string })[]> {
+    return this.db.getAllAsync<EventAchievement & { unlocked_at: string }>(
+      `SELECT a.id, a.evento_id, a.stand_id, a.zone_id, a.nombre, a.descripcion, u.unlocked_at
+       FROM user_achievements u
+       JOIN event_achievements a ON a.id = u.achievement_id
+       WHERE u.user_id = ? AND a.evento_id = ?
+       ORDER BY u.unlocked_at DESC, a.id`,
+      userId,
+      eventoId,
+    );
+  }
+
   /** Guarda los cambios calculados por `calcularCambiosLogros` en una transacción. */
   async guardarCambios(cambios: CambiosLogros): Promise<void> {
     if (cambios.guardar.length === 0 && cambios.quitar.length === 0) return;

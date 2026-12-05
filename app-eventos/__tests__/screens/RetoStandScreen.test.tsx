@@ -53,7 +53,7 @@ const mockCerrarIntento = jest.fn(async (id: string, cierre: { resultado: Result
 const mockCompletarReto = jest.fn(async (input: { intentoId: string }) => {
   await mockCerrarIntento(input.intentoId, { resultado: 'SUPERADO' });
   mockSellado = true;
-  return { kind: 'NEW_STAMP', stand: STAND, xp: { final_xp: 100 } };
+  return { kind: 'NEW_STAMP', stand: STAND, xp: { final_xp: 100 }, logros: [] };
 });
 
 // Objeto estable: uno nuevo en cada render recrearía los repositorios.
@@ -65,6 +65,9 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('../../src/lib/haptics', () => ({ playHaptic: jest.fn(async () => undefined) }));
 jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
+jest.mock('../../src/providers/GamificationProvider', () => ({
+  useGamification: () => ({ bus: { publish: () => undefined, subscribe: () => () => undefined } }),
+}));
 jest.mock('../../src/database/RetoRepository', () => ({
   RetoRepository: jest.fn().mockImplementation(() => ({
     getRetoDeStand: async () => mockReto,

@@ -8,6 +8,7 @@ import type {
   SyncableGamificationTable,
 } from '../domain/gamification/ports.ts';
 import type { StarRating } from '../domain/gamification/events.ts';
+import type { EventAchievement, OrigenLogro } from '../domain/gamification/logrosEvento.ts';
 import {
   DEFAULT_ROULETTE_WEIGHTS,
   DEFAULT_SPIN_EVERY_N_STAMPS,
@@ -85,8 +86,17 @@ interface AchievementRow {
   id: string;
   user_id: string;
   evento_id: string;
-  code: AchievementCode;
+  code: AchievementCode | null;
+  achievement_id: string | null;
   unlocked_at: string;
+}
+
+/** El CHECK `(code IS NULL) <> (achievement_id IS NULL)` garantiza que uno de los dos existe. */
+function toUserAchievement(row: AchievementRow): UserAchievement {
+  const base = { id: row.id, user_id: row.user_id, evento_id: row.evento_id, unlocked_at: row.unlocked_at };
+  if (row.code !== null) return { ...base, code: row.code, achievement_id: null };
+  if (row.achievement_id !== null) return { ...base, code: null, achievement_id: row.achievement_id };
+  throw new Error(`Logro ${row.id} sin code ni achievement_id.`);
 }
 
 interface SpinRow {
@@ -111,7 +121,7 @@ const STAMP_COLUMNS = `id, user_id, stand_id, evento_id, scanned_at, zone_level_
 const RATING_COLUMNS = 'id, user_id, stand_id, stars, created_at';
 const XP_COLUMNS = `id, user_id, faction_id, evento_id, source_type, reference_id,
   base_xp, multiplier, final_xp, created_at`;
-const ACHIEVEMENT_COLUMNS = 'id, user_id, evento_id, code, unlocked_at';
+const ACHIEVEMENT_COLUMNS = 'id, user_id, evento_id, code, achievement_id, unlocked_at';
 const SPIN_COLUMNS = `id, user_id, evento_id, trigger_stamp_count, status, reward_type,
   spun_at, resolved_at`;
 const ATTENDEE_FACTION_COLUMNS = 'id, user_id, evento_id, faction_id, assigned_at';
@@ -295,11 +305,62 @@ export class GamificationRepository implements GamificationRepositoryPort {
     );
   }
 
-  listPendingAchievements(): Promise<UserAchievement[]> {
-    return this.database.getAllAsync<AchievementRow>(
+  async listPendingAchievements(): Promise<UserAchievement[]> {
+    const rows = await this.database.getAllAsync<AchievementRow>(
       `SELECT ${ACHIEVEMENT_COLUMNS} FROM user_achievements
        WHERE synced = 0 ORDER BY unlocked_at, id`,
     );
+    return rows.map(toUserAchievement);
+  }
+
+  /** Logros activos de un stand o una sala no borrados (Spec 12, US-12.5). */
+  listLogrosActivosDeOrigen(origen: OrigenLogro): Promise<EventAchievement[]> {
+    const sql =
+      origen.tipo === 'STAND'
+        ? `SELECT a.id, a.evento_id, a.stand_id, a.zone_id, a.nombre, a.descripcion
+           FROM event_achievements a JOIN stands s ON s.id = a.stand_id
+           WHERE a.stand_id = ? AND a.deleted_at IS NULL AND s.deleted_at IS NULL
+           ORDER BY a.nombre COLLATE NOCASE, a.id`
+        : `SELECT a.id, a.evento_id, a.stand_id, a.zone_id, a.nombre, a.descripcion
+           FROM event_achievements a JOIN zones z ON z.id = a.zone_id
+           WHERE a.zone_id = ? AND a.deleted_at IS NULL AND z.deleted_at IS NULL
+           ORDER BY a.nombre COLLATE NOCASE, a.id`;
+    return this.database.getAllAsync<EventAchievement>(sql, origen.id);
+  }
+
+  /** `INSERT OR IGNORE`: el índice único `(user_id, achievement_id)` evita el duplicado. */
+  async insertUserAchievement(row: UserAchievement): Promise<boolean> {
+    const result = await this.database.runAsync(
+      `INSERT OR IGNORE INTO user_achievements (
+         id, user_id, evento_id, code, achievement_id, unlocked_at, synced
+       ) VALUES (?, ?, ?, ?, ?, ?, 0)`,
+      row.id,
+      row.user_id,
+      row.evento_id,
+      row.code,
+      row.achievement_id,
+      row.unlocked_at,
+    );
+    return result.changes > 0;
+  }
+
+  async insertDownloadedUserAchievements(rows: readonly UserAchievement[]): Promise<void> {
+    if (rows.length === 0) return;
+    await this.database.withTransactionAsync(async () => {
+      for (const row of rows) {
+        await this.database.runAsync(
+          `INSERT OR IGNORE INTO user_achievements (
+             id, user_id, evento_id, code, achievement_id, unlocked_at, synced
+           ) VALUES (?, ?, ?, ?, ?, ?, 1)`,
+          row.id,
+          row.user_id,
+          row.evento_id,
+          row.code,
+          row.achievement_id,
+          row.unlocked_at,
+        );
+      }
+    });
   }
 
   listPendingSpins(): Promise<RouletteSpin[]> {

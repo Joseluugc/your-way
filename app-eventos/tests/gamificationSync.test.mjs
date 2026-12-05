@@ -77,7 +77,7 @@ const synced = (sqlite, tabla) =>
     sqlite.prepare(`SELECT id, synced FROM ${tabla} ORDER BY id`).all().map((f) => [f.id, f.synced]),
   );
 const llamadas = (remote, metodo) => remote.calls.filter((c) => c.method === metodo).length;
-const ASISTENTE = { eventoId: EVENTO, esOrganizador: false };
+const ASISTENTE = { eventoId: EVENTO, esOrganizador: false, userId: ANA };
 
 test('[US-14a.2] sube stand_ratings y después event_ratings y las deja con synced = 1', async () => {
   await withSync(async ({ sync, remote, sqlite }) => {
@@ -249,8 +249,8 @@ test('[US-14a.3] el organizador baja las event_ratings de su evento sin duplicar
   const remote = new InMemoryRemote().seed({ eventRatings: deOtros });
   await withSync(
     async ({ sync, sqlite }) => {
-      await sync({ eventoId: EVENTO, esOrganizador: true });
-      await sync({ eventoId: EVENTO, esOrganizador: true });
+      await sync({ eventoId: EVENTO, esOrganizador: true, userId: null });
+      await sync({ eventoId: EVENTO, esOrganizador: true, userId: null });
 
       const filas = sqlite
         .prepare('SELECT id, user_id, comment, synced FROM event_ratings ORDER BY id')
@@ -271,7 +271,7 @@ test('[US-14a.3] un asistente no baja valoraciones individuales y sin evento no 
     assert.equal(llamadas(remote, 'downloadEventRatings'), 0);
     assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM event_ratings').get().n, 0);
 
-    await sync({ eventoId: null, esOrganizador: false });
+    await sync({ eventoId: null, esOrganizador: false, userId: null });
     assert.equal(llamadas(remote, 'downloadStandRanking'), 1, 'solo la primera, con evento');
   });
 });
@@ -284,16 +284,16 @@ test('[US-14a.3] contextoSyncGamification: evento del USER o evento activo del A
   const usuario = (evento) => ({ id: ANA, nombre: 'Ana', email: 'a@x', rol: 'USER', evento });
   const admin = (adminId) => ({ id: adminId, nombre: 'Elena', email: 'e@x', rol: 'ADMIN', evento: null });
 
-  assert.deepEqual(contextoSyncGamification(null, eventos), { eventoId: null, esOrganizador: false });
+  assert.deepEqual(contextoSyncGamification(null, eventos), { eventoId: null, esOrganizador: false, userId: null });
   assert.deepEqual(
     contextoSyncGamification(usuario({ id: EVENTO, titulo: 'Demo', rol: 'ATTENDEE' }), eventos),
-    { eventoId: EVENTO, esOrganizador: false },
+    { eventoId: EVENTO, esOrganizador: false, userId: ANA },
   );
-  assert.deepEqual(contextoSyncGamification(usuario(null), eventos), { eventoId: null, esOrganizador: false });
-  assert.deepEqual(contextoSyncGamification(admin('admin-1'), eventos), { eventoId: EVENTO, esOrganizador: true });
+  assert.deepEqual(contextoSyncGamification(usuario(null), eventos), { eventoId: null, esOrganizador: false, userId: null });
+  assert.deepEqual(contextoSyncGamification(admin('admin-1'), eventos), { eventoId: EVENTO, esOrganizador: true, userId: null });
   assert.deepEqual(
     contextoSyncGamification(admin('admin-2'), eventos),
-    { eventoId: null, esOrganizador: false },
+    { eventoId: null, esOrganizador: false, userId: null },
     'un evento finalizado ya no es el activo',
   );
 });

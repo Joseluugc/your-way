@@ -5,6 +5,7 @@
 import type { EventBus } from '../events/eventBus.ts';
 import type { RetoIntento } from '../retos/sincronizacion.ts';
 import type { GamificationEventMap, StarRating } from './events.ts';
+import type { LogrosConseguidosPort } from './logrosConseguidos.ts';
 import type {
   AttendeeFaction,
   Faction,
@@ -94,7 +95,7 @@ export interface UploadResult {
  * Persistencia local del módulo (SQLite). Toda escritura deja la fila con `synced = 0`;
  * solo `markSynced` la pasa a `1`.
  */
-export interface GamificationRepositoryPort {
+export interface GamificationRepositoryPort extends LogrosConseguidosPort {
   /** Ejecuta `operation` en una transacción: si lanza, no se persiste nada. */
   withTransaction<T>(operation: () => Promise<T>): Promise<T>;
 
@@ -129,6 +130,8 @@ export interface GamificationRepositoryPort {
   listPendingEventRatings(): Promise<EventRating[]>;
   /** Intentos de reto cerrados (`en_curso = 0`) con `synced = 0` (Spec 13). */
   listPendingRetoIntentos(): Promise<RetoIntento[]>;
+  /** Logros conseguidos bajados del servidor: `INSERT OR IGNORE` con `synced = 1` (Spec 12). */
+  insertDownloadedUserAchievements(rows: readonly UserAchievement[]): Promise<void>;
   /** `INSERT OR IGNORE` con `synced = 1` (filas bajadas por el organizador). */
   insertDownloadedEventRatings(rows: readonly EventRating[]): Promise<void>;
   /** Borra y vuelve a insertar el ranking del evento y fija `local_sync_state`, en una transacción. */
@@ -188,7 +191,13 @@ export interface GamificationRemotePort {
   uploadEventRatings(rows: readonly EventRating[]): Promise<UploadResult>;
   /** Intentos de reto (Spec 13): `INSERT … ON CONFLICT (id) DO NOTHING`, sin UPDATE. */
   uploadRetoIntentos(rows: readonly RetoIntento[]): Promise<UploadResult>;
-  uploadUserAchievements(rows: readonly UserAchievement[]): Promise<void>;
+  /**
+   * `ON CONFLICT (id) DO NOTHING`. Si otro móvil ya subió el mismo logro de la misma persona
+   * (otro `id`), el índice único `(user_id, achievement_id)` responde 23505: confirmada.
+   */
+  uploadUserAchievements(rows: readonly UserAchievement[]): Promise<UploadResult>;
+  /** Logros configurables conseguidos por la persona en el evento (Spec 12, US-12.5). */
+  downloadUserAchievements(userId: UUID, eventoId: UUID): Promise<UserAchievement[]>;
   uploadRouletteSpins(rows: readonly RouletteSpin[]): Promise<void>;
   updateRouletteSpinStatus(rows: readonly RouletteSpinStatusUpdate[]): Promise<void>;
   /** Siempre la última subida: referencia a las filas anteriores. */
@@ -204,12 +213,17 @@ export interface GamificationRemotePort {
   downloadFactionScores(eventoId: UUID): Promise<RemoteFactionScoreRow[]>;
 }
 
-/** Parte del servidor que usa hoy `syncGamification`: valoraciones (Spec 14a) e intentos de reto (Spec 13). */
+/**
+ * Parte del servidor que usa hoy `syncGamification`: valoraciones (Spec 14a), intentos de reto
+ * (Spec 13) y logros configurables conseguidos (Spec 12).
+ */
 export type RatingsRemotePort = Pick<
   GamificationRemotePort,
   | 'uploadStandRatings'
   | 'uploadEventRatings'
   | 'uploadRetoIntentos'
+  | 'uploadUserAchievements'
+  | 'downloadUserAchievements'
   | 'downloadStandRanking'
   | 'downloadEventRatings'
 >;

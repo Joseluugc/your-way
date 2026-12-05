@@ -4,6 +4,7 @@ import { AccessibilityInfo } from 'react-native';
 import { NfcTagRepository } from '../database/NfcTagRepository';
 import { RetoRepository } from '../database/RetoRepository';
 import { StampRepository } from '../database/StampRepository';
+import { anunciarLogrosConseguidos } from '../domain/gamification/logrosConseguidos';
 import type { StampedStand } from '../domain/gamification/stamp';
 import type { RetoStand } from '../domain/retos/reto';
 import {
@@ -13,7 +14,9 @@ import {
   type StampScanView,
 } from '../domain/nfc/stampScan';
 import { playHaptic } from '../lib/haptics';
+import { systemClock } from '../lib/systemAdapters';
 import { useAuth } from '../providers/AuthProvider';
+import { useGamification } from '../providers/GamificationProvider';
 import { useNfcReader } from '../providers/NfcReaderProvider';
 
 /** Reto que el asistente debe superar antes del sello (Spec 13). */
@@ -33,6 +36,7 @@ export interface RetoPendiente {
 export function useStampScanner() {
   const database = useSQLiteContext();
   const { perfil } = useAuth();
+  const { bus } = useGamification();
   const { reader } = useNfcReader();
   const mounted = useRef(true);
 
@@ -91,12 +95,14 @@ export function useStampScanner() {
         AccessibilityInfo.announceForAccessibility(next.announcement);
         void playHaptic(next.haptic);
       }
+      // Logros del estand conseguidos con el sello (Spec 12, US-12.5).
+      if (outcome.kind === 'NEW_STAMP') anunciarLogrosConseguidos(bus, systemClock, outcome.logros);
     } catch {
       if (mounted.current) setError('No se pudo guardar el sello. Inténtalo de nuevo.');
     } finally {
       if (mounted.current) setScanning(false);
     }
-  }, [deps, userId, eventoId, scanning]);
+  }, [deps, userId, eventoId, scanning, bus]);
 
   const cancel = useCallback(() => {
     void reader.cancel();

@@ -252,11 +252,11 @@ Cada paso deja el sistema funcionando y con `npm run test:domain`, `npx tsc --no
 - **Para** descubrir los más populares
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] «Stands mejor valorados» muestra los 3 primeros, con posición, nombre, media y número de valoraciones; «Ver todos» abre la lista completa.
-- [ ] El orden sigue la media bayesiana con `m = 5`, con desempate por número de valoraciones y, después, por nombre sin distinguir mayúsculas. Un stand sin valoraciones muestra «—» como media.
-- [ ] Una valoración propia aún sin subir cuenta en el ranking al momento.
-- [ ] El pie muestra «Actualizado a las HH:MM» con la hora de `local_sync_state`, o «Sin sincronizar» si nunca se ha bajado.
-- [ ] Los stands borrados no aparecen y `SqliteRankingProjection` nunca accede a la red.
+- [x] «Stands mejor valorados» muestra los 3 primeros, con posición, nombre, media y número de valoraciones; «Ver todos» abre la lista completa.
+- [x] El orden sigue la media bayesiana con `m = 5`, con desempate por número de valoraciones y, después, por nombre sin distinguir mayúsculas. Un stand sin valoraciones muestra «—» como media.
+- [x] Una valoración propia aún sin subir cuenta en el ranking al momento.
+- [x] El pie muestra «Actualizado a las HH:MM» con la hora de `local_sync_state`, o «Sin sincronizar» si nunca se ha bajado.
+- [x] Los stands borrados no aparecen y `SqliteRankingProjection` nunca accede a la red.
 
 ### [US-14b.5] Valorar el evento (TASK-55)
 - **Como** asistente

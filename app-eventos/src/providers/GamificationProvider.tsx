@@ -10,10 +10,11 @@ import {
 import { useSQLiteContext } from 'expo-sqlite';
 import { GamificationRepository } from '../database/GamificationRepository';
 import { RetoRepository } from '../database/RetoRepository';
+import { SqliteRankingProjection } from '../database/SqliteRankingProjection';
 import { getEventos } from '../database/eventQueries';
 import { createEventBus } from '../domain/events/eventBus';
 import type { GamificationEventMap } from '../domain/gamification/events';
-import type { EventBusPort } from '../domain/gamification/ports';
+import type { EventBusPort, IRankingProjectionPort } from '../domain/gamification/ports';
 import {
   registerGamificationModule,
   type GamificationModuleDeps,
@@ -52,6 +53,8 @@ interface GamificationContextValue {
    * servidor) y tras cada valoración. Nunca lanza: un fallo deja las filas con `synced = 0`.
    */
   sincronizar: () => void;
+  /** Ranking de stands sin red (Spec 14b, US-14b.4): el pasaporte y el Resumen. */
+  ranking: IRankingProjectionPort;
 }
 
 const GamificationContext = createContext<GamificationContextValue | null>(null);
@@ -148,9 +151,11 @@ export function GamificationProvider({ children }: PropsWithChildren) {
     [deps, sincronizar],
   );
 
+  const ranking = useMemo<IRankingProjectionPort>(() => new SqliteRankingProjection(database), [database]);
+
   const value = useMemo<GamificationContextValue>(
-    () => ({ bus: deps.bus, useCases, sincronizar }),
-    [deps, useCases, sincronizar],
+    () => ({ bus: deps.bus, useCases, sincronizar, ranking }),
+    [deps, useCases, sincronizar, ranking],
   );
 
   return <GamificationContext.Provider value={value}>{children}</GamificationContext.Provider>;

@@ -166,7 +166,7 @@ describe('[US-14b.2] useCases.submitStandRating pide la sincronización', () => 
       </GamificationProvider>,
     );
 
-  it('llama a sincronizarValoraciones después de guardar la valoración, no antes', async () => {
+  it('llama a sincronizar después de guardar la valoración, no antes', async () => {
     let terminarGuardado: (valor: unknown) => void = () => undefined;
     mockSubmitStandRating.mockImplementation(
       () => new Promise((resolve) => {

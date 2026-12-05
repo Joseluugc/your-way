@@ -1,8 +1,10 @@
 /**
  * View model de presentación del pasaporte de sellos (Spec 09a).
  * Sin imports de React Native ni Expo: se testea con Node (`tests/passportView.test.mjs`).
- * `usePassport` (T031) y `toPassportViewData` (T080) rellenarán este contrato con datos reales.
+ * `construirPasaporte` lo rellena con los datos de SQLite (Spec 12, US-12.6).
  */
+import type { GamificationStand } from './ports.ts';
+import type { PassportStamp, PrizeTier, StandRating, UUID } from './types.ts';
 
 export type EstrellasValoracion = 1 | 2 | 3 | 4 | 5;
 
@@ -22,26 +24,101 @@ export interface PassportViewData {
   /** XP total ya calculado (incluye trivia, valoraciones e insignias): la pantalla no lo suma. */
   xpTotal: number;
   sellos: PassportStampCardData[]; // un elemento por estand del evento
+  /** Tramos de premio del evento (Spec 12), en cualquier orden. */
+  tramos: PrizeTier[];
 }
 
 export interface ProgresoPasaporte {
   conseguidos: number;
   total: number;
-  porcentaje: number; // 0..100, entero; 0 si total = 0
+  porcentaje: number; // 0..100, entero (`Math.floor`); 0 si total = 0
+  /** Tramo de mayor `porcentaje_minimo <= porcentaje`; `null` si no hay estands o ninguno. */
+  tramoActual: PrizeTier | null;
+  /** Tramo de menor `porcentaje_minimo > porcentaje`; `null` si no queda ninguno. */
+  siguienteTramo: PrizeTier | null;
 }
 
 const MAX_ESTRELLAS = 5;
 
-/** Progreso a partir de conteos. `porcentaje` entero 0..100; 0 si `total` = 0. */
-export function progresoDesdeConteo(conseguidos: number, total: number): ProgresoPasaporte {
-  const porcentaje = total === 0 ? 0 : Math.round((conseguidos * 100) / total);
-  return { conseguidos, total, porcentaje };
+/**
+ * Progreso a partir de conteos (Spec 12, US-12.6). `porcentaje` con `Math.floor`: el 100 % solo
+ * se alcanza con todos los estands sellados. Sin estands no corresponde ningún tramo.
+ */
+export function progresoDesdeConteo(
+  conseguidos: number,
+  total: number,
+  tramos: readonly PrizeTier[] = [],
+): ProgresoPasaporte {
+  const porcentaje = total === 0 ? 0 : Math.floor((conseguidos * 100) / total);
+  const ordenados = [...tramos].sort((a, b) => a.porcentaje_minimo - b.porcentaje_minimo);
+  const alcanzados = total === 0 ? [] : ordenados.filter((t) => t.porcentaje_minimo <= porcentaje);
+  return {
+    conseguidos,
+    total,
+    porcentaje,
+    tramoActual: alcanzados.at(-1) ?? null,
+    siguienteTramo: ordenados.find((t) => t.porcentaje_minimo > porcentaje) ?? null,
+  };
 }
 
 /** Sellos conseguidos sobre el total de estands del evento. */
-export function calcularProgreso(sellos: readonly PassportStampCardData[]): ProgresoPasaporte {
+export function calcularProgreso(
+  sellos: readonly PassportStampCardData[],
+  tramos: readonly PrizeTier[] = [],
+): ProgresoPasaporte {
   const conseguidos = sellos.filter((sello) => sello.estado === 'DESBLOQUEADO').length;
-  return progresoDesdeConteo(conseguidos, sellos.length);
+  return progresoDesdeConteo(conseguidos, sellos.length, tramos);
+}
+
+/** «66 % completado (2 de 3 stands)» o «Aún no hay stands». */
+export function textoProgreso(progreso: ProgresoPasaporte): string {
+  if (progreso.total === 0) return 'Aún no hay stands';
+  const unidad = progreso.total === 1 ? 'stand' : 'stands';
+  return `${progreso.porcentaje} % completado (${progreso.conseguidos} de ${progreso.total} ${unidad})`;
+}
+
+/**
+ * «Al 100 %: Camiseta», «Has alcanzado el premio máximo» o `null` si el evento no tiene tramos
+ * (o aún no tiene estands).
+ */
+export function textoSiguienteTramo(progreso: ProgresoPasaporte): string | null {
+  if (progreso.siguienteTramo) {
+    return `Al ${progreso.siguienteTramo.porcentaje_minimo} %: ${progreso.siguienteTramo.premio}`;
+  }
+  return progreso.tramoActual ? 'Has alcanzado el premio máximo' : null;
+}
+
+export interface DatosPasaporte {
+  /** Estands del evento ya ordenados; se ignoran los borrados. */
+  stands: readonly GamificationStand[];
+  /** Sellos del asistente en el evento. */
+  sellos: readonly PassportStamp[];
+  valoraciones: readonly StandRating[];
+  /** XP final del sello por `user_stamps.id` (transacción `STAMP`). */
+  xpPorSello: ReadonlyMap<UUID, number>;
+  xpTotal: number;
+  tramos: readonly PrizeTier[];
+}
+
+/** Una tarjeta por estand activo: desbloqueada si tiene sello, bloqueada si no. */
+export function construirPasaporte(datos: DatosPasaporte): PassportViewData {
+  const selloPorStand = new Map(datos.sellos.map((sello) => [sello.stand_id, sello]));
+  const estrellasPorStand = new Map(datos.valoraciones.map((v) => [v.stand_id, v.stars]));
+  const sellos = datos.stands
+    .filter((stand) => stand.deleted_at == null)
+    .map((stand): PassportStampCardData => {
+      const sello = selloPorStand.get(stand.id);
+      if (!sello) return { estado: 'BLOQUEADO', standId: stand.id };
+      return {
+        estado: 'DESBLOQUEADO',
+        standId: stand.id,
+        standName: stand.name,
+        scannedAt: sello.scanned_at,
+        xpGanada: datos.xpPorSello.get(sello.id) ?? 0,
+        estrellas: estrellasPorStand.get(stand.id) ?? null,
+      };
+    });
+  return { xpTotal: datos.xpTotal, sellos, tramos: [...datos.tramos] };
 }
 
 function dosDigitos(valor: number): string {

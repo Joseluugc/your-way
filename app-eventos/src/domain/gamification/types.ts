@@ -87,6 +87,15 @@ export interface PassportStamp {
   trivia_answered_at: IsoDateTime | null;
 }
 
+/** `prize_tiers` (Spec 12): premio de salida a partir de un porcentaje del pasaporte. */
+export interface PrizeTier {
+  id: UUID;
+  evento_id: UUID;
+  /** Entero 0..100, único por evento. */
+  porcentaje_minimo: number;
+  premio: string;
+}
+
 /** `stand_ratings`: inmutable; una por asistente y estand. */
 export interface StandRating {
   id: UUID;

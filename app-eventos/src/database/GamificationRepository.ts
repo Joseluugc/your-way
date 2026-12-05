@@ -200,6 +200,29 @@ export class GamificationRepository implements GamificationRepositoryPort {
     return rows.map(toStamp);
   }
 
+  /** Estands activos del evento ordenados por nombre (pasaporte, Spec 12, US-12.6). */
+  listStandsDeEvento(eventoId: UUID): Promise<GamificationStand[]> {
+    return this.database.getAllAsync<GamificationStand>(
+      `SELECT id, name, evento_id, deleted_at
+       FROM stands
+       WHERE evento_id = ? AND deleted_at IS NULL
+       ORDER BY name COLLATE NOCASE, id`,
+      eventoId,
+    );
+  }
+
+  /** XP final de cada sello del asistente en el evento, por `user_stamps.id`. */
+  async xpDeSellos(userId: UUID, eventoId: UUID): Promise<Map<UUID, number>> {
+    const rows = await this.database.getAllAsync<{ reference_id: UUID; final_xp: number }>(
+      `SELECT reference_id, final_xp
+       FROM xp_transactions
+       WHERE user_id = ? AND evento_id = ? AND source_type = 'STAMP'`,
+      userId,
+      eventoId,
+    );
+    return new Map(rows.map((row) => [row.reference_id, row.final_xp]));
+  }
+
   async insertStamp(stamp: PassportStamp): Promise<void> {
     if (stamp.applied_multiplier !== 1 && stamp.applied_multiplier !== 1.5) {
       throw new Error('Un sello solo admite el multiplicador personal de 1.5.');

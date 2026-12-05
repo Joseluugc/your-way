@@ -114,12 +114,12 @@ test('assertCanRate con nota válida, sello y sin valoración no lanza', () => {
 
 test('computePassport con 0 estands da progreso 0 y sin recompensa', () => {
   const resumen = computePassport({ eventoId: EVENTO, stands: [], stamps: [], ratings: [] });
-  assert.deepEqual(resumen.progreso, { conseguidos: 0, total: 0, porcentaje: 0 });
+  assert.deepEqual(resumen.progreso, { conseguidos: 0, total: 0, porcentaje: 0, tramoActual: null, siguienteTramo: null });
   assert.equal(resumen.recompensaDesbloqueada, false);
   assert.equal(resumen.recompensasGanadas, 0);
 });
 
-test('computePassport con 8 estands y 3 sellados da 3 sellados, 5 pendientes y 38 %', () => {
+test('computePassport con 8 estands y 3 sellados da 3 sellados, 5 pendientes y 37 %', () => {
   const resumen = computePassport({
     eventoId: EVENTO,
     stands: rango(1, 8).map((n) => stand(n)),
@@ -129,7 +129,7 @@ test('computePassport con 8 estands y 3 sellados da 3 sellados, 5 pendientes y 3
   // `sellados` en el orden de `stands`, no en el de los sellos.
   assert.deepEqual(ids(resumen.sellados), ['stand-2', 'stand-5', 'stand-7']);
   assert.deepEqual(ids(resumen.pendientes), ['stand-1', 'stand-3', 'stand-4', 'stand-6', 'stand-8']);
-  assert.deepEqual(resumen.progreso, { conseguidos: 3, total: 8, porcentaje: 38 });
+  assert.deepEqual(resumen.progreso, { conseguidos: 3, total: 8, porcentaje: 37, tramoActual: null, siguienteTramo: null });
 });
 
 test('computePassport ignora el sello de un estand de otro evento', () => {
@@ -141,7 +141,7 @@ test('computePassport ignora el sello de un estand de otro evento', () => {
   });
   assert.deepEqual(ids(resumen.sellados), ['stand-1']);
   assert.deepEqual(ids(resumen.pendientes), ['stand-2']);
-  assert.deepEqual(resumen.progreso, { conseguidos: 1, total: 2, porcentaje: 50 });
+  assert.deepEqual(resumen.progreso, { conseguidos: 1, total: 2, porcentaje: 50, tramoActual: null, siguienteTramo: null });
 });
 
 test('computePassport excluye del progreso los estands borrados lógicamente', () => {
@@ -155,7 +155,7 @@ test('computePassport excluye del progreso los estands borrados lógicamente', (
     ratings: [],
   });
   assert.deepEqual(ids(resumen.sellados), ['stand-1']);
-  assert.deepEqual(resumen.progreso, { conseguidos: 1, total: 1, porcentaje: 100 });
+  assert.deepEqual(resumen.progreso, { conseguidos: 1, total: 1, porcentaje: 100, tramoActual: null, siguienteTramo: null });
 });
 
 test('computePassport cuenta una vez un sello duplicado del mismo estand', () => {

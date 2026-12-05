@@ -1,20 +1,16 @@
 import { useState, type ReactNode } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import PassportHeader from '../components/PassportHeader';
 import PassportLogros from '../components/logros/PassportLogros';
 import PassportStampCard from '../components/PassportStampCard';
 import PassportStampDetailModal from '../components/PassportStampDetailModal';
-import {
-  ESCENARIO_POR_DEFECTO,
-  ESCENARIOS_PASAPORTE,
-  type EscenarioPasaporte,
-} from '../domain/gamification/passportMockData';
 import {
   calcularProgreso,
   type PassportStampCardData,
   type PassportViewData,
 } from '../domain/gamification/passportView';
 import { useLogrosPasaporte } from '../hooks/useLogrosPasaporte';
+import { usePasaporte } from '../hooks/usePasaporte';
 import { useAuth } from '../providers/AuthProvider';
 
 interface PassportViewProps {
@@ -23,13 +19,10 @@ interface PassportViewProps {
   pie?: ReactNode;
 }
 
-/**
- * Vista presentacional del pasaporte (Spec 09a). Recibe sus datos por props: `usePassport`
- * (T031) sustituirá al mock sin cambiar este componente.
- */
+/** Vista presentacional del pasaporte (Spec 09a). Recibe sus datos por props. */
 export function PassportView({ data, pie }: PassportViewProps) {
   const [seleccionado, setSeleccionado] = useState<PassportStampCardData | null>(null);
-  const progreso = calcularProgreso(data.sellos);
+  const progreso = calcularProgreso(data.sellos, data.tramos);
   const sinEstands = progreso.total === 0;
 
   const cabecera = (
@@ -46,7 +39,7 @@ export function PassportView({ data, pie }: PassportViewProps) {
       <View style={styles.contenedor}>
         <View style={styles.lista}>{cabecera}</View>
         <View style={styles.vacio}>
-          <Text style={styles.textoVacio}>Este evento aún no tiene estands</Text>
+          <Text style={styles.textoVacio}>Aún no hay stands</Text>
         </View>
         {pie ? <View style={styles.lista}>{pie}</View> : null}
       </View>
@@ -76,46 +69,26 @@ export function PassportView({ data, pie }: PassportViewProps) {
   );
 }
 
-const ESCENARIOS: EscenarioPasaporte[] = ['sinEstands', 'sinSellos', 'parcial', 'completo'];
-
 /**
- * Contenedor de la pestaña Pasaporte: los sellos aún usan el mock (TASK-10); los logros del
- * evento ya salen de SQLite (Spec 12, US-12.5).
+ * Contenedor de la pestaña Pasaporte: sellos, progreso y logros del evento leídos de SQLite
+ * (Spec 12, US-12.5 y US-12.6).
  */
 export default function PassportScreen() {
-  const [escenario, setEscenario] = useState<EscenarioPasaporte>(ESCENARIO_POR_DEFECTO);
   const { perfil } = useAuth();
-  const logros = useLogrosPasaporte(perfil?.id ?? null, perfil?.evento?.id ?? null);
+  const userId = perfil?.id ?? null;
+  const eventoId = perfil?.evento?.id ?? null;
+  const pasaporte = usePasaporte(userId, eventoId);
+  const logros = useLogrosPasaporte(userId, eventoId);
 
-  return (
-    <View style={styles.contenedor}>
-      {__DEV__ ? (
-        <View style={styles.selector} accessibilityLabel="Escenario de prueba del pasaporte">
-          {ESCENARIOS.map((opcion) => {
-            const activo = opcion === escenario;
-            return (
-              <Pressable
-                key={opcion}
-                accessibilityRole="button"
-                accessibilityState={{ selected: activo }}
-                accessibilityLabel={`Escenario ${opcion}`}
-                onPress={() => setEscenario(opcion)}
-                style={[styles.opcion, activo && styles.opcionActiva]}
-              >
-                <Text style={[styles.textoOpcion, activo && styles.textoOpcionActiva]}>{opcion}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
-      {/* `key` reinicia la ficha abierta al cambiar de escenario. */}
-      <PassportView
-        key={escenario}
-        data={ESCENARIOS_PASAPORTE[escenario]}
-        pie={<PassportLogros logros={logros} />}
-      />
-    </View>
-  );
+  if (!pasaporte) {
+    return (
+      <View style={[styles.contenedor, styles.vacio]}>
+        <ActivityIndicator accessibilityLabel="Cargando el pasaporte" />
+      </View>
+    );
+  }
+
+  return <PassportView data={pasaporte} pie={<PassportLogros logros={logros} />} />;
 }
 
 const styles = StyleSheet.create({
@@ -124,23 +97,4 @@ const styles = StyleSheet.create({
   aviso: { fontSize: 15, color: '#304A44', textAlign: 'center', marginHorizontal: 6, marginVertical: 8 },
   vacio: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   textoVacio: { fontSize: 16, color: '#304A44', textAlign: 'center' },
-  selector: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    padding: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#DCE5E2',
-  },
-  opcion: {
-    minHeight: 44,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#13695F',
-    justifyContent: 'center',
-  },
-  opcionActiva: { backgroundColor: '#13695F' },
-  textoOpcion: { fontSize: 13, color: '#13695F' },
-  textoOpcionActiva: { color: '#FFFFFF', fontWeight: '700' },
 });

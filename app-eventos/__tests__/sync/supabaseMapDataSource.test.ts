@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { SupabaseMapDataSource } from '../../src/sync/supabaseMapDataSource';
-import { DEMO_STANDS, DEMO_USERS, DEMO_ZONES } from '../../src/database/demoSeedData';
+import { DEMO_EVENTO, DEMO_STANDS, DEMO_USERS, DEMO_ZONES } from '../../src/database/demoSeedData';
 import type { Stand, Zone } from '../../src/domain/map/mapTypes';
 
 /**
@@ -117,7 +117,11 @@ const remoteUser = (index: number) => {
   const { id, name, email, company } = DEMO_USERS[index];
   return { id, name, email, company, role: 'USER', linkedin_url: null, created_at: '2026-11-15T09:00:00.000Z' };
 };
-const remoteMember = (index: number) => ({ user_id: DEMO_USERS[index].id, rol: DEMO_USERS[index].role });
+const remoteMember = (index: number) => ({
+  user_id: DEMO_USERS[index].id,
+  rol: DEMO_USERS[index].role,
+  evento_id: DEMO_EVENTO.id,
+});
 const ACCESS_LOG = {
   id: 'a0000000-0000-4000-8000-000000000001',
   user_id: DEMO_USERS[0].id,
@@ -182,11 +186,19 @@ describe('[US-03.4] adaptador remoto del plano (SupabaseMapDataSource)', () => {
 
     const snapshot = await source.fetchSnapshot();
 
-    expect(snapshot.users.find((user) => user.id === DEMO_USERS[carlos].id)?.role).toBe('ATTENDEE');
+    const usuario = snapshot.users.find((user) => user.id === DEMO_USERS[carlos].id);
+    expect(usuario?.role).toBe('ATTENDEE');
+    expect(usuario?.evento_id).toBeNull();
+  });
+
+  it('[US-01.3] guarda el evento del que es miembro cada usuario', async () => {
+    const snapshot = await source.fetchSnapshot();
+
+    expect(snapshot.users.every((user) => user.evento_id === DEMO_EVENTO.id)).toBe(true);
   });
 
   it('[US-09b.2] rechaza un miembro de evento con un rol desconocido', async () => {
-    mockTables.evento_miembros = [{ user_id: DEMO_USERS[0].id, rol: 'ADMIN' }];
+    mockTables.evento_miembros = [{ user_id: DEMO_USERS[0].id, rol: 'ADMIN', evento_id: DEMO_EVENTO.id }];
 
     await expect(source.fetchSnapshot()).rejects.toThrow('miembro de evento con datos inválidos');
   });

@@ -23,6 +23,7 @@ import {
   AVISO_EVENTO_ACTIVO_SERVIDOR,
   eventoActivoDe,
   eventosDelPerfil,
+  eventosGestionados,
 } from '../domain/eventos/eventoActivo';
 import {
   MENSAJE_ERROR_MEMBRESIA,
@@ -55,7 +56,6 @@ const ROLE_LABELS: Record<UserRole, string> = {
 };
 
 export default function OrganizerDashboardScreen() {
-  const { stats, loading, error, refresh } = useOrganizerDashboard();
   const eventosState = useEventos();
   const { lastSyncedAt, conflictoEventoActivo, requestSync } = useSync();
   const { perfil } = useAuth();
@@ -78,6 +78,9 @@ export default function OrganizerDashboardScreen() {
   // Spec 14b (US-14b.6): ranking del evento que se sincroniza, el activo del ADMIN o el del STAFF.
   const eventoResumenId = esAdmin ? (eventoActivo?.id ?? null) : (perfil?.evento?.id ?? null);
   const ranking = useStandRanking(eventoResumenId);
+  const { stats, loading, error, refresh } = useOrganizerDashboard(eventoResumenId);
+  // La base local guarda también eventos de otras cuentas del dispositivo: solo los del perfil.
+  const eventosLista = eventosGestionados(eventosState.eventos, perfil);
   // «Valoración del evento»: solo el ADMIN organizador (`eventoActivo` ya lo exige).
   const valoracionEvento = useValoracionesDelEvento(eventoActivo?.id ?? null);
 
@@ -243,11 +246,11 @@ export default function OrganizerDashboardScreen() {
         />
         {eventosState.error ? (
           <EmptyPanel text={eventosState.error} />
-        ) : eventosState.loading && eventosState.eventos.length === 0 ? (
+        ) : eventosState.loading && eventosLista.length === 0 ? (
           <ActivityIndicator color="#13695F" />
-        ) : eventosState.eventos.length > 0 ? (
+        ) : eventosLista.length > 0 ? (
           <View style={styles.listSurface}>
-            {eventosState.eventos.map((evento, index) => (
+            {eventosLista.map((evento, index) => (
               <Pressable
                 key={evento.id}
                 accessibilityRole="button"
@@ -256,7 +259,7 @@ export default function OrganizerDashboardScreen() {
                 }`}
                 accessibilityHint={esAdmin ? 'Mantén pulsado para eliminar el evento' : undefined}
                 onLongPress={esAdmin ? () => confirmarBorrado(evento) : undefined}
-                style={[styles.eventRow, index === eventosState.eventos.length - 1 && styles.lastRow]}
+                style={[styles.eventRow, index === eventosLista.length - 1 && styles.lastRow]}
               >
                 <Text numberOfLines={1} style={styles.rowTitle}>{evento.titulo}</Text>
                 <Text style={styles.rowDetail}>{formatearRango(evento)}</Text>

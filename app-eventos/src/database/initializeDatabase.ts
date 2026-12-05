@@ -939,6 +939,20 @@ const MIGRATIONS: string[] = [
     CREATE INDEX idx_prize_tiers_evento ON prize_tiers(evento_id);
     CREATE INDEX idx_prize_tiers_sync ON prize_tiers(sync_status);
   `,
+  // 23 (`user_version` 22): evento del usuario local, el de su `role` (`evento_miembros`), para que
+  // el Resumen cuente solo los usuarios del evento activo. Sin FK: el usuario puede llegar antes
+  // que su evento. Se rellena con el evento de los stands que tiene y con el de la demo.
+  `
+    ALTER TABLE users ADD COLUMN evento_id TEXT;
+    CREATE INDEX idx_users_evento ON users(evento_id);
+    UPDATE users SET evento_id = (
+      SELECT stands.evento_id FROM stands
+      WHERE stands.owner_id = users.id AND stands.deleted_at IS NULL
+      LIMIT 1
+    );
+    UPDATE users SET evento_id = '${DEMO_EVENTO.id}'
+      WHERE id IN (${[...DEMO_USERS, ...DEV_USERS_WITHOUT_WRISTBAND].map((user) => `'${user.id}'`).join(', ')});
+  `,
 ];
 
 /**
@@ -1094,12 +1108,13 @@ export async function seedDevData(database: SQLiteDatabase): Promise<void> {
 
     for (const user of [...DEMO_USERS, ...DEV_USERS_WITHOUT_WRISTBAND]) {
       await database.runAsync(
-        'INSERT OR IGNORE INTO users (id, name, email, role, company) VALUES (?, ?, ?, ?, ?)',
+        'INSERT OR IGNORE INTO users (id, name, email, role, company, evento_id) VALUES (?, ?, ?, ?, ?, ?)',
         user.id,
         user.name,
         user.email,
         user.role,
         user.company,
+        DEMO_EVENTO.id,
       );
     }
 

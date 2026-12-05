@@ -372,7 +372,8 @@ El expositor de un stand es `stands.owner_id`. Editan el reto el `STAFF` del eve
 
 - `sync_status` en `eventos` (`'pending' | 'synced'`), `stands`, `stand_retos`, `event_achievements` y `prize_tiers` (`'PENDING' | 'SYNCED'`); `prize_deliveries` no se guarda en local; `synced` en las tablas de gamificación y en `reto_intentos` (cola de subida).
 - `reto_intentos.en_curso`: el intento se guarda al empezar como `ABANDONADO` y en curso; solo se sube ya cerrado. Al abrir la app, los que quedaron a medias se cierran como `ABANDONADO`.
-- `local_sync_state` (cursores de bajada), `local_map_metadata` y `cached_notifications`.
+- `users.role` es el rol en el evento y `users.evento_id` el evento del que es miembro (lo rellena la sincronización del mapa desde `evento_miembros`): el Resumen solo cuenta los usuarios, estands, salas, accesos, leads y sellos (`user_stamps`) del evento activo.
+- `local_sync_state` (cursores de bajada), `local_map_metadata` y `cached_notifications`. Los cursores son del dispositivo: al iniciar sesión otra cuenta (`yourway:ultimo-usuario`) se olvidan todos para hacer una bajada completa, sin tocar las filas pendientes.
 - Cachés de gamificación: `ranking_cache` y `faction_score_cache`. La ocupación de zonas se calcula desde `access_logs`; no hay bonos de gamificación por zona.
 - Migraciones versionadas con `PRAGMA user_version` en `src/database/initializeDatabase.ts`.
 

@@ -34,6 +34,8 @@ export interface MapSyncUser {
   company: string | null;
   linkedin_url: string | null;
   created_at: string | null;
+  /** Evento del que es miembro activo (el de su `role`), o `null` si la RLS no lo devuelve. */
+  evento_id: string | null;
 }
 
 export interface MapRemoteDataSource {

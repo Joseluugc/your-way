@@ -120,6 +120,7 @@ export default function NotificationCenter({
 
           <ScrollView
             horizontal
+            style={styles.filtersScroll}
             contentContainerStyle={styles.filters}
             showsHorizontalScrollIndicator={false}
           >
@@ -275,8 +276,11 @@ const styles = StyleSheet.create({
   closeText: { color: '#173A35', fontSize: 28, lineHeight: 30 },
   markAllButton: { alignSelf: 'flex-end', paddingVertical: 6 },
   markAllText: { color: '#13695F', fontSize: 12, fontWeight: '700' },
-  filters: { gap: 7, paddingVertical: 9 },
+  // En web, un ScrollView horizontal en una columna crece en vertical y estira los botones.
+  filtersScroll: { flexGrow: 0, flexShrink: 0 },
+  filters: { gap: 7, paddingVertical: 9, alignItems: 'flex-start' },
   filterButton: {
+    alignSelf: 'flex-start',
     borderWidth: 1,
     borderColor: '#7E8E88',
     borderRadius: 18,

@@ -39,7 +39,14 @@ export type FaseReto =
       intentosRestantes: number;
     }
   /** `logros`: logros del estand conseguidos con el sello (Spec 12); vacío si ya estaba sellado. */
-  | { fase: 'superado'; stand: StampedStand; xp: number | null; logros: EventAchievement[] };
+  | {
+      fase: 'superado';
+      stand: StampedStand;
+      xp: number | null;
+      logros: EventAchievement[];
+      /** `false` si el estand ya estaba sellado (carrera): no se ofrece valorarlo otra vez. */
+      selloNuevo: boolean;
+    };
 
 interface Datos {
   stand: StampedStand;
@@ -178,6 +185,7 @@ export function useRetoStand(standId: string | null) {
             stand: sellado.stand,
             xp: sellado.kind === 'NEW_STAMP' ? sellado.xp.final_xp : null,
             logros,
+            selloNuevo: sellado.kind === 'NEW_STAMP',
           });
           const anuncio = `¡Reto superado! Has conseguido el sello de ${sellado.stand.name}.${textoLogrosConseguidos(logros)}`;
           AccessibilityInfo.announceForAccessibility(anuncio);

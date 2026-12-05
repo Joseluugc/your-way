@@ -42,6 +42,21 @@ export function eventosDelPerfil<T extends EstadoEvento & { id: string; organiza
   return eventoId ? eventos.filter((evento) => evento.id === eventoId) : [];
 }
 
+/**
+ * Eventos de la lista «Eventos programados» del Resumen: los que organiza un ADMIN (activos o
+ * finalizados) o el evento del perfil en los demás. La base local guarda también eventos de otras
+ * cuentas que han usado el dispositivo: nunca se muestran.
+ */
+export function eventosGestionados<T extends EstadoEvento & { id: string; organizador_id: string | null }>(
+  eventos: readonly T[],
+  perfil: PerfilActivo | null,
+): T[] {
+  if (perfil?.rol === 'ADMIN') {
+    return eventos.filter((evento) => evento.organizador_id === perfil.id && !evento.deleted_at);
+  }
+  return eventosDelPerfil(eventos, perfil);
+}
+
 export const AVISO_EVENTO_ACTIVO = 'Finaliza tu evento actual antes de crear otro';
 
 /** El servidor rechazó el evento nuevo porque el ADMIN ya tiene otro activo allí (Spec 09b). */

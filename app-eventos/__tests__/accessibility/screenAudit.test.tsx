@@ -104,7 +104,8 @@ describe('[US-06.3] auditoría de accesibilidad de las pantallas', () => {
       );
     `);
     await render(<IndexRoute />);
-    await waitFor(() => expect(screen.getByText('Presentación Your Way')).toBeOnTheScreen());
+    // Solo sus eventos: «Feria Irene» sale en la tarjeta del evento activo y en la lista.
+    await waitFor(() => expect(screen.getAllByText('Feria Irene').length).toBeGreaterThan(0));
     expect(screen.getByText('QR para asistentes')).toBeOnTheScreen();
     expectAccessible('dashboard');
 

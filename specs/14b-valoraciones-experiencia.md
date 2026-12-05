@@ -264,11 +264,11 @@ Cada paso deja el sistema funcionando y con `npm run test:domain`, `npx tsc --no
 - **Para** que el organizador sepa qué mejorar
 
 **Criterios de Aceptación (Definition of Done):**
-- [ ] Con el evento abierto, el pasaporte de un `ATTENDEE`, `VIP` o `EXHIBITOR` muestra «Valora el evento»; el `STAFF` y el `ADMIN` no lo ven.
-- [ ] Se guarda en `event_ratings` local con `synced = 0` y sin XP. Después, el bloque muestra las estrellas y el comentario enviados, y no deja volver a valorar.
-- [ ] Un comentario de solo espacios se guarda como `NULL`. Con 501 caracteres no se puede enviar y se avisa con texto.
-- [ ] `eventRating.ts` tiene tests para cada código de `EventRatingError`.
-- [ ] Al llegar la finalización desde el servidor, un asistente que no ha valorado ve una sola vez en `unirse` el aviso «Valora [título]», que abre `ValorarEventoModal`.
+- [x] Con el evento abierto, el pasaporte de un `ATTENDEE`, `VIP` o `EXHIBITOR` muestra «Valora el evento»; el `STAFF` y el `ADMIN` no lo ven.
+- [x] Se guarda en `event_ratings` local con `synced = 0` y sin XP. Después, el bloque muestra las estrellas y el comentario enviados, y no deja volver a valorar.
+- [x] Un comentario de solo espacios se guarda como `NULL`. Con 501 caracteres no se puede enviar y se avisa con texto.
+- [x] `eventRating.ts` tiene tests para cada código de `EventRatingError`.
+- [x] Al llegar la finalización desde el servidor, un asistente que no ha valorado ve una sola vez en `unirse` el aviso «Valora [título]», que abre `ValorarEventoModal`.
 - [ ] Quien abandonó el evento por su cuenta, o ya lo valoró, no ve el aviso.
 
 ### [US-14b.6] Valoraciones en el Resumen (TASK-56)

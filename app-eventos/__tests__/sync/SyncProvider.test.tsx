@@ -6,6 +6,7 @@ import { syncEventos } from '../../src/sync/eventosSync';
 import { syncLeadsPendientes } from '../../src/sync/leadsSync';
 import { syncPulserasPendientes } from '../../src/sync/pulserasSync';
 import { syncMapAndOccupancy } from '../../src/domain/map/syncMapAndOccupancy';
+import { syncEtiquetasEstandPendientes } from '../../src/sync/etiquetasEstandSync';
 
 let mockNetwork = { isConnected: true, isInternetReachable: true };
 let mockEstado: 'con-sesion' | 'sin-sesion' = 'con-sesion';
@@ -18,6 +19,9 @@ jest.mock('expo-network', () => ({ useNetworkState: () => mockNetwork }));
 jest.mock('../../src/sync/eventosSync', () => ({ syncEventos: jest.fn() }));
 jest.mock('../../src/sync/pulserasSync', () => ({ syncPulserasPendientes: jest.fn(async () => null) }));
 jest.mock('../../src/sync/leadsSync', () => ({ syncLeadsPendientes: jest.fn(async () => null) }));
+jest.mock('../../src/sync/etiquetasEstandSync', () => ({
+  syncEtiquetasEstandPendientes: jest.fn(async () => null),
+}));
 jest.mock('../../src/domain/map/syncMapAndOccupancy', () => ({
   syncMapAndOccupancy: jest.fn(async () => undefined),
 }));
@@ -41,6 +45,7 @@ const mockedSync = jest.mocked(syncEventos);
 const mockedPulseras = jest.mocked(syncPulserasPendientes);
 const mockedLeads = jest.mocked(syncLeadsPendientes);
 const mockedMapSync = jest.mocked(syncMapAndOccupancy);
+const mockedEtiquetas = jest.mocked(syncEtiquetasEstandPendientes);
 
 function Consumer() {
   const { requestSync, lastSyncedAt, conflictoEventoActivo } = useSync();
@@ -174,6 +179,30 @@ describe('[US-07.1] [US-07.3] disparadores de la sincronización (SyncProvider)'
       'evento-1',
       { userId: 'usuario-1', esOrganizador: false },
     ));
+  });
+
+  it('[Spec 16] sube las pegatinas de los estands tras el mapa y baja las pulseras después', async () => {
+    mockPerfil = { id: 'usuario-1', rol: 'USER', evento: { id: 'evento-1' } };
+    const orden: string[] = [];
+    mockedMapSync.mockImplementationOnce(async () => {
+      orden.push('mapa');
+      return { snapshot: { stands: [], zones: [], last_synced_at: null }, source: 'remote', is_real_time: false } as Awaited<
+        ReturnType<typeof syncMapAndOccupancy>
+      >;
+    });
+    mockedEtiquetas.mockImplementationOnce(async () => {
+      orden.push('etiquetas');
+      return null;
+    });
+    mockedPulseras.mockImplementationOnce(async () => {
+      orden.push('pulseras');
+      return null;
+    });
+
+    await render(tree());
+
+    await waitFor(() => expect(orden).toEqual(['mapa', 'etiquetas', 'pulseras']));
+    expect(mockedEtiquetas).toHaveBeenCalledWith(expect.anything(), 'evento-1');
   });
 
   it('[Spec 15] un fallo de pulseras o contactos no rompe la app', async () => {

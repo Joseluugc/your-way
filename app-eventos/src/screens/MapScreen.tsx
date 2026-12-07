@@ -27,6 +27,7 @@ import { expositoresDelEvento, resumenReto } from '../domain/retos/expositor';
 import { puedeEditarReto, type RetoStand } from '../domain/retos/reto';
 import { RetoRepository } from '../database/RetoRepository';
 import EditorRetoModal from '../components/retos/EditorRetoModal';
+import EtiquetaNfcEstand from '../components/EtiquetaNfcEstand';
 import EditorLogros, { type BorradorLogroUi } from '../components/logros/EditorLogros';
 import { LogroEventoRepository } from '../database/LogroEventoRepository';
 import {
@@ -515,6 +516,10 @@ export default function MapScreen() {
             ) : standDraft.id ? null : (
               <Text style={styles.coordinateLabel}>Guarda el estand para configurar su reto.</Text>
             )}
+            {/* Spec 16: pegatina NFC que leen los asistentes para sellar (solo quien gestiona). */}
+            {standEnFicha && staff && activeEventId ? (
+              <EtiquetaNfcEstand key={standEnFicha.id} eventoId={activeEventId} standId={standEnFicha.id} />
+            ) : null}
             <EditorLogros
               logros={standDraft.logros}
               onCambiar={(logros) => setStandDraft((draft) => (draft ? { ...draft, logros } : draft))}

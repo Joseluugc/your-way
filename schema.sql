@@ -993,6 +993,9 @@ BEGIN
 
   v_deleted_at := now();
   UPDATE stands SET deleted_at = v_deleted_at WHERE id = p_stand_id;
+  -- Spec 16 (0021): la pegatina NFC del estand queda libre para otro estand del evento.
+  UPDATE nfc_tags SET deleted_at = v_deleted_at
+  WHERE type = 'STAND_POINT' AND stand_id = p_stand_id AND deleted_at IS NULL;
   IF to_regclass('public.event_achievements') IS NOT NULL THEN
     EXECUTE
       'UPDATE public.event_achievements
@@ -1759,6 +1762,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS nfc_tags_uid_por_evento
 CREATE UNIQUE INDEX IF NOT EXISTS nfc_tags_pulsera_por_miembro
   ON public.nfc_tags (evento_id, user_id)
   WHERE type = 'USER_WRISTBAND' AND deleted_at IS NULL;
+-- Un estand, una sola pegatina activa (Spec 16, 0021).
+CREATE UNIQUE INDEX IF NOT EXISTS nfc_tags_punto_por_stand
+  ON public.nfc_tags (stand_id)
+  WHERE type = 'STAND_POINT' AND deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_nfc_tags_evento_id ON public.nfc_tags (evento_id);
 
 -- ── 2. nfc_tags: triggers ───────────────────────────────────────────────

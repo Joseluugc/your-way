@@ -1,6 +1,6 @@
 import type {
+  EtiquetaRemota,
   PulseraBajadaRemotePort,
-  PulseraRemota,
   PulseraRemotePort,
 } from '../domain/nfc/syncPulseras';
 import { supabase } from '../lib/supabase';
@@ -13,8 +13,9 @@ import { filtroDesdeCursor, esTextoNulable } from './bajadaIncremental';
  *   (UID en el evento o una pulsera por miembro) llega como error.
  * - liberar: `UPDATE` de `deleted_at` solo si sigue activa (el trigger `proteger_pulsera` no
  *   deja cambiar una ya liberada). Si la fila nunca llegó a subirse, no actualiza nada.
- * - bajar: las pulseras del evento, también las liberadas, ordenadas por `(updated_at, id)`. La
- *   RLS solo las da a los miembros activos y al organizador.
+ * - bajar: las pulseras y las pegatinas de los estands (Spec 16) del evento, también las
+ *   liberadas, ordenadas por `(updated_at, id)`. La RLS solo las da a los miembros activos y al
+ *   organizador.
  */
 export const supabasePulserasRemote: PulseraRemotePort & PulseraBajadaRemotePort = {
   async insertar(pulsera) {
@@ -43,9 +44,9 @@ export const supabasePulserasRemote: PulseraRemotePort & PulseraBajadaRemotePort
   async paginaDelEvento(eventoId, desde, limite) {
     let query = supabase
       .from('nfc_tags')
-      .select('id, uid, user_id, evento_id, created_at, updated_at, deleted_at')
+      .select('id, uid, type, user_id, stand_id, evento_id, created_at, updated_at, deleted_at')
       .eq('evento_id', eventoId)
-      .eq('type', 'USER_WRISTBAND')
+      .in('type', ['USER_WRISTBAND', 'STAND_POINT'])
       .order('updated_at', { ascending: true })
       .order('id', { ascending: true })
       .limit(limite);
@@ -53,25 +54,24 @@ export const supabasePulserasRemote: PulseraRemotePort & PulseraBajadaRemotePort
     const { data, error } = await query;
     if (error) return { filas: null, error };
 
-    const filas: PulseraRemota[] = [];
+    const filas: EtiquetaRemota[] = [];
     for (const row of (data ?? []) as unknown[]) {
-      const pulsera = aPulseraRemota(row);
-      if (!pulsera) {
-        return { filas: null, error: { message: 'Una pulsera remota no tiene el formato esperado.' } };
+      const etiqueta = aEtiquetaRemota(row);
+      if (!etiqueta) {
+        return { filas: null, error: { message: 'Una etiqueta remota no tiene el formato esperado.' } };
       }
-      filas.push(pulsera);
+      filas.push(etiqueta);
     }
     return { filas, error: null };
   },
 };
 
-function aPulseraRemota(value: unknown): PulseraRemota | null {
+function aEtiquetaRemota(value: unknown): EtiquetaRemota | null {
   if (typeof value !== 'object' || value === null) return null;
   const row = value as Record<string, unknown>;
   if (
     typeof row.id !== 'string' ||
     typeof row.uid !== 'string' ||
-    typeof row.user_id !== 'string' ||
     typeof row.evento_id !== 'string' ||
     typeof row.created_at !== 'string' ||
     typeof row.updated_at !== 'string' ||
@@ -79,13 +79,19 @@ function aPulseraRemota(value: unknown): PulseraRemota | null {
   ) {
     return null;
   }
-  return {
+  const comun = {
     id: row.id,
     uid: row.uid,
-    userId: row.user_id,
     eventoId: row.evento_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at,
   };
+  if (row.type === 'USER_WRISTBAND' && typeof row.user_id === 'string') {
+    return { ...comun, type: 'USER_WRISTBAND', userId: row.user_id, standId: null };
+  }
+  if (row.type === 'STAND_POINT' && typeof row.stand_id === 'string') {
+    return { ...comun, type: 'STAND_POINT', userId: null, standId: row.stand_id };
+  }
+  return null;
 }

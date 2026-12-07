@@ -13,6 +13,7 @@ import { useNetworkState } from 'expo-network';
 import { syncEventos } from '../sync/eventosSync';
 import { syncLeadsPendientes } from '../sync/leadsSync';
 import { syncPulserasPendientes } from '../sync/pulserasSync';
+import { syncEtiquetasEstandPendientes } from '../sync/etiquetasEstandSync';
 import { getEventos } from '../database/eventQueries';
 import { MapRepository } from '../database/MapRepository';
 import { eventoActivoDe } from '../domain/eventos/eventoActivo';
@@ -32,8 +33,8 @@ interface SyncContextValue {
    */
   conflictoEventoActivo: boolean;
   /**
-   * Hora local de la última sincronización de pulseras (Spec 15), para que «Mi pulsera» relea su
-   * estado (pendiente, confirmada o rechazada).
+   * Hora local de la última sincronización de pulseras y pegatinas de estand (Specs 15 y 16), para
+   * que «Mi pulsera» y la ficha del estand relean su estado (pendiente, confirmada o rechazada).
    */
   pulserasSyncedAt: Date | null;
   /** Hora local de la última sincronización de contactos B2B (Spec 15), para releer la lista. */
@@ -43,9 +44,10 @@ interface SyncContextValue {
 const SyncContext = createContext<SyncContextValue | null>(null);
 
 /**
- * Dispara la sincronización de `eventos`, la de las pulseras (subida de las propias y bajada de
- * las del evento) y la de los contactos B2B (Spec 15) al tener sesión (al abrir la app o tras el
- * login) y al recuperar la conexión. Sin sesión, se omiten. Debe montarse dentro de `AuthProvider`.
+ * Dispara la sincronización de `eventos`, la del mapa y la subida de las pegatinas de los estands
+ * (Spec 16), la de las pulseras (subida de las propias y bajada de pulseras y pegatinas del
+ * evento) y la de los contactos B2B (Spec 15) al tener sesión (al abrir la app o tras el login) y
+ * al recuperar la conexión. Sin sesión, se omiten. Debe montarse dentro de `AuthProvider`.
  */
 export function SyncProvider({ children }: PropsWithChildren) {
   const database = useSQLiteContext();
@@ -63,43 +65,51 @@ export function SyncProvider({ children }: PropsWithChildren) {
   const onlineRef = useRef(online);
 
   const requestSync = useCallback(() => {
+    const perfilSync = userId && rolGlobal ? { id: userId, rol: rolGlobal, eventoId } : null;
+
     void (async () => {
       try {
         const resultado = await syncEventos(database);
         setLastSyncedAt(new Date());
         setConflictoEventoActivo(resultado.conflictoEventoActivo);
 
-        if (!onlineRef.current || !userId || !(await ensureSession())) return;
-        const eventId = eventoId ?? (
-          rolGlobal === 'ADMIN'
-            ? eventoActivoDe(await getEventos(database), userId)?.id ?? null
-            : null
-        );
-        if (!eventId) return;
-        await syncMapAndOccupancy(
-          new MapRepository(database),
-          new SupabaseMapDataSource(),
-          true,
-          undefined,
-          eventId,
-          { userId, esOrganizador: rolGlobal === 'ADMIN' },
-        );
+        if (onlineRef.current && userId && (await ensureSession())) {
+          const eventId = eventoId ?? (
+            rolGlobal === 'ADMIN'
+              ? eventoActivoDe(await getEventos(database), userId)?.id ?? null
+              : null
+          );
+          if (eventId) {
+            await syncMapAndOccupancy(
+              new MapRepository(database),
+              new SupabaseMapDataSource(),
+              true,
+              undefined,
+              eventId,
+              { userId, esOrganizador: rolGlobal === 'ADMIN' },
+            );
+            // Spec 16: después del mapa, para que el estand ya esté en el servidor.
+            await syncEtiquetasEstandPendientes(database, eventId);
+          }
+        }
       } catch (error: unknown) {
         console.warn('Sincronización de eventos o mapa fallida; se reintentará más tarde.', error);
       }
+
+      // Las pulseras bajan también las pegatinas de los estands: van tras el mapa, que trae los
+      // estands a los que apuntan. Se lanzan aunque el mapa haya fallado.
+      if (!perfilSync) return;
+      try {
+        const resultado = await syncPulserasPendientes(database, perfilSync);
+        if (resultado) setPulserasSyncedAt(new Date());
+      } catch (error: unknown) {
+        // La subida ya aplicada se conserva: «Mi pulsera» relee igualmente su estado.
+        setPulserasSyncedAt(new Date());
+        console.warn('Sincronización de pulseras fallida; se reintentará más tarde.', error);
+      }
     })();
 
-    if (userId && rolGlobal) {
-      const perfilSync = { id: userId, rol: rolGlobal, eventoId };
-      syncPulserasPendientes(database, perfilSync)
-        .then((resultado) => {
-          if (resultado) setPulserasSyncedAt(new Date());
-        })
-        .catch((error: unknown) => {
-          // La subida ya aplicada se conserva: «Mi pulsera» relee igualmente su estado.
-          setPulserasSyncedAt(new Date());
-          console.warn('Sincronización de pulseras fallida; se reintentará más tarde.', error);
-        });
+    if (perfilSync) {
       syncLeadsPendientes(database, perfilSync)
         .then((resultado) => {
           if (resultado) setContactosSyncedAt(new Date());

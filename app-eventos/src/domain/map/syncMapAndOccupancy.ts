@@ -77,12 +77,18 @@ export interface SyncMapAndOccupancyResult {
   is_real_time: false;
 }
 
+export interface MapSyncIdentity {
+  userId: string;
+  esOrganizador: boolean;
+}
+
 export async function syncMapAndOccupancy(
   repository: MapSyncRepositoryPort,
   remoteDataSource: MapRemoteDataSource,
   isOnline: boolean,
   syncedAt?: string,
   eventId?: string | null,
+  identity?: MapSyncIdentity,
 ): Promise<SyncMapAndOccupancyResult> {
   if (!isOnline) {
     return {
@@ -92,69 +98,78 @@ export async function syncMapAndOccupancy(
     };
   }
 
-  // Las salas deben existir antes de subir stands que las referencian.
-  const pendingZones = eventId ? await repository.getPendingZones(eventId) : [];
-  if (pendingZones.length > 0) {
-    if (!remoteDataSource.upsertZones) {
-      throw new Error('El adaptador remoto no admite la sincronización de salas.');
-    }
-    await remoteDataSource.upsertZones(pendingZones);
-  }
+  // El pull completo precede a cualquier escritura local pendiente: un fallo RLS/red no puede
+  // impedir que el usuario reciba el mapa de su evento desde un dispositivo nuevo.
+  const remoteSnapshot = await remoteDataSource.fetchSnapshot();
+  await repository.applyRemoteSnapshot(remoteSnapshot, syncedAt ?? new Date().toISOString());
 
-  // Solo se pueden subir filas del evento seleccionado: RLS valida su membresía/organizador.
+  const pendingZones = eventId ? await repository.getPendingZones(eventId) : [];
+  const zonesToUpload = identity
+    ? pendingZones.filter((zone) => identity.esOrganizador || zone.creado_por === identity.userId)
+    : pendingZones;
+  await intentarSubida(
+    'salas',
+    zonesToUpload,
+    remoteDataSource.upsertZones?.bind(remoteDataSource),
+    async (zone) => {
+      await repository.markZoneSynced(zone);
+    },
+    'El adaptador remoto no admite la sincronización de salas.',
+  );
+
+  // Solo se suben filas del evento activo creadas por esta cuenta, salvo el ADMIN organizador.
   const pendingStands = eventId ? await repository.getPendingStands(eventId) : [];
-  if (pendingStands.length > 0) {
-    await remoteDataSource.upsertStands(pendingStands);
-  }
+  const standsToUpload = identity
+    ? pendingStands.filter((stand) => identity.esOrganizador || stand.creado_por === identity.userId)
+    : pendingStands;
+  await intentarSubida(
+    'stands',
+    standsToUpload,
+    remoteDataSource.upsertStands?.bind(remoteDataSource),
+    async (stand) => {
+      await repository.markStandSynced(stand);
+    },
+  );
 
   // Los retos después de los stands: `stand_retos.stand_id` los referencia.
   const pendingRetos = eventId && repository.getPendingRetos ? await repository.getPendingRetos(eventId) : [];
-  if (pendingRetos.length > 0) {
-    if (!remoteDataSource.upsertRetos) {
-      throw new Error('El adaptador remoto no admite la sincronización de retos.');
-    }
-    await remoteDataSource.upsertRetos(pendingRetos);
-  }
+  await intentarSubida(
+    'retos',
+    pendingRetos,
+    remoteDataSource.upsertRetos?.bind(remoteDataSource),
+    async (reto) => {
+      await repository.markRetoSynced?.(reto);
+    },
+    'El adaptador remoto no admite la sincronización de retos.',
+  );
 
   // Los logros después de stands y salas: `event_achievements` los referencia.
   const pendingLogros =
     eventId && repository.getPendingLogros ? await repository.getPendingLogros(eventId) : [];
-  if (pendingLogros.length > 0) {
-    if (!remoteDataSource.upsertLogros) {
-      throw new Error('El adaptador remoto no admite la sincronización de logros.');
-    }
-    await remoteDataSource.upsertLogros(pendingLogros);
-  }
+  await intentarSubida(
+    'logros',
+    pendingLogros,
+    remoteDataSource.upsertLogros?.bind(remoteDataSource),
+    async (logro) => {
+      await repository.markLogroSynced?.(logro);
+    },
+    'El adaptador remoto no admite la sincronización de logros.',
+  );
 
   const pendingTramos =
     eventId && repository.getPendingTramos ? await repository.getPendingTramos(eventId) : [];
-  let tramosRechazados = new Set<string>();
   if (pendingTramos.length > 0) {
-    if (!remoteDataSource.upsertTramos) {
-      throw new Error('El adaptador remoto no admite la sincronización de tramos de premio.');
+    try {
+      if (!remoteDataSource.upsertTramos) {
+        throw new Error('El adaptador remoto no admite la sincronización de tramos de premio.');
+      }
+      const rechazados = new Set(await remoteDataSource.upsertTramos(pendingTramos));
+      for (const tramo of pendingTramos) {
+        if (!rechazados.has(tramo.id)) await repository.markTramoSynced?.(tramo);
+      }
+    } catch (error) {
+      console.warn('No se pudieron sincronizar los tramos; se mantienen pendientes.', error);
     }
-    tramosRechazados = new Set(await remoteDataSource.upsertTramos(pendingTramos));
-  }
-
-  const remoteSnapshot = await remoteDataSource.fetchSnapshot();
-  await repository.applyRemoteSnapshot(remoteSnapshot, syncedAt ?? new Date().toISOString());
-
-  // Mantener las filas pendientes durante el pull evita que una lectura remota obsoleta
-  // reemplace cambios locales recién subidos. Los marcadores comprueban que no hayan cambiado.
-  for (const zone of pendingZones) {
-    await repository.markZoneSynced(zone);
-  }
-  for (const stand of pendingStands) {
-    await repository.markStandSynced(stand);
-  }
-  for (const reto of pendingRetos) {
-    await repository.markRetoSynced?.(reto);
-  }
-  for (const logro of pendingLogros) {
-    await repository.markLogroSynced?.(logro);
-  }
-  for (const tramo of pendingTramos) {
-    if (!tramosRechazados.has(tramo.id)) await repository.markTramoSynced?.(tramo);
   }
 
   return {
@@ -162,4 +177,23 @@ export async function syncMapAndOccupancy(
     source: 'remote',
     is_real_time: false,
   };
+}
+
+async function intentarSubida<T>(
+  entidad: string,
+  filas: readonly T[],
+  subir: ((items: readonly T[]) => Promise<void>) | undefined,
+  marcarSincronizada: (fila: T) => Promise<void>,
+  errorSinAdaptador?: string,
+): Promise<void> {
+  if (filas.length === 0) return;
+  try {
+    if (!subir) {
+      throw new Error(errorSinAdaptador ?? `El adaptador remoto no admite la sincronización de ${entidad}.`);
+    }
+    await subir(filas);
+    for (const fila of filas) await marcarSincronizada(fila);
+  } catch (error) {
+    console.warn(`No se pudieron sincronizar ${entidad}; se mantienen pendientes.`, error);
+  }
 }

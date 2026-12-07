@@ -24,6 +24,7 @@ import { generateUuidV4 } from '../../domain/map/manageStand';
 import { syncMapAndOccupancy } from '../../domain/map/syncMapAndOccupancy';
 import { ensureSession } from '../../lib/supabase';
 import { SupabaseMapDataSource } from '../../sync/supabaseMapDataSource';
+import { useAuth } from '../../providers/AuthProvider';
 
 interface BorradorTramoUi extends BorradorTramo {
   clave: string;
@@ -52,6 +53,7 @@ const aBorrador = (tramo: PrizeTier): BorradorTramoUi => ({
  */
 export default function EditorTramosModal({ eventoId, onClose }: Props) {
   const database = useSQLiteContext();
+  const { perfil } = useAuth();
   const [actuales, setActuales] = useState<PrizeTier[] | null>(null);
   const [borradores, setBorradores] = useState<BorradorTramoUi[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -93,7 +95,16 @@ export default function EditorTramosModal({ eventoId, onClose }: Props) {
       // Subida en segundo plano: si falla, los tramos siguen PENDING y se reintenta con el mapa.
       void ensureSession()
         .then((conSesion) =>
-          syncMapAndOccupancy(new MapRepository(database), new SupabaseMapDataSource(), conSesion, undefined, eventoId),
+          syncMapAndOccupancy(
+            new MapRepository(database),
+            new SupabaseMapDataSource(),
+            conSesion,
+            undefined,
+            eventoId,
+            perfil
+              ? { userId: perfil.id, esOrganizador: perfil.rol === 'ADMIN' }
+              : undefined,
+          ),
         )
         .catch((subida: unknown) => console.warn('No se pudieron subir los tramos; se reintentará.', subida));
       onClose();

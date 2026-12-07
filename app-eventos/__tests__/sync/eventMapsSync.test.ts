@@ -128,7 +128,7 @@ describe('sync de planos de evento', () => {
       },
     };
 
-    await expect(syncEventos(temp.database, ports)).rejects.toThrow('Storage temporalmente no disponible');
+    await expect(syncEventos(temp.database, ports)).resolves.toEqual({ conflictoEventoActivo: false });
 
     expect(steps).toEqual(['evento', 'binario']);
     expect(mockEventosRemote.rows.has(EVENTO.id)).toBe(true);
@@ -175,7 +175,7 @@ describe('sync de planos de evento', () => {
       },
     };
 
-    await expect(syncEventos(temp.database, ports)).rejects.toThrow('No se pudo actualizar el evento remoto');
+    await expect(syncEventos(temp.database, ports)).resolves.toEqual({ conflictoEventoActivo: false });
     expect(await getEventos(temp.database)).toEqual([
       expect.objectContaining({ mapa_local_uri: LOCAL_URI, mapa_sync_status: 'pending' }),
     ]);

@@ -18,16 +18,20 @@ export type PostgresError = Error & { code: string };
 class FakeEventosRemote {
   online = true;
   hasSession = true;
+  authUserId = 'd1000000-0000-4000-8000-000000000011';
+  isAdmin = true;
   readonly rows = new Map<string, Row>();
   readonly upserts: Record<string, unknown>[][] = [];
   readonly rpcCalls: { functionName: string; parameters: Record<string, unknown> }[] = [];
   private shouldFailUpsert = false;
   private nextUpsertError: PostgresError | null = null;
-  private clock = Date.parse('2026-11-20T09:00:00.000Z');
+  private clock = Date.parse('2026-12-09T09:00:00.000Z');
 
   reset(): void {
     this.online = true;
     this.hasSession = true;
+    this.authUserId = 'd1000000-0000-4000-8000-000000000011';
+    this.isAdmin = true;
     this.shouldFailUpsert = false;
     this.nextUpsertError = null;
     this.rows.clear();
@@ -135,6 +139,37 @@ class QueryBuilder implements PromiseLike<Result> {
       onfulfilled,
       onrejected,
     );
+  }
+}
+
+class EmptyRowsQuery implements PromiseLike<{ data: Record<string, unknown>[]; error: null }> {
+  select(): this {
+    return this;
+  }
+
+  eq(_column: string, _value: unknown): this {
+    return this;
+  }
+
+  not(_column: string, _operator: string, _value: unknown): this {
+    return this;
+  }
+
+  order(_column: string, _options?: { ascending?: boolean }): this {
+    return this;
+  }
+
+  range(_from: number, _to: number): this {
+    return this;
+  }
+
+  then<TResult1 = { data: Record<string, unknown>[]; error: null }, TResult2 = never>(
+    onfulfilled?:
+      | ((value: { data: Record<string, unknown>[]; error: null }) => TResult1 | PromiseLike<TResult1>)
+      | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ): PromiseLike<TResult1 | TResult2> {
+    return Promise.resolve({ data: [], error: null }).then(onfulfilled, onrejected);
   }
 }
 
@@ -313,12 +348,23 @@ export const fakeSupabaseModule = {
   supabase: {
     rpc: (functionName: string, parameters: Record<string, unknown>) =>
       Promise.resolve(
-        functionName === 'ranking_stands'
+        functionName === 'is_admin'
+          ? { data: mockEventosRemote.isAdmin, error: null }
+          : functionName === 'ranking_stands'
           ? mockValoracionesRemote.rpcRanking(parameters)
           : mockEventosRemote.rpc(functionName, parameters),
       ),
+    auth: {
+      getUser: async () => ({
+        data: {
+          user: mockEventosRemote.hasSession ? { id: mockEventosRemote.authUserId } : null,
+        },
+        error: null,
+      }),
+    },
     from: (table: string) => {
       if (table === 'stand_ratings' || table === 'event_ratings') return new ValoracionesQuery(table);
+      if (table === 'user_achievements') return new EmptyRowsQuery();
       if (table !== 'eventos') throw new Error(`Tabla no simulada: ${table}`);
       return new QueryBuilder();
     },

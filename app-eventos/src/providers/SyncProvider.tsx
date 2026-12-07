@@ -13,6 +13,12 @@ import { useNetworkState } from 'expo-network';
 import { syncEventos } from '../sync/eventosSync';
 import { syncLeadsPendientes } from '../sync/leadsSync';
 import { syncPulserasPendientes } from '../sync/pulserasSync';
+import { getEventos } from '../database/eventQueries';
+import { MapRepository } from '../database/MapRepository';
+import { eventoActivoDe } from '../domain/eventos/eventoActivo';
+import { syncMapAndOccupancy } from '../domain/map/syncMapAndOccupancy';
+import { SupabaseMapDataSource } from '../sync/supabaseMapDataSource';
+import { ensureSession } from '../lib/supabase';
 import { useAuth } from './AuthProvider';
 
 interface SyncContextValue {
@@ -48,21 +54,41 @@ export function SyncProvider({ children }: PropsWithChildren) {
   const rolGlobal = perfil?.rol ?? null;
   const eventoId = perfil?.evento?.id ?? null;
   const networkState = useNetworkState();
+  const online = networkState.isConnected === true && networkState.isInternetReachable !== false;
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const [conflictoEventoActivo, setConflictoEventoActivo] = useState(false);
   const [pulserasSyncedAt, setPulserasSyncedAt] = useState<Date | null>(null);
   const [contactosSyncedAt, setContactosSyncedAt] = useState<Date | null>(null);
   const wasOnline = useRef<boolean | null>(null);
+  const onlineRef = useRef(online);
 
   const requestSync = useCallback(() => {
-    syncEventos(database)
-      .then((resultado) => {
+    void (async () => {
+      try {
+        const resultado = await syncEventos(database);
         setLastSyncedAt(new Date());
         setConflictoEventoActivo(resultado.conflictoEventoActivo);
-      })
-      .catch((error: unknown) => {
-        console.warn('Sincronización de eventos fallida; se reintentará más tarde.', error);
-      });
+
+        if (!onlineRef.current || !userId || !(await ensureSession())) return;
+        const eventId = eventoId ?? (
+          rolGlobal === 'ADMIN'
+            ? eventoActivoDe(await getEventos(database), userId)?.id ?? null
+            : null
+        );
+        if (!eventId) return;
+        await syncMapAndOccupancy(
+          new MapRepository(database),
+          new SupabaseMapDataSource(),
+          true,
+          undefined,
+          eventId,
+          { userId, esOrganizador: rolGlobal === 'ADMIN' },
+        );
+      } catch (error: unknown) {
+        console.warn('Sincronización de eventos o mapa fallida; se reintentará más tarde.', error);
+      }
+    })();
+
     if (userId && rolGlobal) {
       const perfilSync = { id: userId, rol: rolGlobal, eventoId };
       syncPulserasPendientes(database, perfilSync)
@@ -86,10 +112,12 @@ export function SyncProvider({ children }: PropsWithChildren) {
   }, [database, userId, rolGlobal, eventoId]);
 
   useEffect(() => {
+    onlineRef.current = online;
+  }, [online]);
+
+  useEffect(() => {
     if (estado === 'con-sesion') requestSync();
   }, [estado, requestSync]);
-
-  const online = networkState.isConnected === true && networkState.isInternetReachable !== false;
 
   useEffect(() => {
     const previous = wasOnline.current;

@@ -54,9 +54,24 @@ export function syncEventos(
         rerun = false;
         // Sin sesión (Spec 08) no se sube ni se baja nada: las filas siguen `pending`.
         if (!(await ensureSession())) return resultado;
-        resultado = await uploadPending(db);
+
+        // La bajada inicial no depende de que una cola local sea válida o esté autorizada.
         await downloadChanges(db);
-        await syncEventMaps(db, mapSyncPorts);
+
+        try {
+          const adminId = await obtenerAdminAutenticado();
+          if (adminId) resultado = await uploadPending(db, adminId);
+        } catch (error) {
+          console.warn('No se pudieron subir algunos eventos; la descarga remota sí se completó.', error);
+        }
+
+        try {
+          await syncEventMaps(db, mapSyncPorts);
+        } catch (error) {
+          // Un plano local no autorizado o un fallo de Storage no debe impedir el pull del mapa
+          // que realiza useMapData después de sincronizar eventos.
+          console.warn('No se pudieron sincronizar algunos planos; se mantienen en local.', error);
+        }
       } while (rerun);
       return resultado;
     } finally {
@@ -75,26 +90,44 @@ export function syncEventos(
  *   siguiente sincronización.
  * Cualquier otro error se propaga y deja pendientes las filas que falten.
  */
-async function uploadPending(db: SQLiteDatabase): Promise<ResultadoSyncEventos> {
+async function uploadPending(db: SQLiteDatabase, adminId: string): Promise<ResultadoSyncEventos> {
   let conflictoEventoActivo = false;
 
   for (const evento of await getPendingEventos(db)) {
-    const { error } = await supabase
-      .from('eventos')
-      .upsert([toRemoteEventoPayload(evento)], { onConflict: 'id' });
+    // Los eventos demo y los cambios de otras cuentas no pertenecen a la sesión actual.
+    // Solo un ADMIN puede crear/editar su propio evento (la RLS sigue siendo la autoridad final).
+    if (evento.organizador_id !== adminId) continue;
 
-    if (!error) {
-      await markEventoSynced(db, evento.id, evento.updated_at);
-    } else if (!esClaveDuplicada(error)) {
-      throw error;
-    } else if (error.message.includes(INDICE_UN_ACTIVO_POR_ADMIN)) {
-      conflictoEventoActivo = true;
-    } else {
-      await reasignarCodigos(db, evento.id, generarCodigosEvento(bytesAleatorios));
+    try {
+      const { error } = await supabase
+        .from('eventos')
+        .upsert([toRemoteEventoPayload(evento)], { onConflict: 'id' });
+
+      if (!error) {
+        await markEventoSynced(db, evento.id, evento.updated_at);
+      } else if (!esClaveDuplicada(error)) {
+        console.warn(`No se pudo subir el evento ${evento.id}; se conserva pendiente.`, error);
+      } else if (error.message.includes(INDICE_UN_ACTIVO_POR_ADMIN)) {
+        conflictoEventoActivo = true;
+      } else {
+        await reasignarCodigos(db, evento.id, generarCodigosEvento(bytesAleatorios));
+      }
+    } catch (error) {
+      console.warn(`No se pudo subir el evento ${evento.id}; se conserva pendiente.`, error);
     }
   }
 
   return { conflictoEventoActivo };
+}
+
+async function obtenerAdminAutenticado(): Promise<string | null> {
+  const { data, error } = await supabase.auth.getUser();
+  if (error) throw error;
+  if (!data.user) return null;
+
+  const { data: esAdmin, error: roleError } = await supabase.rpc('is_admin');
+  if (roleError) throw roleError;
+  return esAdmin === true ? data.user.id : null;
 }
 
 function esClaveDuplicada(error: { code?: string }): boolean {

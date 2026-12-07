@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "730438886000",
+    "project_id": "your-way-240b1",
+    "storage_bucket": "your-way-240b1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:730438886000:android:a0913e36fec59c62f64ab5",
+        "android_client_info": {
+          "package_name": "com.yourway.appeventos"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCWJcH05Mc4n_zJQphVLeXmvtbx9UT0OHo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

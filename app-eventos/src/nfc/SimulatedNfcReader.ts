@@ -38,7 +38,10 @@ export interface SimulatedNfcReader extends NfcReader {
    * grabado nada en ella durante la sesión. Sin espera en curso, no hace nada.
    */
   choose(uid: string, ndefTexts?: readonly string[]): void;
-  /** Completa la espera con una pulsera virgen de UID aleatorio. */
+  /**
+   * Completa la espera con una etiqueta virgen de UID aleatorio: una pulsera nueva al grabar o una
+   * pegatina nueva al leer (Spec 16).
+   */
   chooseNewWristband(): void;
 }
 

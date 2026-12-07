@@ -40,6 +40,15 @@ jest.mock('expo-network', () => ({ useNetworkState: () => mockNetwork }));
 jest.mock('../../src/lib/supabase', () => require('../helpers/fakeSupabase').fakeSupabaseModule);
 jest.mock('../../src/sync/eventosSync', () => ({ syncEventos: jest.fn() }));
 jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
+// Spec 16: el bloque de la pegatina NFC usa el lector y la sincronización; su lógica la cubren
+// tests/etiquetaEstand.test.mjs y tests/syncEtiquetasEstand.test.mjs.
+jest.mock('../../src/components/EtiquetaNfcEstand', () => {
+  const { Text } = require('react-native');
+  return {
+    __esModule: true,
+    default: ({ standId }: { standId: string }) => <Text>{`Etiqueta NFC del estand ${standId}`}</Text>,
+  };
+});
 jest.mock('../../src/providers/NotificationProvider', () => ({
   useEventNotifications: () => ({
     notifications: [],
@@ -300,6 +309,8 @@ describe('[US-03.1] [US-03.2] [US-03.4] pantalla del mapa', () => {
     await fireEvent.press(screen.getByText('Editar ubicación y datos'));
 
     expect(screen.getByText('Editar estand')).toBeOnTheScreen();
+    // Spec 16: quien gestiona el evento ve la pegatina NFC del estand en su ficha.
+    expect(screen.getByText('Etiqueta NFC del estand 550e8400-e29b-41d4-a716-446655440001')).toBeOnTheScreen();
     await fireEvent.changeText(screen.getByLabelText('Nombre del estand'), 'Innovación 2.0');
     await fireEvent.press(screen.getByText('Guardar'));
 

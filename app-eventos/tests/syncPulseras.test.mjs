@@ -180,7 +180,9 @@ function servidor(filas, { errorEn } = {}) {
 const remota = (n, uid, userId, updatedAt, deletedAt = null) => ({
   id: id(n),
   uid,
+  type: 'USER_WRISTBAND',
   userId,
+  standId: null,
   eventoId: EVENTO,
   createdAt: '2026-12-07T09:00:00.000Z',
   updatedAt,

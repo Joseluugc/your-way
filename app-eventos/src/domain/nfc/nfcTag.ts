@@ -55,6 +55,12 @@ export interface NfcTagLookupPort {
   findByUid(uid: string): Promise<NfcTagRow | null>;
 }
 
+/** Consulta de `nfc_tags` dentro de un evento (Spec 16). Lo implementa `NfcTagRepository`. */
+export interface NfcTagEventLookupPort {
+  /** Etiqueta activa del evento con ese uid normalizado (compara también filas con separadores). */
+  findByUidInEvent(eventoId: string, uid: string): Promise<NfcTagRow | null>;
+}
+
 /** Prefijo del registro NDEF de Your Way: `yourway:w:<uid>`. */
 export const YOUR_WAY_NDEF_PREFIX = 'yourway:w:';
 

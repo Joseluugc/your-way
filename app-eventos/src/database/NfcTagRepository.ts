@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { NfcScanRecord, NfcTagRepositoryPort } from '../domain/nfc/scanTag.ts';
-import type { NfcTagRow, NfcTagType } from '../domain/nfc/nfcTag.ts';
+import type { NfcTagEventLookupPort, NfcTagRow, NfcTagType } from '../domain/nfc/nfcTag.ts';
 import { normalizedUidSql } from './nfcUidSql.ts';
 
 /** Usuario que todavía no tiene pulsera vinculada (para la prueba de concepto). */
@@ -66,7 +66,7 @@ function parseStringArray(json: string): string[] {
   }
 }
 
-export class NfcTagRepository implements NfcTagRepositoryPort {
+export class NfcTagRepository implements NfcTagRepositoryPort, NfcTagEventLookupPort {
   private readonly database: SQLiteDatabase;
   private schemaReady: Promise<void> | null = null;
 
@@ -85,6 +85,16 @@ export class NfcTagRepository implements NfcTagRepositoryPort {
       `SELECT uid, type, user_id, stand_id, zone_id FROM nfc_tags
        WHERE ${NORMALIZED_UID_SQL} = ? AND deleted_at IS NULL
        LIMIT 1`,
+      uid,
+    );
+  }
+
+  async findByUidInEvent(eventoId: string, uid: string): Promise<NfcTagRow | null> {
+    return this.database.getFirstAsync<NfcTagRow>(
+      `SELECT uid, type, user_id, stand_id, zone_id FROM nfc_tags
+       WHERE evento_id = ? AND ${NORMALIZED_UID_SQL} = ? AND deleted_at IS NULL
+       LIMIT 1`,
+      eventoId,
       uid,
     );
   }

@@ -1,6 +1,7 @@
 /**
  * Escáner de sellos (TASK-22). Lógica pura: lee una etiqueta con `NfcReader`, la resuelve
- * contra `nfc_tags` y, si es el punto NFC de un estand, pide el sello. No depende de React
+ * contra las etiquetas activas del evento en `nfc_tags` (Spec 16: solo por su UID físico) y, si es
+ * el punto NFC de un estand, pide el sello. No depende de React
  * Native ni de Expo, y solo usa la base local: funciona en modo avión.
  *
  * Spec 13: si el estand tiene reto y el asistente aún no lo ha superado, no se sella: se devuelve
@@ -14,7 +15,7 @@ import { estadoRetoDelAsistente } from '../retos/intentos.ts';
 import { MAX_INTENTOS_RETO, type ResultadoIntento, type RetoStand } from '../retos/reto.ts';
 import type { HapticPattern } from './nfcFeedback.ts';
 import { NfcReadError, type NfcReader, type NfcReadFailureReason } from './nfcReader.ts';
-import { resolveTagUid, type NfcTagLookupPort } from './nfcTag.ts';
+import { classifyTagRow, normalizeTagUid, type NfcTagEventLookupPort } from './nfcTag.ts';
 
 /** Puerto para sellar un estand. Lo implementa `StampRepository`. */
 export interface StampWriterPort {
@@ -30,7 +31,7 @@ export interface RetoLookupPort {
 
 export interface StampScanDependencies {
   reader: NfcReader;
-  tags: NfcTagLookupPort;
+  tags: NfcTagEventLookupPort;
   stamps: StampWriterPort;
   retos: RetoLookupPort;
 }
@@ -64,15 +65,24 @@ export async function processStampScan(
   deps: StampScanDependencies,
   player: StampScanPlayer,
 ): Promise<StampScanResult> {
-  let uid: string;
+  let read;
   try {
-    uid = (await deps.reader.readTag()).uid;
+    read = await deps.reader.readTag();
   } catch (error) {
     const reason: NfcReadFailureReason = error instanceof NfcReadError ? error.reason : 'FAILED';
     return reason === 'CANCELLED' ? { kind: 'CANCELLED' } : { kind: 'READ_FAILED', reason };
   }
+  // Spec 16: la pegatina se identifica por su UID físico; un texto NDEF se puede copiar.
+  if (read.source === 'NDEF') {
+    return { kind: 'READ_FAILED', reason: 'UNREADABLE' };
+  }
+  const uid = normalizeTagUid(read.uid);
+  if (!uid) {
+    return { kind: 'UNKNOWN_TAG' };
+  }
 
-  const resolution = await resolveTagUid(uid, deps.tags);
+  // Solo las etiquetas del evento activo: la misma pegatina puede estar en otro evento.
+  const resolution = classifyTagRow(uid, await deps.tags.findByUidInEvent(player.eventoId, uid));
   if (!resolution.ok) {
     return { kind: 'UNKNOWN_TAG' };
   }

@@ -7,8 +7,9 @@
  * se suben las liberaciones y después las vinculaciones, para que la nueva no choque con el índice
  * `nfc_tags_pulsera_por_miembro` mientras la anterior siga activa en el servidor.
  *
- * Bajada (`bajarPulseras`): las pulseras del evento activo, también las liberadas, de forma
- * incremental con el cursor `nfc_tags:<evento_id>` de `local_sync_state`.
+ * Bajada (`bajarPulseras`): las pulseras y las pegatinas de los estands (Spec 16) del evento
+ * activo, también las liberadas, de forma incremental con el cursor `nfc_tags:<evento_id>` de
+ * `local_sync_state`.
  */
 
 import {
@@ -123,16 +124,21 @@ export async function syncPulseras(
 
 // ── Bajada ──────────────────────────────────────────────────────────────
 
-/** Pulsera del evento tal y como llega del servidor (de cualquier miembro, activa o liberada). */
-export interface PulseraRemota {
+/**
+ * Etiqueta del evento tal y como llega del servidor, activa o liberada: la pulsera de cualquier
+ * miembro o la pegatina de un estand (Spec 16). Las de sala no se bajan.
+ */
+export type EtiquetaRemota = {
   id: string;
   uid: string;
-  userId: string;
   eventoId: string;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
-}
+} & (
+  | { type: 'USER_WRISTBAND'; userId: string; standId: null }
+  | { type: 'STAND_POINT'; userId: null; standId: string }
+);
 
 /** Pulsera propia pendiente que la bajada ha anulado porque el servidor ya da ese UID a otra fila. */
 export interface PulseraAnulada {
@@ -146,11 +152,13 @@ export interface PulseraBajadaLocalPort {
   cursorGuardado(scope: string): Promise<string | null>;
   /**
    * En una transacción: aplica la página (primero las liberadas y después las activas, para no
-   * chocar con el índice único local), anula las filas locales que contradicen al servidor y
+   * chocar con los índices únicos locales), anula las filas locales que contradicen al servidor y
    * guarda el cursor. No pisa filas `pending`. Devuelve las pulseras propias pendientes anuladas.
+   * Lanza (sin aplicar nada) si una pegatina activa es de un estand que aún no está en el móvil:
+   * la siguiente sincronización, tras bajar el mapa, la vuelve a pedir.
    */
-  aplicarPulserasRemotas(
-    filas: PulseraRemota[],
+  aplicarEtiquetasRemotas(
+    filas: EtiquetaRemota[],
     scope: string,
     cursor: string,
     ahora: string,
@@ -159,12 +167,12 @@ export interface PulseraBajadaLocalPort {
 
 /** Lo implementa `sync/supabasePulserasRemote.ts`. Devuelve el error, no lo lanza. */
 export interface PulseraBajadaRemotePort {
-  /** Pulseras del evento posteriores a `desde`, ordenadas por `(updated_at, id)`. */
+  /** Pulseras y pegatinas de estand del evento posteriores a `desde`, ordenadas por `(updated_at, id)`. */
   paginaDelEvento(
     eventoId: string,
     desde: CursorBajada | null,
     limite: number,
-  ): Promise<PaginaRemota<PulseraRemota>>;
+  ): Promise<PaginaRemota<EtiquetaRemota>>;
 }
 
 export interface BajarPulserasDeps {
@@ -184,7 +192,7 @@ export interface ResultadoBajadaPulseras {
 }
 
 /**
- * Baja las pulseras del evento desde el último cursor. Un error de red o del servidor detiene la
+ * Baja las pulseras y las pegatinas de los estands del evento desde el último cursor. Un error de red o del servidor detiene la
  * bajada (lo ya aplicado se conserva) y se lanza; si falta el esquema remoto, se omite.
  */
 export async function bajarPulseras(
@@ -199,7 +207,7 @@ export async function bajarPulseras(
     pagina: (desde, limite) => deps.remote.paginaDelEvento(eventoId, desde, limite),
     aplicar: async (pagina, cursor) => {
       const ahora = deps.now().toISOString();
-      anuladas.push(...(await deps.local.aplicarPulserasRemotas(pagina, scope, cursor, ahora)));
+      anuladas.push(...(await deps.local.aplicarEtiquetasRemotas(pagina, scope, cursor, ahora)));
     },
   });
   if (error && faltaEsquemaRemoto(error.code)) {

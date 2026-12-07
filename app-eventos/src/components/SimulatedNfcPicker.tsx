@@ -121,6 +121,11 @@ export default function SimulatedNfcPicker({ reader }: { reader: SimulatedNfcRea
                   uid={UNKNOWN_UID}
                   onPress={() => reader.choose(UNKNOWN_UID)}
                 />
+                <TagButton
+                  label="Pegatina nueva (simulada)"
+                  uid="UID aleatorio"
+                  onPress={() => reader.chooseNewWristband()}
+                />
               </View>
             )}
           </ScrollView>

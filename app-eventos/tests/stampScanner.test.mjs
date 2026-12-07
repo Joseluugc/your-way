@@ -219,6 +219,40 @@ test('una etiqueta desconocida o una lectura cancelada no escriben nada', async 
   }
 });
 
+test('[US-16.4] un uid sacado de un texto NDEF no sella aunque sea el de un estand', async () => {
+  const temp = await createSeededDatabase();
+  try {
+    const reader = {
+      kind: 'REAL',
+      readTag: async () => ({ uid: STAND_TAG, source: 'NDEF', techTypes: [], ndefTexts: [], pulsera: { ok: false } }),
+      cancel: async () => {},
+    };
+    const deps = {
+      reader,
+      tags: new NfcTagRepository(temp.database),
+      stamps: new StampRepository(temp.database),
+      retos: new RetoRepository(temp.database),
+    };
+    assert.deepEqual(await processStampScan(deps, PLAYER), { kind: 'READ_FAILED', reason: 'UNREADABLE' });
+    assert.equal(count(temp.sqlite, 'SELECT COUNT(*) AS n FROM user_stamps WHERE user_id = ?', PLAYER.userId), 0);
+  } finally {
+    temp.cleanup();
+  }
+});
+
+test('[US-16.4] una pegatina asignada en otro evento no sella en este', async () => {
+  const temp = await createSeededDatabase();
+  try {
+    temp.sqlite
+      .prepare(`UPDATE nfc_tags SET evento_id = 'e1600000-0000-4000-8000-000000000001' WHERE uid = ?`)
+      .run(STAND_TAG);
+    assert.deepEqual(await scanWith(temp.database, STAND_TAG), { kind: 'UNKNOWN_TAG' });
+    assert.equal(count(temp.sqlite, 'SELECT COUNT(*) AS n FROM user_stamps WHERE user_id = ?', PLAYER.userId), 0);
+  } finally {
+    temp.cleanup();
+  }
+});
+
 test('describeStampScan: sello nuevo con vibración de éxito; el resto, aviso con texto', () => {
   const stand = { id: 's1', name: 'Tech Solutions' };
   const nuevo = describeStampScan({ kind: 'NEW_STAMP', stand, xp: 100, logros: [] });

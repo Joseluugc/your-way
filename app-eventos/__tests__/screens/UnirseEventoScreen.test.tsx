@@ -22,6 +22,8 @@ let mockNetwork = { isConnected: true, isInternetReachable: true };
 
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => ({}) }));
 jest.mock('expo-network', () => ({ useNetworkState: () => mockNetwork }));
+const mockOpenURL = jest.fn<(url: string) => Promise<true>>();
+jest.mock('expo-linking', () => ({ openURL: (url: string) => mockOpenURL(url) }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('../../src/providers/AuthProvider', () => ({
   useAuth: () => ({
@@ -262,5 +264,28 @@ describe('[US-14b.5] aviso «Valora [título]» tras la finalización', () => {
     const raiz = screen.container as unknown as HostNode;
     expect(findUnlabeledInteractive(raiz)).toEqual([]);
     expect(formatContrastIssues(findContrastIssues(raiz))).toEqual([]);
+  });
+
+  it('«Escríbenos» abre el correo de altas de organizadores con el email de la cuenta', async () => {
+    mockOpenURL.mockResolvedValue(true);
+    await render(<UnirseEventoScreen />);
+
+    await fireEvent.press(screen.getByRole('link', { name: 'Escríbenos para organizar un evento' }));
+
+    expect(mockOpenURL).toHaveBeenCalledTimes(1);
+    const url = mockOpenURL.mock.calls[0][0];
+    expect(url.startsWith('mailto:i32gacoj@uco.es?')).toBe(true);
+    expect(decodeURIComponent(url)).toContain('Email de mi cuenta en la app: n@t.com');
+  });
+
+  it('si no hay app de correo, muestra la dirección', async () => {
+    mockOpenURL.mockRejectedValue(new Error('sin app de correo'));
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await render(<UnirseEventoScreen />);
+
+    await fireEvent.press(screen.getByRole('link', { name: 'Escríbenos para organizar un evento' }));
+
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+    expect(screen.getByText(/Escribe a i32gacoj@uco\.es/)).toBeTruthy();
   });
 });

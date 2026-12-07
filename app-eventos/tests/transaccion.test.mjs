@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import test from 'node:test';
 import { enTransaccion } from '../src/database/transaccion.ts';
 
 /** Imita `withTransactionAsync` de expo-sqlite: no es exclusiva y SQLite no admite BEGIN anidados. */

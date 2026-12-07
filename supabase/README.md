@@ -43,6 +43,24 @@ Roles (Spec 09b):
 - **Por evento** (`evento_miembros.rol`): `STAFF` o `ATTENDEE` según el código con el que se une (`codigo_staff` o `codigo`); el organizador cambia el rol de cada miembro (así se asignan `VIP` y `EXHIBITOR`).
 - El `ADMIN` no es miembro de su evento: lo ve por `eventos.organizador_id`.
 
+### Alta de un organizador
+
+No hay autoservicio: la persona crea su cuenta en la app y escribe a `i32gacoj@uco.es` desde el email de esa cuenta (enlace «Escríbenos» en la pantalla de unirse). Para darle el rol, en el SQL Editor:
+
+```sql
+-- 1. La cuenta existe y no es miembro activo de ningún evento (debe salir 0 en `eventos_activos`).
+SELECT u.id, u.name, u.role,
+       (SELECT count(*) FROM evento_miembros m
+         WHERE m.user_id = u.id AND m.deleted_at IS NULL) AS eventos_activos
+FROM users u
+WHERE u.email = 'persona@ejemplo.com' AND u.deleted_at IS NULL;
+
+-- 2. Darle el rol global de organizador.
+UPDATE users SET role = 'ADMIN' WHERE email = 'persona@ejemplo.com' AND deleted_at IS NULL;
+```
+
+Si es miembro de un evento, que lo abandone antes: un `ADMIN` no puede ser miembro. Después cierra sesión y vuelve a entrar en la app, y ya puede crear su evento.
+
 - `../schema.sql` es el esquema base completo, equivalente a aplicar las migraciones. Un cambio de esquema nuevo va en un fichero numerado nuevo; nunca se edita una migración ya aplicada.
 - `seed.sql` es idempotente: usa UUID fijos e `INSERT … ON CONFLICT (id)`; el evento demo solo actualiza su `aforo_global` al valor definido por el seed.
 - En modo desarrollo, la app carga los mismos datos con los mismos UUID (`app-eventos/src/database/demoSeedData.ts`). El test `app-eventos/tests/demoSeed.test.mjs` falla si `seed.sql` y ese fichero divergen.

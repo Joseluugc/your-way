@@ -371,6 +371,9 @@ interface MembresiaRemotePort {
 - **Sí:** tras unirse se borra el cursor de `eventos` y se sincroniza. La bajada es incremental y el evento recién visible puede ser anterior al cursor.
 - **Sí:** `expo-camera` (`CameraView`, `useCameraPermissions`), `react-native-qrcode-svg` (usa `react-native-svg`, ya instalado) y `expo-crypto`. El dominio recibe la función de bytes por parámetro.
 - **Sí:** todo en una sola spec, por decisión del equipo, aunque cambia el modelo de roles de la Spec 08.
+- **Sí (2026-12-07):** alta de organizadores por correo. Quien quiera organizar crea su cuenta normal en la app (`USER`) y escribe a `i32gacoj@uco.es` desde el mismo email (enlace «Escríbenos» en la pantalla de unirse, `domain/auth/altaOrganizador.ts`); el equipo le pone `users.role = 'ADMIN'` en Supabase (procedimiento en `supabase/README.md`).
+- **No:** autoservicio (RPC «hacerme organizador») ni solicitudes con aprobación dentro de la app. El alta es un proceso de back-office; la aprobación con un tercer rol no compensa en este proyecto.
+- **No:** crear nosotros las cuentas de los organizadores. Habría que inventar y enviar contraseñas.
 
 ## 7. Riesgos Identificados
 

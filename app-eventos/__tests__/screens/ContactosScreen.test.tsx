@@ -43,8 +43,11 @@ const contacto = (parcial: Partial<ContactoGuardado>): ContactoGuardado => ({
     id: 'lead-1',
     scannedUserId: LUIS,
     nombre: null,
+    apellidos: null,
     empresa: null,
     linkedinUrl: null,
+    email: null,
+    telefono: null,
     scannedAt: '2026-12-07T11:00:00.000Z',
     pendiente: true,
     ...parcial,
@@ -138,6 +141,39 @@ describe('[US-15.4][US-15.5] pantalla de contactos (lectura networking y lista)'
         expect(screen.getAllByTestId('contacto')).toHaveLength(2);
         await fireEvent.press(screen.getByRole('link', { name: 'Abrir el LinkedIn de Luis Pérez' }));
         expect(mockAbrirLinkedin).toHaveBeenCalledWith('https://www.linkedin.com/in/luis');
+    });
+
+    it('al pulsar un contacto se abre su ficha con nombre, apellidos, correo y teléfono', async () => {
+        mockState = {
+            ...baseState(),
+            contactos: [
+                contacto({
+                    nombre: 'Luis',
+                    apellidos: 'Pérez Gil',
+                    email: 'luis@acme.es',
+                    telefono: '+34600111222',
+                    pendiente: false,
+                }),
+            ],
+        };
+        await render(<ContactosScreen />);
+
+        await fireEvent.press(screen.getByRole('button', { name: 'Luis Pérez Gil' }));
+        expect(screen.getByTestId('ficha-contacto')).toBeTruthy();
+        expect(screen.getByLabelText('Apellidos: Pérez Gil')).toBeTruthy();
+        expect(screen.getByLabelText('Correo: luis@acme.es')).toBeTruthy();
+        expect(screen.getByLabelText('Teléfono: +34600111222')).toBeTruthy();
+        expect(auditar()).toEqual({ sinEtiqueta: [], contraste: [] });
+        await fireEvent.press(screen.getByRole('button', { name: 'Cerrar ficha' }));
+        expect(screen.queryByTestId('ficha-contacto')).toBeNull();
+    });
+
+    it('la ficha de quien no comparte su contacto lo indica', async () => {
+        mockState = { ...baseState(), contactos: [contacto({ nombre: 'Lucía', apellidos: 'Martín', pendiente: false })] };
+        await render(<ContactosScreen />);
+
+        await fireEvent.press(screen.getByRole('button', { name: 'Lucía Martín' }));
+        expect(screen.getByText('Esta persona no comparte su correo ni su teléfono.')).toBeTruthy();
     });
 
     it('[US-15.5] un contacto sin datos aparece como pendiente de sincronizar', async () => {

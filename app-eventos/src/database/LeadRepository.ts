@@ -21,8 +21,11 @@ interface LeadPendienteRow {
 
 interface ContactoRow {
   contacto_nombre: string | null;
+  contacto_apellidos: string | null;
   contacto_empresa: string | null;
   contacto_linkedin_url: string | null;
+  contacto_email: string | null;
+  contacto_telefono: string | null;
   contacto_actualizado_at: string | null;
 }
 
@@ -32,18 +35,19 @@ export interface ContactoGuardado {
   scannedUserId: string;
   /** `null` mientras no se haya sincronizado. */
   nombre: string | null;
+  apellidos: string | null;
   empresa: string | null;
   linkedinUrl: string | null;
+  /** Solo si la persona comparte su contacto. */
+  email: string | null;
+  telefono: string | null;
   scannedAt: string | null;
   pendiente: boolean;
 }
 
-interface ContactoGuardadoRow {
+interface ContactoGuardadoRow extends Omit<ContactoRow, 'contacto_actualizado_at'> {
   id: string;
   scanned_user_id: string;
-  contacto_nombre: string | null;
-  contacto_empresa: string | null;
-  contacto_linkedin_url: string | null;
   scanned_at: string | null;
   sync_status: 'pending' | 'synced';
 }
@@ -122,8 +126,8 @@ export class LeadRepository implements LeadSyncLocalPort, LeadCapturePort {
   /** Leads activos de `scannerUserId` en el evento, del más reciente al más antiguo. */
   async contactosDelEvento(eventoId: string, scannerUserId: string): Promise<ContactoGuardado[]> {
     const rows = await this.database.getAllAsync<ContactoGuardadoRow>(
-      `SELECT id, scanned_user_id, contacto_nombre, contacto_empresa, contacto_linkedin_url,
-              scanned_at, sync_status
+      `SELECT id, scanned_user_id, contacto_nombre, contacto_apellidos, contacto_empresa,
+              contacto_linkedin_url, contacto_email, contacto_telefono, scanned_at, sync_status
        FROM leads
        WHERE evento_id = ? AND scanner_user_id = ? AND deleted_at IS NULL
          AND scanned_user_id IS NOT NULL
@@ -135,8 +139,11 @@ export class LeadRepository implements LeadSyncLocalPort, LeadCapturePort {
       id: row.id,
       scannedUserId: row.scanned_user_id,
       nombre: row.contacto_nombre,
+      apellidos: row.contacto_apellidos,
       empresa: row.contacto_empresa,
       linkedinUrl: row.contacto_linkedin_url,
+      email: row.contacto_email,
+      telefono: row.contacto_telefono,
       scannedAt: row.scanned_at,
       pendiente: row.sync_status === 'pending',
     }));
@@ -200,9 +207,10 @@ export class LeadRepository implements LeadSyncLocalPort, LeadCapturePort {
         await this.database.runAsync(
           `INSERT INTO leads (
              id, evento_id, scanner_user_id, scanned_user_id, tag_uid, scanned_at,
-             contacto_nombre, contacto_empresa, contacto_linkedin_url, contacto_actualizado_at,
+             contacto_nombre, contacto_apellidos, contacto_empresa, contacto_linkedin_url,
+             contacto_email, contacto_telefono, contacto_actualizado_at,
              updated_at, deleted_at, sync_status
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')
            ON CONFLICT(id) DO UPDATE SET
              evento_id = excluded.evento_id,
              scanner_user_id = excluded.scanner_user_id,
@@ -219,8 +227,11 @@ export class LeadRepository implements LeadSyncLocalPort, LeadCapturePort {
           normalizeTagUid(fila.tagUid) ?? fila.tagUid,
           fila.scannedAt,
           contacto?.contacto_nombre ?? null,
+          contacto?.contacto_apellidos ?? null,
           contacto?.contacto_empresa ?? null,
           contacto?.contacto_linkedin_url ?? null,
+          contacto?.contacto_email ?? null,
+          contacto?.contacto_telefono ?? null,
           contacto?.contacto_actualizado_at ?? null,
           fila.updatedAt,
           fila.deletedAt,
@@ -237,7 +248,8 @@ export class LeadRepository implements LeadSyncLocalPort, LeadCapturePort {
    */
   private async retirarMismaPareja(fila: LeadRemoto, ahora: string): Promise<ContactoRow | null> {
     const otros = await this.database.getAllAsync<ContactoRow & { id: string }>(
-      `SELECT id, contacto_nombre, contacto_empresa, contacto_linkedin_url, contacto_actualizado_at
+      `SELECT id, contacto_nombre, contacto_apellidos, contacto_empresa, contacto_linkedin_url,
+              contacto_email, contacto_telefono, contacto_actualizado_at
        FROM leads
        WHERE evento_id = ? AND scanner_user_id = ? AND scanned_user_id = ? AND id != ?
          AND deleted_at IS NULL`,
@@ -268,12 +280,16 @@ export class LeadRepository implements LeadSyncLocalPort, LeadCapturePort {
       for (const contacto of contactos) {
         const resultado = await this.database.runAsync(
           `UPDATE leads
-           SET contacto_nombre = ?, contacto_empresa = ?, contacto_linkedin_url = ?,
+           SET contacto_nombre = ?, contacto_apellidos = ?, contacto_empresa = ?,
+               contacto_linkedin_url = ?, contacto_email = ?, contacto_telefono = ?,
                contacto_actualizado_at = ?
            WHERE evento_id = ? AND scanner_user_id = ? AND scanned_user_id = ?`,
           contacto.nombre,
+          contacto.apellidos,
           contacto.empresa,
           contacto.linkedinUrl,
+          contacto.email,
+          contacto.telefono,
           ahora,
           eventoId,
           scannerUserId,

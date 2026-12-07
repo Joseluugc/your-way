@@ -1,4 +1,5 @@
 import type { UserRole } from '../map/mapTypes';
+import type { DatosPerfil } from './perfilUsuario.ts';
 
 /** Rol global (`users.role` en Supabase, Spec 09b). Solo un `ADMIN` crea eventos. */
 export type RolGlobal = 'ADMIN' | 'USER';
@@ -47,11 +48,20 @@ export class AuthError extends Error {
   }
 }
 
+/** Lo que pide el formulario de registro: los datos personales, el correo y la contraseña. */
+export interface DatosRegistro extends DatosPerfil {
+  email: string;
+  password: string;
+}
+
 /** Puerto de autenticación remota. Lo implementa `src/sync/supabaseAuth.ts`. Rechaza con `AuthError`. */
 export interface AuthRemotePort {
   iniciarSesion(email: string, password: string): Promise<PerfilActivo>;
-  /** Registra una cuenta nueva; el servidor le asigna siempre el rol global USER. */
-  registrarse(nombre: string, email: string, password: string): Promise<PerfilActivo>;
+  /**
+   * Registra una cuenta nueva con sus datos personales (ya validados y limpios); el servidor le
+   * asigna siempre el rol global USER.
+   */
+  registrarse(datos: DatosRegistro): Promise<PerfilActivo>;
   /** Cierra la sesión solo en este dispositivo; no necesita red. */
   cerrarSesion(): Promise<void>;
   /** Valida la sesión contra el servidor y relee la propia fila de `users`. */

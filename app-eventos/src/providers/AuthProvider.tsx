@@ -14,10 +14,12 @@ import { GamificationRepository } from '../database/GamificationRepository';
 import { prepararSincronizacionDelUsuario } from '../database/syncOwner';
 import {
   AuthError,
+  type DatosRegistro,
   type EventoDelPerfil,
   type PerfilActivo,
 } from '../domain/auth/authTypes';
 import { validarCredenciales } from '../domain/auth/credenciales';
+import { limpiarDatosPerfil, validarDatosPerfil } from '../domain/auth/perfilUsuario';
 import {
   AVISO_SESION_CADUCADA,
   decidirTrasFalloRefresco,
@@ -46,7 +48,9 @@ interface AuthContextValue {
   /** Devuelve el mensaje de error para el formulario, o `null` si entra. */
   login: (email: string, password: string) => Promise<string | null>;
   /** Registra una cuenta USER (sin evento). Devuelve el mensaje de error, o `null` si entra. */
-  register: (nombre: string, email: string, password: string) => Promise<string | null>;
+  register: (datos: DatosRegistro) => Promise<string | null>;
+  /** Guarda en el perfil del dispositivo el nombre cambiado en «Perfil». */
+  actualizarNombre: (nombre: string) => void;
   /** Cierra sesión en este dispositivo. No borra las filas `pending` de SQLite. */
   logout: () => Promise<void>;
   /** Guarda el evento del perfil tras unirse (`evento`) o abandonarlo (`null`) (Spec 09b). */
@@ -112,10 +116,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
   );
 
   const register = useCallback(
-    (nombre: string, email: string, password: string) => {
-      const invalido = validarCredenciales({ email, password, nombre });
+    (datos: DatosRegistro) => {
+      const invalido =
+        validarDatosPerfil(datos) ?? validarCredenciales({ email: datos.email, password: datos.password });
       if (invalido) return Promise.resolve(invalido);
-      return autenticar(() => authRemote.registrarse(nombre, email, password));
+      return autenticar(() => authRemote.registrarse({ ...datos, ...limpiarDatosPerfil(datos) }));
     },
     [autenticar],
   );
@@ -138,6 +143,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const actualizarEvento = useCallback(
     (evento: EventoDelPerfil | null) => {
       if (perfil) entrar({ ...perfil, evento });
+    },
+    [perfil, entrar],
+  );
+
+  const actualizarNombre = useCallback(
+    (nombre: string) => {
+      if (perfil) entrar({ ...perfil, nombre });
     },
     [perfil, entrar],
   );
@@ -198,8 +210,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
       register,
       logout,
       actualizarEvento,
+      actualizarNombre,
     }),
-    [perfil, estado, aviso, login, register, logout, actualizarEvento],
+    [perfil, estado, aviso, login, register, logout, actualizarEvento, actualizarNombre],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

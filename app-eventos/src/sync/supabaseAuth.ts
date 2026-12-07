@@ -6,6 +6,7 @@ import {
 import {
   AuthError,
   type AuthRemotePort,
+  type DatosRegistro,
   type EventoDelPerfil,
   type PerfilActivo,
   type TipoErrorAuth,
@@ -31,12 +32,13 @@ export class SupabaseAuth implements AuthRemotePort {
     return this.perfilTrasEntrar();
   }
 
-  async registrarse(nombre: string, email: string, password: string): Promise<PerfilActivo> {
-    // El rol no se envía: el trigger handle_new_user crea la fila de `users` como USER.
+  async registrarse({ nombre, apellidos, telefono, email, password }: DatosRegistro): Promise<PerfilActivo> {
+    // El rol no se envía: el trigger handle_new_user crea la fila de `users` como USER, con el
+    // nombre, los apellidos y el teléfono de los metadatos (0020).
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
       password,
-      options: { data: { name: nombre.trim() } },
+      options: { data: { name: nombre, apellidos, telefono } },
     });
     if (error) throw aAuthError(error);
     // Con "Confirm email" desactivado, signUp devuelve la sesión. Sin ella no se puede entrar.

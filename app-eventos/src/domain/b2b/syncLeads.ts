@@ -8,8 +8,9 @@
  *    comprueba que la pulsera leída era la del escaneado y que ambos son miembros.
  * 2. Baja los leads propios del evento activo, de forma incremental con el cursor
  *    `leads:<evento_id>` de `local_sync_state`.
- * 3. Pide a la RPC `contactos_de_mis_leads(evento_id)` el nombre de cada contacto y, si esa
- *    persona lo comparte, su empresa y su LinkedIn, y los guarda en las columnas `contacto_*`.
+ * 3. Pide a la RPC `contactos_de_mis_leads(evento_id)` el nombre y los apellidos de cada contacto
+ *    y, si esa persona lo comparte, su empresa, su LinkedIn, su correo y su teléfono, y los guarda
+ *    en las columnas `contacto_*`.
  */
 
 import {
@@ -48,14 +49,18 @@ export interface LeadRemoto {
 }
 
 /**
- * Datos de contacto de una persona escaneada, según `contactos_de_mis_leads`. El nombre llega
- * siempre; la empresa y el LinkedIn, solo si esa persona tiene `compartir_contacto`.
+ * Datos de contacto de una persona escaneada, según `contactos_de_mis_leads`. El nombre y los
+ * apellidos llegan siempre; la empresa, el LinkedIn, el correo y el teléfono, solo si esa persona
+ * tiene `compartir_contacto` (0020).
  */
 export interface ContactoRemoto {
   scannedUserId: string;
   nombre: string;
+  apellidos: string | null;
   empresa: string | null;
   linkedinUrl: string | null;
+  email: string | null;
+  telefono: string | null;
 }
 
 /** Lo implementa `LeadRepository`. */

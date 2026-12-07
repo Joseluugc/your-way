@@ -7,6 +7,8 @@
  * app lo muestra como texto y nunca lo abre.
  */
 
+import { nombreCompleto } from '../auth/perfilUsuario.ts';
+
 export const MAX_LINKEDIN_URL = 255;
 
 /**
@@ -23,11 +25,17 @@ export function esLinkedinValido(url: string | null | undefined): url is string 
   return limpia.length > 0 && limpia.length <= MAX_LINKEDIN_URL && LINKEDIN_URL.test(limpia);
 }
 
-/** Contacto tal y como se muestra en la lista. */
+/** Contacto tal y como se muestra en la lista y en su ficha. */
 export interface VistaContacto {
-  /** `null` mientras sus datos no se hayan descargado. */
+  /** Nombre y apellidos; `null` mientras sus datos no se hayan descargado. */
   nombre: string | null;
+  /** Por separado, para la ficha. */
+  soloNombre: string | null;
+  apellidos: string | null;
   empresa: string | null;
+  /** Solo si la persona comparte su contacto. */
+  email: string | null;
+  telefono: string | null;
   /** URL que se puede abrir fuera de la app, o `null`. */
   linkedinEnlace: string | null;
   /** LinkedIn que no cumple la validación: se muestra como texto. */
@@ -44,15 +52,23 @@ function limpiar(valor: string | null): string | null {
 /** Prepara un contacto para la lista: recorta espacios y decide si el LinkedIn es un enlace. */
 export function vistaContacto(datos: {
   nombre: string | null;
+  apellidos: string | null;
   empresa: string | null;
   linkedinUrl: string | null;
+  email: string | null;
+  telefono: string | null;
 }): VistaContacto {
   const nombre = limpiar(datos.nombre);
+  const apellidos = limpiar(datos.apellidos);
   const linkedin = limpiar(datos.linkedinUrl);
   const enlace = esLinkedinValido(linkedin);
   return {
-    nombre,
+    nombre: nombre === null ? null : nombreCompleto(nombre, apellidos),
+    soloNombre: nombre,
+    apellidos,
     empresa: limpiar(datos.empresa),
+    email: limpiar(datos.email),
+    telefono: limpiar(datos.telefono),
     linkedinEnlace: enlace ? linkedin : null,
     linkedinTexto: enlace ? null : linkedin,
     pendienteDeDatos: nombre === null,

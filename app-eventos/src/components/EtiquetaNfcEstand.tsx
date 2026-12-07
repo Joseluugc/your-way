@@ -2,8 +2,11 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from '
 import {
   describirEstadoEtiqueta,
   type EstadoEtiquetaEstand,
+  type RespuestaAsignacion,
 } from '../domain/nfc/etiquetaEstand';
-import { useEtiquetaEstand } from '../hooks/useEtiquetaEstand';
+import type { NfcAvailability } from '../domain/nfc/nfcReader';
+import { finalUid } from '../domain/nfc/vincularPulsera';
+import { useEtiquetaEstand, useEtiquetaEstandNuevo } from '../hooks/useEtiquetaEstand';
 import { confirmAction } from '../utils/dialogs';
 
 const COLORS = {
@@ -46,42 +49,109 @@ interface Props {
  */
 export default function EtiquetaNfcEstand({ eventoId, standId }: Props) {
   const etiqueta = useEtiquetaEstand(eventoId, standId);
-  const { estado, disponibilidad, leyendo, respuesta } = etiqueta;
-  const tieneActiva = estado?.estado === 'ASIGNADA' || estado?.estado === 'PENDIENTE';
-  const puedeLeer = disponibilidad === 'READY' && !leyendo && estado !== null;
+  const { estado } = etiqueta;
   const texto = estado ? describirEstadoEtiqueta(estado) : null;
 
-  const alPulsarAsignar = () => {
-    if (!tieneActiva) {
-      void etiqueta.asignar();
-      return;
-    }
-    confirmAction(
-      'Cambiar la etiqueta NFC',
-      'La pegatina actual dejará de servir para sellar este estand.',
-      'Cambiar',
-      () => void etiqueta.asignar(),
-    );
-  };
+  return (
+    <BloqueEtiqueta
+      estado={estado && texto ? { ...texto, color: colorEstado(estado) } : null}
+      tieneActiva={estado?.estado === 'ASIGNADA' || estado?.estado === 'PENDIENTE'}
+      disponibilidad={etiqueta.disponibilidad}
+      leyendo={etiqueta.leyendo}
+      respuesta={etiqueta.respuesta}
+      onAsignar={() => void etiqueta.asignar()}
+      onCambiar={() =>
+        confirmAction(
+          'Cambiar la etiqueta NFC',
+          'La pegatina actual dejará de servir para sellar este estand.',
+          'Cambiar',
+          () => void etiqueta.asignar(),
+        )
+      }
+      onQuitar={() =>
+        confirmAction(
+          'Quitar la etiqueta NFC',
+          'Los asistentes no podrán sellar este estand hasta que le asignes otra pegatina.',
+          'Quitar',
+          () => void etiqueta.quitar(),
+        )
+      }
+      onCancelar={() => void etiqueta.cancelar()}
+    />
+  );
+}
 
-  const alPulsarQuitar = () => {
-    confirmAction(
-      'Quitar la etiqueta NFC',
-      'Los asistentes no podrán sellar este estand hasta que le asignes otra pegatina.',
-      'Quitar',
-      () => void etiqueta.quitar(),
-    );
-  };
+interface PropsNuevo {
+  eventoId: string;
+  /** UID leído en el borrador, o `null`. */
+  uid: string | null;
+  onCambiar: (uid: string | null) => void;
+}
+
+/**
+ * «Etiqueta NFC» en el formulario de un estand nuevo: lee y comprueba la pegatina, que se asigna
+ * al guardar el estand. Mientras no se guarda no cambia nada en el móvil.
+ */
+export function EtiquetaNfcEstandNuevo({ eventoId, uid, onCambiar }: PropsNuevo) {
+  const etiqueta = useEtiquetaEstandNuevo(eventoId, onCambiar);
+  const estado = uid
+    ? {
+        titulo: `Etiqueta ${finalUid(uid)}`,
+        detalle: 'Se asignará a este estand al guardarlo.',
+        color: COLORS.warning,
+      }
+    : { ...describirEstadoEtiqueta({ estado: 'SIN_ETIQUETA' }), color: COLORS.muted };
+
+  return (
+    <BloqueEtiqueta
+      estado={estado}
+      tieneActiva={uid !== null}
+      disponibilidad={etiqueta.disponibilidad}
+      leyendo={etiqueta.leyendo}
+      respuesta={etiqueta.respuesta}
+      onAsignar={() => void etiqueta.asignar()}
+      onCambiar={() => void etiqueta.asignar()}
+      onQuitar={etiqueta.quitar}
+      onCancelar={() => void etiqueta.cancelar()}
+    />
+  );
+}
+
+interface PropsBloque {
+  /** `null` mientras se carga. */
+  estado: { titulo: string; detalle: string; color: string } | null;
+  tieneActiva: boolean;
+  disponibilidad: NfcAvailability | 'CHECKING';
+  leyendo: boolean;
+  respuesta: RespuestaAsignacion | null;
+  onAsignar: () => void;
+  onCambiar: () => void;
+  onQuitar: () => void;
+  onCancelar: () => void;
+}
+
+function BloqueEtiqueta({
+  estado,
+  tieneActiva,
+  disponibilidad,
+  leyendo,
+  respuesta,
+  onAsignar,
+  onCambiar,
+  onQuitar,
+  onCancelar,
+}: PropsBloque) {
+  const puedeLeer = disponibilidad === 'READY' && !leyendo && estado !== null;
 
   return (
     <View style={styles.bloque} accessibilityLabel="Etiqueta NFC del estand">
       <Text style={styles.titulo} accessibilityRole="header">
         Etiqueta NFC
       </Text>
-      {estado && texto ? (
+      {estado ? (
         <>
-          <Text style={[styles.estado, { color: colorEstado(estado) }]}>{texto.titulo}</Text>
-          <Text style={styles.detalle}>{texto.detalle}</Text>
+          <Text style={[styles.estado, { color: estado.color }]}>{estado.titulo}</Text>
+          <Text style={styles.detalle}>{estado.detalle}</Text>
         </>
       ) : (
         <ActivityIndicator color={COLORS.primary} accessibilityLabel="Cargando la etiqueta del estand" />
@@ -97,10 +167,11 @@ export default function EtiquetaNfcEstand({ eventoId, standId }: Props) {
       <View style={styles.acciones}>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={tieneActiva ? 'Cambiar la etiqueta NFC del estand' : 'Asignar etiqueta NFC al estand'}
           accessibilityHint="Después, acerca la pegatina del estand al móvil"
           accessibilityState={{ disabled: !puedeLeer, busy: leyendo }}
           disabled={!puedeLeer}
-          onPress={alPulsarAsignar}
+          onPress={tieneActiva ? onCambiar : onAsignar}
           style={[styles.botonPrimario, !puedeLeer && styles.desactivado]}
         >
           <Text style={styles.textoPrimario}>
@@ -110,14 +181,16 @@ export default function EtiquetaNfcEstand({ eventoId, standId }: Props) {
         {leyendo && Platform.OS === 'android' ? (
           <Pressable
             accessibilityRole="button"
-            onPress={() => void etiqueta.cancelar()}
-            style={styles.botonSecundario}
-          >
+            accessibilityLabel="Cancelar la lectura de la pegatina"
+            onPress={onCancelar} style={styles.botonSecundario}>
             <Text style={styles.textoSecundario}>Cancelar</Text>
           </Pressable>
         ) : null}
         {tieneActiva && !leyendo ? (
-          <Pressable accessibilityRole="button" onPress={alPulsarQuitar} style={styles.botonSecundario}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Quitar la etiqueta NFC del estand"
+            onPress={onQuitar} style={styles.botonSecundario}>
             <Text style={styles.textoSecundario}>Quitar etiqueta</Text>
           </Pressable>
         ) : null}

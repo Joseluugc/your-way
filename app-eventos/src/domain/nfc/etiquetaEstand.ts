@@ -73,6 +73,8 @@ export interface EstandDeLaEtiqueta {
 export type ResultadoAsignacion =
   /** Guardada como pendiente. `cambiada`: la anterior deja de valer. */
   | { resultado: 'ASIGNADA'; uid: string; cambiada: boolean }
+  /** Leída y libre para un estand que aún no está guardado: se asigna al guardarlo. */
+  | { resultado: 'LEIDA'; uid: string }
   /** Ya era la pegatina de este estand: no cambia nada. */
   | { resultado: 'YA_ASIGNADA'; uid: string }
   | { resultado: 'PULSERA_DE_PERSONA'; uid: string }
@@ -92,17 +94,17 @@ export interface AsignarEtiquetaDeps {
   newId: () => string;
 }
 
-/**
- * Lee una pegatina y la asigna al estand. Nunca usa la red ni escribe en la pegatina. Un error de
- * la base local se propaga; los de la lectura salen como resultado y nada queda guardado.
- */
-export async function asignarEtiquetaEstand(
-  deps: AsignarEtiquetaDeps,
-  estand: EstandDeLaEtiqueta,
-): Promise<ResultadoAsignacion> {
+/** Resultado de una lectura que no se puede asignar (no se guarda nada). */
+export type EtiquetaNoAsignable = Exclude<
+  ResultadoAsignacion,
+  { resultado: 'ASIGNADA' } | { resultado: 'LEIDA' }
+>;
+
+/** Lee el UID de hardware; un fallo de lectura sale como resultado. */
+async function leerUid(reader: NfcReader): Promise<{ uid: string } | EtiquetaNoAsignable> {
   let lectura;
   try {
-    lectura = await deps.reader.readTag();
+    lectura = await reader.readTag();
   } catch (error) {
     const motivo: NfcReadFailureReason = error instanceof NfcReadError ? error.reason : 'FAILED';
     if (motivo === 'CANCELLED') return { resultado: 'CANCELADA' };
@@ -113,22 +115,81 @@ export async function asignarEtiquetaEstand(
 
   // La identidad es el UID físico: un texto NDEF se puede copiar a otra etiqueta.
   const uid = lectura.source === 'NDEF' ? null : normalizeTagUid(lectura.uid);
-  if (!uid) return { resultado: 'LECTURA_NO_VALIDA' };
+  return uid ? { uid } : { resultado: 'LECTURA_NO_VALIDA' };
+}
 
-  const etiqueta = await deps.repositorio.etiquetaDelEvento(estand.eventoId, uid);
-  if (etiqueta) {
-    switch (etiqueta.type) {
-      case 'USER_WRISTBAND':
-        return { resultado: 'PULSERA_DE_PERSONA', uid };
-      case 'ZONE_CHECKPOINT':
-        return { resultado: 'ETIQUETA_EN_USO', uid };
-      case 'STAND_POINT':
-        return etiqueta.standId === estand.standId
-          ? { resultado: 'YA_ASIGNADA', uid }
-          : { resultado: 'ETIQUETA_DE_OTRO_ESTAND', uid, standName: etiqueta.standName };
-    }
+/**
+ * Comprueba con el `nfc_tags` local si el UID se puede asignar al estand (`standId` `null`: un
+ * estand que aún no está guardado). Devuelve `null` si está libre.
+ */
+export async function comprobarEtiquetaLibre(
+  repositorio: Pick<EtiquetaEstandRepositoryPort, 'etiquetaDelEvento'>,
+  eventoId: string,
+  standId: string | null,
+  uid: string,
+): Promise<EtiquetaNoAsignable | null> {
+  const etiqueta = await repositorio.etiquetaDelEvento(eventoId, uid);
+  if (!etiqueta) return null;
+  switch (etiqueta.type) {
+    case 'USER_WRISTBAND':
+      return { resultado: 'PULSERA_DE_PERSONA', uid };
+    case 'ZONE_CHECKPOINT':
+      return { resultado: 'ETIQUETA_EN_USO', uid };
+    case 'STAND_POINT':
+      return standId !== null && etiqueta.standId === standId
+        ? { resultado: 'YA_ASIGNADA', uid }
+        : { resultado: 'ETIQUETA_DE_OTRO_ESTAND', uid, standName: etiqueta.standName };
   }
+}
 
+/**
+ * Lee una pegatina y la asigna al estand. Nunca usa la red ni escribe en la pegatina. Un error de
+ * la base local se propaga; los de la lectura salen como resultado y nada queda guardado.
+ */
+export async function asignarEtiquetaEstand(
+  deps: AsignarEtiquetaDeps,
+  estand: EstandDeLaEtiqueta,
+): Promise<ResultadoAsignacion> {
+  const lectura = await leerUid(deps.reader);
+  if ('resultado' in lectura) return lectura;
+  const { uid } = lectura;
+
+  const conflicto = await comprobarEtiquetaLibre(deps.repositorio, estand.eventoId, estand.standId, uid);
+  if (conflicto) return conflicto;
+
+  const anterior = await deps.repositorio.etiquetaActiva(estand.standId);
+  await deps.repositorio.guardarAsignacion(
+    { id: deps.newId(), uid, standId: estand.standId, eventoId: estand.eventoId },
+    deps.now().toISOString(),
+  );
+  return { resultado: 'ASIGNADA', uid, cambiada: anterior !== null };
+}
+
+/**
+ * Formulario de un estand nuevo: lee la pegatina y comprueba que está libre, sin guardar nada.
+ * La asigna `guardarEtiquetaEstandNuevo` cuando el estand ya existe en SQLite.
+ */
+export async function leerEtiquetaEstandNuevo(
+  deps: Pick<AsignarEtiquetaDeps, 'reader' | 'repositorio'>,
+  eventoId: string,
+): Promise<ResultadoAsignacion> {
+  const lectura = await leerUid(deps.reader);
+  if ('resultado' in lectura) return lectura;
+  const conflicto = await comprobarEtiquetaLibre(deps.repositorio, eventoId, null, lectura.uid);
+  return conflicto ?? { resultado: 'LEIDA', uid: lectura.uid };
+}
+
+/**
+ * Asigna al estand recién guardado la pegatina leída en su formulario. Vuelve a comprobarla, por
+ * si se asignó a otro estand mientras tanto; si no está libre no guarda nada y devuelve el motivo.
+ */
+export async function guardarEtiquetaEstandNuevo(
+  deps: Omit<AsignarEtiquetaDeps, 'reader'>,
+  estand: EstandDeLaEtiqueta,
+  uid: string,
+): Promise<ResultadoAsignacion> {
+  const conflicto = await comprobarEtiquetaLibre(deps.repositorio, estand.eventoId, estand.standId, uid);
+  if (conflicto) return conflicto;
   const anterior = await deps.repositorio.etiquetaActiva(estand.standId);
   await deps.repositorio.guardarAsignacion(
     { id: deps.newId(), uid, standId: estand.standId, eventoId: estand.eventoId },
@@ -249,6 +310,13 @@ export function describirAsignacion(resultado: ResultadoAsignacion): RespuestaAs
         `La pegatina ${finalUid(resultado.uid)} es la de este estand.${
           resultado.cambiada ? ' La anterior ha dejado de funcionar.' : ''
         } Se confirmará con el servidor cuando haya conexión.`,
+      );
+    case 'LEIDA':
+      return respuesta(
+        true,
+        'success',
+        'Pegatina leída',
+        `La pegatina ${finalUid(resultado.uid)} se asignará a este estand al guardarlo.`,
       );
     case 'YA_ASIGNADA':
       return respuesta(true, 'success', 'Etiqueta asignada', 'Esta pegatina ya es la de este estand.');

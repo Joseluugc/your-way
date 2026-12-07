@@ -10,9 +10,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ValorarEventoModal from '../components/ValorarEventoModal';
+import { CORREO_ALTA_ORGANIZADORES, enlaceAltaOrganizador } from '../domain/auth/altaOrganizador';
 import { CLAVE_VALORAR_EVENTO, parsearAviso } from '../domain/gamification/valoracionPendiente';
 import { useMembresia } from '../hooks/useMembresia';
 import { useAuth } from '../providers/AuthProvider';
@@ -30,12 +32,24 @@ export default function UnirseEventoScreen() {
   // Spec 14b (US-14b.5): aviso «Valora [título]» tras la finalización; se muestra una sola vez.
   const [aviso, setAviso] = useState(() => parsearAviso(localStorage.getItem(CLAVE_VALORAR_EVENTO)));
   const [valorando, setValorando] = useState(false);
+  const [sinCorreo, setSinCorreo] = useState(false);
 
   /** «Enviar» y «Ahora no» borran la clave: el aviso no vuelve a salir. */
   function cerrarAviso() {
     localStorage.removeItem(CLAVE_VALORAR_EVENTO);
     setAviso(null);
     setValorando(false);
+  }
+
+  /** Alta de organizadores por correo: el equipo da el rol `ADMIN` a mano en Supabase. */
+  async function escribirParaOrganizar() {
+    setSinCorreo(false);
+    try {
+      await Linking.openURL(enlaceAltaOrganizador(perfil?.email ?? null));
+    } catch (fallo) {
+      console.warn('[Unirse] No se pudo abrir el correo.', fallo);
+      setSinCorreo(true);
+    }
   }
 
   async function enviar() {
@@ -130,6 +144,24 @@ export default function UnirseEventoScreen() {
             <Text style={styles.botonSecundarioTexto}>Escanear QR</Text>
           </Pressable>
 
+          <View style={styles.organizar}>
+            <Text style={styles.organizarTexto}>¿Quieres organizar un evento?</Text>
+            <Pressable
+              onPress={() => void escribirParaOrganizar()}
+              accessibilityRole="link"
+              accessibilityLabel="Escríbenos para organizar un evento"
+              accessibilityHint={`Abre el correo para escribir a ${CORREO_ALTA_ORGANIZADORES} desde el email de tu cuenta`}
+              style={styles.enlace}
+            >
+              <Text style={styles.enlaceTexto}>Escríbenos</Text>
+            </Pressable>
+            {sinCorreo ? (
+              <Text style={styles.error} accessibilityRole="alert">
+                No se pudo abrir el correo. Escribe a {CORREO_ALTA_ORGANIZADORES} desde el email de tu cuenta.
+              </Text>
+            ) : null}
+          </View>
+
           <Pressable
             onPress={() => void logout()}
             accessibilityRole="button"
@@ -160,6 +192,8 @@ const styles = StyleSheet.create({
   deshabilitado: { opacity: 0.6 },
   enlace: { paddingVertical: 14, alignItems: 'center', marginTop: 8 },
   enlaceTexto: { color: '#13695F', fontSize: 14, fontWeight: '600' },
+  organizar: { borderTopWidth: 1, borderColor: '#DCE5E2', marginTop: 20, paddingTop: 12, alignItems: 'center' },
+  organizarTexto: { fontSize: 14, color: '#304A44' },
   aviso: { borderWidth: 1, borderColor: '#DCE5E2', backgroundColor: '#F4F8F7', borderRadius: 8, padding: 16, marginBottom: 24 },
   avisoTitulo: { fontSize: 17, fontWeight: '700', color: '#173A35', marginBottom: 4 },
   avisoTexto: { fontSize: 15, color: '#304A44', marginBottom: 8 },

@@ -578,3 +578,17 @@ export async function setEventosCursor(db: SQLiteDatabase, value: string): Promi
     value,
   );
 }
+
+/** Id del evento activo (sin finalizar ni borrar) que organiza un ADMIN, o `null`. */
+export async function getIdEventoActivoDelOrganizador(
+  db: SQLiteDatabase,
+  organizadorId: string,
+): Promise<string | null> {
+  const row = await db.getFirstAsync<{ id: string }>(
+    `SELECT id FROM eventos
+     WHERE organizador_id = ? AND finalizado_at IS NULL AND deleted_at IS NULL
+     LIMIT 1`,
+    organizadorId,
+  );
+  return row?.id ?? null;
+}

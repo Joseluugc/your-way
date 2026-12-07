@@ -7,8 +7,14 @@ import type {
   PulseraPropia,
   PulseraRepositoryPort,
 } from '../domain/nfc/vincularPulsera.ts';
-import type { PulseraSyncLocalPort } from '../domain/nfc/syncPulseras.ts';
+import type {
+  PulseraAnulada,
+  PulseraBajadaLocalPort,
+  PulseraRemota,
+  PulseraSyncLocalPort,
+} from '../domain/nfc/syncPulseras.ts';
 import { normalizedUidSql } from './nfcUidSql.ts';
+import { guardarCursor, leerCursorGuardado } from './syncCursor.ts';
 
 interface PulseraRow {
   id: string;
@@ -41,7 +47,9 @@ function aPulsera(row: PulseraRow): PulseraPropia {
  * Pulsera propia en el `nfc_tags` local (Spec 15, US-15.1 a US-15.3). Vincular y liberar
  * escriben primero aquí, como `pending`; `syncPulseras` lo sube cuando hay red.
  */
-export class PulseraRepository implements PulseraRepositoryPort, PulseraSyncLocalPort {
+export class PulseraRepository
+  implements PulseraRepositoryPort, PulseraSyncLocalPort, PulseraBajadaLocalPort
+{
   private readonly database: SQLiteDatabase;
 
   constructor(database: SQLiteDatabase) {
@@ -146,5 +154,105 @@ export class PulseraRepository implements PulseraRepositoryPort, PulseraSyncLoca
       motivo,
       id,
     );
+  }
+
+  cursorGuardado(scope: string): Promise<string | null> {
+    return leerCursorGuardado(this.database, scope);
+  }
+
+  async aplicarPulserasRemotas(
+    filas: PulseraRemota[],
+    scope: string,
+    cursor: string,
+    ahora: string,
+  ): Promise<PulseraAnulada[]> {
+    const anuladas: PulseraAnulada[] = [];
+    // Primero las liberadas: así una pulsera liberada y vinculada de nuevo no choca con el índice
+    // único `idx_nfc_tags_uid_por_evento` dentro de la misma página.
+    const ordenadas = [
+      ...filas.filter((fila) => fila.deletedAt !== null),
+      ...filas.filter((fila) => fila.deletedAt === null),
+    ];
+    await this.database.withTransactionAsync(async () => {
+      for (const fila of ordenadas) {
+        const local = await this.database.getFirstAsync<{ sync_status: string }>(
+          'SELECT sync_status FROM nfc_tags WHERE id = ?',
+          fila.id,
+        );
+        // Un cambio local sin subir (vinculación o liberación) manda hasta que se suba.
+        if (local?.sync_status === 'pending') continue;
+        if (fila.deletedAt === null) {
+          anuladas.push(...(await this.anularContradicciones(fila, ahora)));
+        }
+        await this.database.runAsync(
+          `INSERT INTO nfc_tags (
+             id, uid, type, user_id, stand_id, zone_id, evento_id, created_at, updated_at,
+             deleted_at, sync_status, rechazo
+           ) VALUES (?, ?, 'USER_WRISTBAND', ?, NULL, NULL, ?, ?, ?, ?, 'synced', NULL)
+           ON CONFLICT(id) DO UPDATE SET
+             uid = excluded.uid,
+             type = excluded.type,
+             user_id = excluded.user_id,
+             stand_id = NULL,
+             zone_id = NULL,
+             evento_id = excluded.evento_id,
+             created_at = excluded.created_at,
+             updated_at = excluded.updated_at,
+             deleted_at = excluded.deleted_at,
+             sync_status = 'synced'`,
+          fila.id,
+          normalizeTagUid(fila.uid) ?? fila.uid,
+          fila.userId,
+          fila.eventoId,
+          fila.createdAt,
+          fila.updatedAt,
+          fila.deletedAt,
+        );
+      }
+      await guardarCursor(this.database, scope, cursor);
+    });
+    return anuladas;
+  }
+
+  /**
+   * Antes de guardar una pulsera activa del servidor, retira las filas locales activas que la
+   * contradicen: otra etiqueta del evento con el mismo UID (el servidor solo admite una) y otra
+   * pulsera ya sincronizada del mismo miembro (solo admite una por miembro). Si la del mismo UID
+   * es una vinculación propia pendiente, el servidor la rechazaría con 23505: se anula ya con
+   * `PULSERA_DE_OTRO` para avisar en «Mi pulsera». Si era del mismo miembro (vinculada desde otro
+   * móvil), solo se retira: la del servidor ocupa su lugar.
+   */
+  private async anularContradicciones(fila: PulseraRemota, ahora: string): Promise<PulseraAnulada[]> {
+    const choques = await this.database.getAllAsync<{
+      id: string;
+      user_id: string | null;
+      sync_status: 'pending' | 'synced';
+    }>(
+      `SELECT id, user_id, sync_status FROM nfc_tags
+       WHERE evento_id = ? AND id != ? AND deleted_at IS NULL
+         AND (
+           ${UID_NORMALIZADO} = ?
+           OR (type = 'USER_WRISTBAND' AND user_id = ? AND sync_status = 'synced')
+         )`,
+      fila.eventoId,
+      fila.id,
+      normalizeTagUid(fila.uid) ?? fila.uid,
+      fila.userId,
+    );
+    const anuladas: PulseraAnulada[] = [];
+    for (const choque of choques) {
+      if (choque.sync_status === 'pending' && choque.user_id !== fila.userId) {
+        await this.rechazar(choque.id, 'PULSERA_DE_OTRO', ahora);
+        anuladas.push({ id: choque.id, motivo: 'PULSERA_DE_OTRO' });
+        continue;
+      }
+      await this.database.runAsync(
+        `UPDATE nfc_tags SET deleted_at = ?, updated_at = ?, sync_status = 'synced' WHERE id = ?`,
+        ahora,
+        ahora,
+        choque.id,
+      );
+    }
+    return anuladas;
   }
 }

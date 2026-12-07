@@ -1931,3 +1931,31 @@ CREATE POLICY leads_insert ON public.leads FOR INSERT TO authenticated
 
 REVOKE UPDATE, DELETE, TRUNCATE ON public.leads FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT ON public.leads TO authenticated;
+
+-- 22. Datos de contacto de los leads (Spec 15, US-15.5, 0019_contactos_de_mis_leads.sql)
+-- contactos_de_mis_leads: a quien escaneó, el nombre de cada contacto siempre; la empresa y el
+-- LinkedIn, solo si la persona escaneada tiene compartir_contacto.
+
+ALTER TABLE public.users
+  ADD COLUMN IF NOT EXISTS compartir_contacto boolean NOT NULL DEFAULT true;
+
+CREATE OR REPLACE FUNCTION public.contactos_de_mis_leads(p_evento_id uuid)
+RETURNS TABLE (scanned_user_id uuid, name text, company text, linkedin_url text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT u.id,
+         u.name::text,
+         CASE WHEN u.compartir_contacto THEN u.company::text END,
+         CASE WHEN u.compartir_contacto THEN u.linkedin_url::text END
+  FROM public.users u
+  WHERE u.deleted_at IS NULL
+    AND EXISTS (
+      SELECT 1 FROM public.leads l
+      WHERE l.evento_id = p_evento_id
+        AND l.scanner_user_id = auth.uid()
+        AND l.scanned_user_id = u.id
+        AND l.deleted_at IS NULL
+    )
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.contactos_de_mis_leads(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.contactos_de_mis_leads(uuid) TO authenticated;

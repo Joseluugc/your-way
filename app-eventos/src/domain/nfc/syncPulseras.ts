@@ -1,13 +1,23 @@
 /**
- * Subida de las pulseras propias vinculadas o liberadas sin red (Spec 15, US-15.1 a US-15.3).
+ * Sincronización de las pulseras (Spec 15, US-15.1 a US-15.3 y US-15.7).
  * TypeScript puro: no depende de React Native ni de Expo.
  *
- * Usa la RLS de la migración remota 0018: cada persona inserta su propia pulsera
- * (`user_id = auth.uid()`, miembro activo del evento) y la libera con `deleted_at`. Primero se
- * suben las liberaciones y después las vinculaciones, para que la nueva no choque con el índice
+ * Subida (`syncPulseras`): usa la RLS de la migración remota 0018: cada persona inserta su propia
+ * pulsera (`user_id = auth.uid()`, miembro activo del evento) y la libera con `deleted_at`. Primero
+ * se suben las liberaciones y después las vinculaciones, para que la nueva no choque con el índice
  * `nfc_tags_pulsera_por_miembro` mientras la anterior siga activa en el servidor.
+ *
+ * Bajada (`bajarPulseras`): las pulseras del evento activo, también las liberadas, de forma
+ * incremental con el cursor `nfc_tags:<evento_id>` de `local_sync_state`.
  */
 
+import {
+  bajarPorPaginas,
+  faltaEsquemaRemoto,
+  scopePulseras,
+  type CursorBajada,
+  type PaginaRemota,
+} from '../sync/cursorBajada.ts';
 import type { MotivoRechazoPulsera, PulseraPropia } from './vincularPulsera.ts';
 
 /** Error de PostgREST: `code` es el SQLSTATE de Postgres (vacío si falló la red). */
@@ -109,4 +119,94 @@ export async function syncPulseras(
   }
   resultado.pendientes = (await deps.local.pendientes(userId)).length;
   return resultado;
+}
+
+// ── Bajada ──────────────────────────────────────────────────────────────
+
+/** Pulsera del evento tal y como llega del servidor (de cualquier miembro, activa o liberada). */
+export interface PulseraRemota {
+  id: string;
+  uid: string;
+  userId: string;
+  eventoId: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+/** Pulsera propia pendiente que la bajada ha anulado porque el servidor ya da ese UID a otra fila. */
+export interface PulseraAnulada {
+  id: string;
+  motivo: MotivoRechazoPulsera;
+}
+
+/** Lo implementa `PulseraRepository`. */
+export interface PulseraBajadaLocalPort {
+  /** Valor guardado en `local_sync_state` para el scope, o `null`. */
+  cursorGuardado(scope: string): Promise<string | null>;
+  /**
+   * En una transacción: aplica la página (primero las liberadas y después las activas, para no
+   * chocar con el índice único local), anula las filas locales que contradicen al servidor y
+   * guarda el cursor. No pisa filas `pending`. Devuelve las pulseras propias pendientes anuladas.
+   */
+  aplicarPulserasRemotas(
+    filas: PulseraRemota[],
+    scope: string,
+    cursor: string,
+    ahora: string,
+  ): Promise<PulseraAnulada[]>;
+}
+
+/** Lo implementa `sync/supabasePulserasRemote.ts`. Devuelve el error, no lo lanza. */
+export interface PulseraBajadaRemotePort {
+  /** Pulseras del evento posteriores a `desde`, ordenadas por `(updated_at, id)`. */
+  paginaDelEvento(
+    eventoId: string,
+    desde: CursorBajada | null,
+    limite: number,
+  ): Promise<PaginaRemota<PulseraRemota>>;
+}
+
+export interface BajarPulserasDeps {
+  local: PulseraBajadaLocalPort;
+  remote: PulseraBajadaRemotePort;
+  now: () => Date;
+  /** Filas por página (1000 por defecto, el máximo de PostgREST). */
+  limite?: number;
+}
+
+export interface ResultadoBajadaPulseras {
+  bajadas: number;
+  /** Pulseras propias pendientes que la bajada ha anulado (con su motivo en `rechazo`). */
+  anuladas: PulseraAnulada[];
+  /** `true` si el servidor aún no tiene `nfc_tags.evento_id` (migración 0018 sin aplicar). */
+  omitida: boolean;
+}
+
+/**
+ * Baja las pulseras del evento desde el último cursor. Un error de red o del servidor detiene la
+ * bajada (lo ya aplicado se conserva) y se lanza; si falta el esquema remoto, se omite.
+ */
+export async function bajarPulseras(
+  eventoId: string,
+  deps: BajarPulserasDeps,
+): Promise<ResultadoBajadaPulseras> {
+  const scope = scopePulseras(eventoId);
+  const anuladas: PulseraAnulada[] = [];
+  const { filas, error } = await bajarPorPaginas({
+    cursor: await deps.local.cursorGuardado(scope),
+    limite: deps.limite ?? 1000,
+    pagina: (desde, limite) => deps.remote.paginaDelEvento(eventoId, desde, limite),
+    aplicar: async (pagina, cursor) => {
+      const ahora = deps.now().toISOString();
+      anuladas.push(...(await deps.local.aplicarPulserasRemotas(pagina, scope, cursor, ahora)));
+    },
+  });
+  if (error && faltaEsquemaRemoto(error.code)) {
+    return { bajadas: filas, anuladas, omitida: true };
+  }
+  if (error) {
+    throw new Error(`No se pudieron bajar las pulseras del evento: ${error.message}`);
+  }
+  return { bajadas: filas, anuladas, omitida: false };
 }

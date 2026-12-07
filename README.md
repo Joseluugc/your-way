@@ -121,6 +121,7 @@ erDiagram
         enum role "ADMIN | USER (rol global)"
         string company
         string linkedin_url
+        boolean compartir_contacto "empresa y LinkedIn en contactos_de_mis_leads"
     }
     eventos {
         uuid id PK

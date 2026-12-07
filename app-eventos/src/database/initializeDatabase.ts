@@ -1042,6 +1042,17 @@ const MIGRATIONS: string[] = [
       ON leads (evento_id, scanner_user_id, scanned_user_id)
       WHERE deleted_at IS NULL;
   `,
+  // Spec 15 (US-15.1 a US-15.3): la pulsera propia se vincula y se libera sin red. La fila queda
+  // `pending` hasta subirla (INSERT o `deleted_at` por la RLS de la 0018). Las etiquetas que ya
+  // había vinieron del servidor o del seed: `synced`. `rechazo` guarda por qué el servidor no
+  // aceptó la vinculación (la fila queda además con borrado lógico) para avisar en «Mi pulsera».
+  `
+    ALTER TABLE nfc_tags ADD COLUMN sync_status TEXT NOT NULL DEFAULT 'synced'
+      CHECK (sync_status IN ('pending', 'synced'));
+    ALTER TABLE nfc_tags ADD COLUMN rechazo TEXT
+      CHECK (rechazo IS NULL OR rechazo IN ('PULSERA_DE_OTRO', 'OTRA_PULSERA_ACTIVA', 'NO_PERMITIDA'));
+    CREATE INDEX idx_nfc_tags_sync_status ON nfc_tags(sync_status);
+  `,
 ];
 
 /**

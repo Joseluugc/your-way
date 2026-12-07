@@ -1,0 +1,202 @@
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { describirEstadoPulsera, type EstadoPulsera } from '../domain/nfc/vincularPulsera';
+import { useMiPulsera } from '../hooks/useMiPulsera';
+import { confirmAction } from '../utils/dialogs';
+
+const COLORS = {
+  primary: '#13695F',
+  text: '#1D2B28',
+  muted: '#5A6A64',
+  border: '#D6E0DD',
+  surface: '#FFFFFF',
+  background: '#F4F7F6',
+  success: '#1E7B3A',
+  successBg: '#E6F4EA',
+  warning: '#8A4F00',
+  warningBg: '#FFF4E0',
+  danger: '#B3261E',
+  dangerBg: '#FCE8E6',
+};
+
+/** Color del estado: el texto también lo dice, el color no es el único aviso. */
+function colorEstado(estado: EstadoPulsera): string {
+  switch (estado.estado) {
+    case 'VINCULADA':
+      return COLORS.success;
+    case 'PENDIENTE':
+      return COLORS.warning;
+    case 'RECHAZADA':
+      return COLORS.danger;
+    case 'SIN_VINCULAR':
+      return COLORS.muted;
+  }
+}
+
+/**
+ * «Mi pulsera» (Spec 15, US-15.1 y US-15.2): estado de la pulsera propia, aviso si el móvil no
+ * tiene NFC y vinculación sin red. Revincular pide confirmar porque la anterior deja de valer.
+ */
+export default function MiPulseraScreen() {
+  const pulsera = useMiPulsera();
+  const { estado, disponibilidad, vinculando, respuesta } = pulsera;
+  const tieneActiva = estado?.estado === 'VINCULADA' || estado?.estado === 'PENDIENTE';
+  const puedeVincular = disponibilidad === 'READY' && !vinculando && estado !== null;
+
+  const alPulsarVincular = () => {
+    if (!tieneActiva) {
+      void pulsera.vincular();
+      return;
+    }
+    confirmAction(
+      'Vincular otra pulsera',
+      'La pulsera anterior dejará de funcionar.',
+      'Vincular otra',
+      () => void pulsera.vincular(),
+    );
+  };
+
+  const texto = estado ? describirEstadoPulsera(estado) : null;
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.intro}>
+          Acerca tu pulsera a tu móvil para vincularla. Así otros miembros pueden guardar tu contacto y
+          el staff puede validar tu acceso. La pulsera solo guarda identificadores, ningún dato personal.
+        </Text>
+
+        {disponibilidad === 'UNSUPPORTED' && (
+          <View style={[styles.aviso, { backgroundColor: COLORS.warningBg }]} accessibilityRole="alert">
+            <Text style={[styles.avisoTitulo, { color: COLORS.warning }]}>! Este móvil no tiene NFC</Text>
+            <Text style={styles.avisoTexto}>
+              Puedes seguir usando la app, pero para vincular la pulsera necesitas un móvil con NFC.
+            </Text>
+          </View>
+        )}
+        {disponibilidad === 'DISABLED' && (
+          <View style={[styles.aviso, { backgroundColor: COLORS.warningBg }]} accessibilityRole="alert">
+            <Text style={[styles.avisoTitulo, { color: COLORS.warning }]}>! El NFC está desactivado</Text>
+            <Text style={styles.avisoTexto}>Actívalo en los ajustes del móvil para vincular tu pulsera.</Text>
+            {Platform.OS === 'android' && (
+              <Pressable
+                accessibilityRole="button"
+                style={styles.botonSecundario}
+                onPress={() => void pulsera.abrirAjustesNfc()}
+              >
+                <Text style={styles.textoBotonSecundario}>Abrir ajustes de NFC</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
+        <View style={styles.tarjeta} accessibilityRole="summary">
+          <Text style={styles.etiqueta}>Estado</Text>
+          {estado && texto ? (
+            <>
+              <Text style={[styles.estadoTitulo, { color: colorEstado(estado) }]}>{texto.titulo}</Text>
+              <Text style={styles.estadoDetalle}>{texto.detalle}</Text>
+            </>
+          ) : (
+            <ActivityIndicator color={COLORS.primary} accessibilityLabel="Cargando el estado de la pulsera" />
+          )}
+        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !puedeVincular, busy: vinculando }}
+          disabled={!puedeVincular}
+          style={[styles.botonPrimario, !puedeVincular && styles.botonDesactivado]}
+          onPress={alPulsarVincular}
+        >
+          <Text style={styles.textoBotonPrimario}>
+            {vinculando
+              ? 'Acerca tu pulsera y no la retires…'
+              : tieneActiva
+                ? 'Vincular otra pulsera'
+                : 'Vincular pulsera'}
+          </Text>
+        </Pressable>
+        {vinculando && Platform.OS === 'android' && (
+          <Pressable
+            accessibilityRole="button"
+            style={styles.botonSecundario}
+            onPress={() => void pulsera.cancelar()}
+          >
+            <Text style={styles.textoBotonSecundario}>Cancelar</Text>
+          </Pressable>
+        )}
+
+        {respuesta && (
+          <View
+            style={[
+              styles.respuesta,
+              {
+                backgroundColor: respuesta.exito
+                  ? COLORS.successBg
+                  : respuesta.haptic === 'error'
+                    ? COLORS.dangerBg
+                    : COLORS.warningBg,
+              },
+            ]}
+            accessibilityLiveRegion="polite"
+            testID="respuesta-vinculacion"
+          >
+            <Text style={styles.respuestaIcono} accessibilityElementsHidden importantForAccessibility="no">
+              {respuesta.icono}
+            </Text>
+            <View style={styles.respuestaTextos}>
+              <Text style={styles.respuestaTitulo}>{respuesta.titulo}</Text>
+              <Text style={styles.respuestaMensaje}>{respuesta.mensaje}</Text>
+            </View>
+          </View>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: COLORS.background },
+  content: { padding: 16, gap: 14 },
+  intro: { fontSize: 15, color: COLORS.text, lineHeight: 21 },
+  aviso: { borderRadius: 12, padding: 14, gap: 6 },
+  avisoTitulo: { fontSize: 16, fontWeight: '700' },
+  avisoTexto: { fontSize: 14, color: COLORS.text },
+  tarjeta: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 16,
+    gap: 6,
+  },
+  etiqueta: { fontSize: 13, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
+  estadoTitulo: { fontSize: 19, fontWeight: '700' },
+  estadoDetalle: { fontSize: 14, color: COLORS.text },
+  botonPrimario: {
+    backgroundColor: COLORS.primary,
+    borderRadius: 12,
+    minHeight: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  botonDesactivado: { opacity: 0.4 },
+  textoBotonPrimario: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
+  botonSecundario: {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  textoBotonSecundario: { color: COLORS.primary, fontSize: 15, fontWeight: '600' },
+  respuesta: { flexDirection: 'row', gap: 12, borderRadius: 12, padding: 14, alignItems: 'center' },
+  respuestaIcono: { fontSize: 28, fontWeight: '700', color: COLORS.text, width: 32, textAlign: 'center' },
+  respuestaTextos: { flex: 1, gap: 4 },
+  respuestaTitulo: { fontSize: 17, fontWeight: '700', color: COLORS.text },
+  respuestaMensaje: { fontSize: 15, color: COLORS.text },
+});

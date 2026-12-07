@@ -11,6 +11,7 @@ import {
   mensajeResultadoUnion,
 } from '../domain/eventos/membresia';
 import { borrarCursorEventos } from '../database/eventQueries';
+import { PulseraRepository } from '../database/PulseraRepository';
 import { ensureSession } from '../lib/supabase';
 import { useAuth } from '../providers/AuthProvider';
 import { useSync } from '../providers/SyncProvider';
@@ -29,7 +30,7 @@ import { useConexion } from './useConexion';
 export function useMembresia() {
   const db = useSQLiteContext();
   const conectado = useConexion();
-  const { actualizarEvento } = useAuth();
+  const { perfil, actualizarEvento } = useAuth();
   const { requestSync } = useSync();
   const enCurso = useRef(false);
   const [uniendose, setUniendose] = useState(false);
@@ -81,6 +82,8 @@ export function useMembresia() {
   /**
    * Abandona el evento actual (Spec 09b, US-09b.4). Requiere red: sin ella avisa y no cambia
    * nada. Al quedar el perfil sin evento, `Stack.Protected` lleva a "Unirse a un evento".
+   * Tras salir, libera la pulsera propia del evento (Spec 15, US-15.3): borrado lógico local
+   * `pending` que sube `requestSync` (la RLS deja liberarla aunque ya no sea miembro).
    * Devuelve `null` si ha salido o el mensaje para el usuario.
    */
   const abandonar = useCallback(async (): Promise<string | null> => {
@@ -92,9 +95,21 @@ export function useMembresia() {
       console.warn('No se pudo abandonar el evento.', error);
       return MENSAJE_ERROR_MEMBRESIA;
     }
+    if (perfil?.evento) {
+      try {
+        await new PulseraRepository(db).liberarPulserasPropias(
+          perfil.id,
+          perfil.evento.id,
+          new Date().toISOString(),
+        );
+      } catch (error) {
+        console.warn('No se pudo liberar la pulsera en el móvil.', error);
+      }
+    }
     actualizarEvento(null);
+    requestSync();
     return null;
-  }, [conectado, actualizarEvento]);
+  }, [conectado, perfil, db, actualizarEvento, requestSync]);
 
   return { unirse, unirseConQr, abandonar, uniendose, conectado };
 }

@@ -11,6 +11,7 @@ import {
 import { useSQLiteContext } from 'expo-sqlite';
 import { useNetworkState } from 'expo-network';
 import { syncEventos } from '../sync/eventosSync';
+import { syncPulserasPendientes } from '../sync/pulserasSync';
 import { useAuth } from './AuthProvider';
 
 interface SyncContextValue {
@@ -23,20 +24,28 @@ interface SyncContextValue {
    * Supabase (Spec 09b). El evento sigue `pending`.
    */
   conflictoEventoActivo: boolean;
+  /**
+   * Hora local de la última subida de pulseras (Spec 15), para que «Mi pulsera» relea su estado
+   * (pendiente, confirmada o rechazada).
+   */
+  pulserasSyncedAt: Date | null;
 }
 
 const SyncContext = createContext<SyncContextValue | null>(null);
 
 /**
- * Dispara la sincronización de `eventos` al tener sesión (al abrir la app o tras el login) y al
- * recuperar la conexión. Sin sesión, `syncEventos` se omite. Debe montarse dentro de `AuthProvider`.
+ * Dispara la sincronización de `eventos` y la subida de las pulseras propias pendientes (Spec 15)
+ * al tener sesión (al abrir la app o tras el login) y al recuperar la conexión. Sin sesión, ambas
+ * se omiten. Debe montarse dentro de `AuthProvider`.
  */
 export function SyncProvider({ children }: PropsWithChildren) {
   const database = useSQLiteContext();
-  const { estado } = useAuth();
+  const { estado, perfil } = useAuth();
+  const userId = perfil?.id ?? null;
   const networkState = useNetworkState();
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const [conflictoEventoActivo, setConflictoEventoActivo] = useState(false);
+  const [pulserasSyncedAt, setPulserasSyncedAt] = useState<Date | null>(null);
   const wasOnline = useRef<boolean | null>(null);
 
   const requestSync = useCallback(() => {
@@ -48,7 +57,16 @@ export function SyncProvider({ children }: PropsWithChildren) {
       .catch((error: unknown) => {
         console.warn('Sincronización de eventos fallida; se reintentará más tarde.', error);
       });
-  }, [database]);
+    if (userId) {
+      syncPulserasPendientes(database, userId)
+        .then((resultado) => {
+          if (resultado) setPulserasSyncedAt(new Date());
+        })
+        .catch((error: unknown) => {
+          console.warn('Subida de pulseras fallida; se reintentará más tarde.', error);
+        });
+    }
+  }, [database, userId]);
 
   useEffect(() => {
     if (estado === 'con-sesion') requestSync();
@@ -66,8 +84,8 @@ export function SyncProvider({ children }: PropsWithChildren) {
   }, [online, requestSync]);
 
   const value = useMemo(
-    () => ({ requestSync, lastSyncedAt, conflictoEventoActivo }),
-    [requestSync, lastSyncedAt, conflictoEventoActivo],
+    () => ({ requestSync, lastSyncedAt, conflictoEventoActivo, pulserasSyncedAt }),
+    [requestSync, lastSyncedAt, conflictoEventoActivo, pulserasSyncedAt],
   );
 
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;

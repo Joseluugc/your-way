@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { initializeAppDatabase } from '../database/initializeDatabase';
-import { pestanasPorPerfil } from '../domain/auth/roles';
+import { pestanasPorPerfil, puedeVincularPulsera } from '../domain/auth/roles';
 import { AuthProvider, useAuth } from '../providers/AuthProvider';
 import { GamificationProvider } from '../providers/GamificationProvider';
 import { NfcReaderProvider } from '../providers/NfcReaderProvider';
@@ -42,6 +42,7 @@ function RootNavigator() {
   const conPestanas = pestanas.length > 0;
   const puedeSellar = pestanas.includes('escaner');
   const gestiona = pestanas.includes('puertas');
+  const vinculaPulsera = puedeVincularPulsera(perfil);
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
@@ -55,6 +56,13 @@ function RootNavigator() {
       {/* Salida y premios (Spec 12, US-12.7): STAFF del evento y ADMIN organizador. */}
       <Stack.Protected guard={estado === 'con-sesion' && gestiona}>
         <Stack.Screen name="salida" />
+      </Stack.Protected>
+      {/* «Mi pulsera» (Spec 15, US-15.1): miembros del evento, no el ADMIN organizador. */}
+      <Stack.Protected guard={estado === 'con-sesion' && vinculaPulsera}>
+        <Stack.Screen
+          name="pulsera"
+          options={{ headerShown: true, title: 'Mi pulsera', headerBackTitle: 'Volver' }}
+        />
       </Stack.Protected>
       <Stack.Protected guard={estado === 'con-sesion' && !conPestanas}>
         <Stack.Screen name="unirse" />

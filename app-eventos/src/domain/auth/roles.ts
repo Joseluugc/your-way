@@ -35,3 +35,13 @@ export function pestanasPorPerfil(perfil: PerfilActivo): readonly Pestana[] {
   if (esRolStaff(perfil.evento.rol)) return PESTANAS_GESTION;
   return perfil.evento.rol === 'EXHIBITOR' ? PESTANAS_EXPOSITOR : PESTANAS_ASISTENTE;
 }
+
+/**
+ * ¿Puede vincular su pulsera (Spec 15, US-15.1)? Los miembros del evento: `STAFF`, `ATTENDEE`,
+ * `VIP` y `EXHIBITOR`, una vez unidos por QR o código. El `ADMIN` organizador no es miembro de
+ * su evento (su perfil no tiene `evento`), así que no tiene pulsera. Es solo UX: la RLS de
+ * `nfc_tags` solo deja insertar la pulsera propia de un miembro activo.
+ */
+export function puedeVincularPulsera(perfil: PerfilActivo | null): boolean {
+  return perfil !== null && perfil.rol !== 'ADMIN' && perfil.evento !== null;
+}

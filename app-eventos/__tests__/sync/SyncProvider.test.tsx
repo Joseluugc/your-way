@@ -12,6 +12,7 @@ const mockDb = { name: 'db-de-prueba' };
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 jest.mock('expo-network', () => ({ useNetworkState: () => mockNetwork }));
 jest.mock('../../src/sync/eventosSync', () => ({ syncEventos: jest.fn() }));
+jest.mock('../../src/sync/pulserasSync', () => ({ syncPulserasPendientes: jest.fn(async () => null) }));
 jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ estado: mockEstado }) }));
 
 const mockedSync = jest.mocked(syncEventos);

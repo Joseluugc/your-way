@@ -13,7 +13,7 @@
 
 ## 1. Descripción Funcional
 
-Se entra al evento con QR o código (Spec 09b). Después, el miembro acerca su pulsera a **su propio móvil**. La app lee el UID físico y pide al servidor la vinculación con la RPC `vincular_pulsera`, que necesita red. Si el servidor la acepta, la app escribe en la pulsera un registro NDEF de Your Way con su `user_id` y el `evento_id`, y guarda la vinculación en `nfc_tags`. La pulsera no lleva ningún dato personal.
+Se entra al evento con QR o código (Spec 09b). Después, el miembro acerca su pulsera a **su propio móvil**. La app lee el UID físico y comprueba en el `nfc_tags` local que no es de otra persona. Si no lo es, escribe en la pulsera un registro NDEF de Your Way con su `user_id` y el `evento_id` y guarda la vinculación en el `nfc_tags` local como pendiente, sin esperar a la red. La sincronización la sube por la RLS de la `0018`; si el servidor la rechaza, la vinculación queda anulada y «Mi pulsera» lo avisa. La pulsera no lleva ningún dato personal.
 
 Una pulsera que ya es de otro miembro del mismo evento se rechaza. Si el miembro pierde la suya, vincula otra y la anterior deja de valer. Al abandonar el evento, o cuando el organizador lo finaliza, la vinculación se libera y la pulsera se puede vincular de nuevo.
 
@@ -33,9 +33,9 @@ Los sellos no cambian: el asistente lee con su móvil la etiqueta fija del estan
 **Incluido:**
 
 - **Registro NDEF de Your Way, versión `p1`.** Lo codifica y lo interpreta el dominio (`src/domain/nfc/pulseraNdef.ts`). No sustituye a `yourway:w:<uid>` de la Spec 02, que sigue identificando los puntos fijos.
-- **Puerto de escritura `NfcWristbandLinker`.** Tiene adaptador real (`react-native-nfc-manager`), adaptador simulado y adaptador automático, como `NfcReader`.
-- **RPC `vincular_pulsera`.** Necesita red, nunca se encola y sirve también para revincular.
-- **Liberación.** Se cambian `abandonar_evento` y `finalizar_evento` para que borren lógicamente las pulseras del evento.
+- **Escritura del registro (`NfcReader.writeWristband`).** Tiene adaptador real (`react-native-nfc-manager`), adaptador simulado y adaptador automático.
+- **Vinculación sin red** (decisión del 2026-12-07, sustituye a la RPC `vincular_pulsera`). Se guarda pendiente en SQLite y sube con `INSERT` y `UPDATE` de `deleted_at`, que la RLS de la `0018` ya permite. Sirve también para revincular.
+- **Liberación.** Al abandonar, la app libera la pulsera propia (borrado lógico pendiente que sube la sincronización). Al finalizar, `finalizar_evento` debe borrar lógicamente las pulseras del evento (pendiente).
 - **Modelo remoto de `nfc_tags`.**
   - Nueva columna `evento_id`.
   - Unicidad por evento: el mismo UID solo una vez en cada evento, y una sola pulsera activa por miembro.
@@ -111,19 +111,10 @@ Reflejada en `schema.sql` (sección 21). Resumen:
 ### Supabase — pendiente (siguiente migración, con la vinculación y los contactos)
 
 ```sql
--- ── RPC de vinculación (US-15.1 y US-15.2). Con red, nunca se encola. ────
--- Hace en una transacción lo que la RLS ya permite en dos pasos: liberar la pulsera anterior
--- y vincular la nueva. Resultados, en este orden: uid_invalido, sin_evento,
--- evento_finalizado, pulsera_de_otro, ya_vinculada, vinculada.
--- `ya_vinculada` es idempotente: permite reescribir el NDEF si falló la escritura.
--- Un 23505 de nfc_tags_uid_por_evento se traduce a pulsera_de_otro.
-CREATE FUNCTION vincular_pulsera(p_uid text) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$ ... $$;
--- Devuelve { resultado, tag: { id, uid, evento_id, created_at, updated_at } | null }.
+-- La vinculación no necesita RPC: se hace sin red y sube con INSERT/UPDATE por la RLS de la
+-- 0018 (decisión del 2026-12-07). Al abandonar, la app libera la pulsera propia del mismo modo.
 
--- ── Liberación al abandonar o finalizar (US-15.3) ────────────────────────
--- abandonar_evento(): además, UPDATE nfc_tags SET deleted_at = now()
---   WHERE type = 'USER_WRISTBAND' AND user_id = auth.uid() AND deleted_at IS NULL;
+-- ── Liberación al finalizar (US-15.3) ────────────────────────────────────
 -- finalizar_evento(p_evento_id): además, UPDATE nfc_tags SET deleted_at = now()
 --   WHERE type = 'USER_WRISTBAND' AND evento_id = p_evento_id AND deleted_at IS NULL;
 
@@ -154,8 +145,7 @@ CREATE FUNCTION contactos_de_mis_leads(p_evento_id uuid)
 RETURNS TABLE (scanned_user_id uuid, name text, company text, linkedin_url text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$ ... $$;
 
-GRANT EXECUTE ON FUNCTION vincular_pulsera(text), mi_contacto(),
-  contactos_de_mis_leads(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION mi_contacto(), contactos_de_mis_leads(uuid) TO authenticated;
 ```
 
 ### Seed — `supabase/seed.sql` y `database/demoSeedData.ts`
@@ -181,8 +171,7 @@ Una fila por caso, con `ok` que debe salir `true`. Comprueba, entre otros:
 
 Con las RPC pendientes se añadirá una verificación más:
 
-- `vincular_pulsera` devuelve `pulsera_de_otro`.
-- `abandonar_evento` y `finalizar_evento` liberan las pulseras.
+- `finalizar_evento` libera las pulseras.
 - Un `ATTENDEE` no lee `company` de otra persona.
 - `contactos_de_mis_leads` oculta `company` y `linkedin_url` cuando `compartir_contacto` es `false`.
 
@@ -226,7 +215,7 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
 
 - **`leads` antiguos.** Los que no tienen evento se borran en la migración: solo existían en el seed demo, que se vuelve a insertar con el formato nuevo.
 - **Pulsera propia.** Es la fila `USER_WRISTBAND` activa con `user_id = perfil.id` y `evento_id = perfil.evento.id`.
-  - No tiene `sync_status`: solo se escribe tras una respuesta correcta de `vincular_pulsera` y se baja con el snapshot.
+  - Migración local 25: `sync_status` (`'pending' | 'synced'`, `synced` por defecto) y `rechazo` (`PULSERA_DE_OTRO`, `OTRA_PULSERA_ACTIVA`, `NO_PERMITIDA`). Vincular, revincular y abandonar escriben primero aquí como `pending`.
 - **Cursores.** La bajada incremental de los leads usa el cursor `leads:<evento_id>` en `local_sync_state`.
 
 ---
@@ -254,11 +243,11 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
      4. Lo relee para comprobar que se ha escrito.
    - Adaptadores: `NfcManagerReader`, con `ndefHandler.writeNdefMessage` (sesión `Ndef`+`NfcA` en Android y `NfcA`+`Ndef` en iOS); el simulado, que ofrece «Pulsera nueva (simulada)» con un UID aleatorio y guarda lo grabado solo en memoria; y el automático, con la misma regla que `AutoNfcReader`. Para la prueba en dispositivo, la PoC `nfc` (solo `__DEV__`) graba el registro propio sin pasar por la RPC.
    - *Comprobación:* tests de dominio del flujo con un adaptador falso (rechazo antes de escribir, fallo al escribir y verificación incorrecta) y prueba en un dispositivo Android y en un iPhone.
-5. **Vinculación y revinculación.**
-   - Crear `sync/supabasePulsera.ts` (RPC), `domain/nfc/vincularPulsera.ts`, `hooks/useMiPulsera.ts`, `MiPulseraScreen` con la ruta `pulsera` y el aviso «Vincula tu pulsera» en `PassportScreen`.
-   - *Comprobación:* tests de dominio de cada resultado de la RPC, test de pantalla con Jest y prueba en dispositivo con dos cuentas y la misma pulsera.
-6. **Liberación.**
-   - Al abandonar, el flujo de abandono marca `deleted_at` en la pulsera propia local.
+5. **Vinculación y revinculación sin red** (implementado; falta la prueba en dispositivo).
+   - `domain/nfc/vincularPulsera.ts`, `domain/nfc/syncPulseras.ts`, `database/PulseraRepository.ts`, `sync/supabasePulserasRemote.ts` y `sync/pulserasSync.ts` (desde `SyncProvider`), `hooks/useMiPulsera.ts`, `MiPulseraScreen` con la ruta `pulsera` y `TarjetaMiPulsera` en `PassportScreen` y en el Resumen del `STAFF`.
+   - *Comprobación:* tests de dominio de cada resultado y de la subida (`23505`, `42501`, `23514`, red), test de pantalla y del hook con Jest y prueba en dispositivo con dos cuentas y la misma pulsera.
+6. **Liberación** (al abandonar, implementado).
+   - Al abandonar, el flujo de abandono marca `deleted_at` en la pulsera propia local (`pending`) y la sincronización lo sube.
    - Al finalizar, el snapshot del mapa trae las pulseras borradas.
    - *Comprobación:* después de abandonar, la pulsera se puede vincular con otra cuenta. La verificación remota del paso 1 lo cubre en el servidor.
 7. **Contactos.**
@@ -289,21 +278,22 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
 
 **Criterios de Aceptación (Definition of Done):**
 
-- [ ] La ruta `pulsera` (`MiPulseraScreen`) solo existe con una sesión que tiene evento activo. El `ADMIN` organizador no la ve, porque no es miembro.
-- [ ] Mientras no hay una pulsera propia activa en `nfc_tags` local, el pasaporte muestra el aviso «Vincula tu pulsera», que lleva a `pulsera`. `ContactosScreen` también enlaza a `pulsera`.
-- [ ] Sin red, el botón «Vincular pulsera» está desactivado y aparece el texto «Necesitas conexión para vincular tu pulsera». Nunca se encola.
-- [ ] Toda la vinculación ocurre en una sola sesión NFC:
+- [x] La ruta `pulsera` (`MiPulseraScreen`) solo existe con una sesión que tiene evento activo (`puedeVincularPulsera`). El `ADMIN` organizador no la ve, porque no es miembro.
+- [x] `TarjetaMiPulsera` muestra en el pasaporte y en el Resumen del `STAFF` si la pulsera está vinculada o no («Vincula tu pulsera») y lleva a `pulsera`. `ContactosScreen` también enlazará a `pulsera` (US-15.4).
+- [x] Si el móvil no tiene NFC, `MiPulseraScreen` lo avisa («Este móvil no tiene NFC») y desactiva el botón; si está desactivado, ofrece abrir los ajustes (Android).
+- [x] Se vincula sin red. Toda la vinculación ocurre en una sola sesión NFC:
   - Se lee el UID de hardware.
-  - Se llama a `vincular_pulsera(uid)`.
-  - Solo si el resultado es `vinculada` o `ya_vinculada`, se escribe `yourway:p1:<user_id>:<evento_id>` y se relee para comprobarlo.
-- [ ] Si la etiqueta no da UID de hardware, se rechaza sin llamar a la RPC.
-- [ ] Si la etiqueta es un punto fijo, la RPC devuelve `pulsera_de_otro` y se muestra «Esta etiqueta ya está en uso en el evento».
-- [ ] Con `pulsera_de_otro` no se escribe nada en la pulsera y se muestra «Esta pulsera ya es de otra persona del evento».
-- [ ] Tras `vinculada` o `ya_vinculada` con la escritura comprobada, la fila devuelta se guarda en el `nfc_tags` local y la pantalla muestra «Pulsera vinculada» con los 4 últimos caracteres del UID.
-- [ ] Si la escritura o la comprobación fallan después de una RPC correcta, se muestra «No se pudo escribir en la pulsera. Vuelve a acercarla» y se puede reintentar. El reintento recibe `ya_vinculada` y vuelve a escribir.
-- [ ] `sin_evento`, `evento_finalizado` y `uid_invalido` tienen cada uno su mensaje.
-- [ ] Cada resultado se comunica a la vez con texto en pantalla, vibración (`playHaptic`) y anuncio al lector de pantalla.
-- [ ] En Expo Go, en web y en el emulador, el adaptador simulado permite vincular una «Pulsera nueva (simulada)» (solo en `__DEV__`).
+  - Se busca en el `nfc_tags` local una etiqueta activa del evento con ese UID.
+  - Si no hay ninguna, o es la pulsera propia, se escribe `yourway:p1:<user_id>:<evento_id>` y se relee para comprobarlo.
+- [x] Si la etiqueta no da UID de hardware, se rechaza sin escribir nada.
+- [x] Si la etiqueta es un punto fijo, no se escribe nada y se muestra «Esta etiqueta ya está en uso en el evento».
+- [x] Si es la pulsera de otro miembro, no se escribe nada y se muestra «Esta pulsera ya es de otra persona del evento».
+- [x] Con la escritura comprobada, la vinculación se guarda en el `nfc_tags` local con `sync_status = 'pending'` y la pantalla muestra «Pulsera vinculada» con los 4 últimos caracteres del UID y que falta confirmarla con el servidor.
+- [x] Si la escritura o la comprobación fallan, no se guarda nada y se muestra el motivo (protegida, sin espacio, no compatible, «No se pudo escribir en la pulsera. Vuelve a acercarla»…). Se puede reintentar.
+- [x] La sincronización sube la fila (`INSERT … ON CONFLICT (id) DO NOTHING`). Si el servidor la rechaza (`23505`, `42501`, `23514`), la fila queda borrada con su motivo en `rechazo` y `MiPulseraScreen` lo explica y pide vincular otra.
+- [x] Cada resultado se comunica a la vez con texto en pantalla, vibración (`playHaptic`, corta: `success` al vincular) y anuncio al lector de pantalla.
+- [x] En Expo Go, en web y en el emulador, el adaptador simulado permite vincular una «Pulsera nueva (simulada)» (solo en `__DEV__`).
+- [ ] Prueba en dispositivo con dos cuentas y la misma pulsera.
 
 ### [US-15.2] Revincular si pierdo la pulsera (TASK por asignar)
 
@@ -313,9 +303,9 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
 
 **Criterios de Aceptación (Definition of Done):**
 
-- [ ] Con una pulsera ya vinculada, `MiPulseraScreen` ofrece «Vincular otra pulsera». Antes de leer, pide confirmar: «La pulsera anterior dejará de funcionar».
-- [ ] `vincular_pulsera` con un UID nuevo borra lógicamente la pulsera activa anterior del miembro y crea la nueva. Nunca quedan dos activas, porque lo impide `nfc_tags_pulsera_por_miembro`.
-- [ ] En el móvil, la fila anterior queda con `deleted_at` y la nueva pasa a ser la pulsera propia.
+- [x] Con una pulsera ya vinculada, `MiPulseraScreen` ofrece «Vincular otra pulsera». Antes de leer, pide confirmar: «La pulsera anterior dejará de funcionar».
+- [x] En el móvil, en una transacción, la fila anterior queda con `deleted_at` (`pending`) y la nueva pasa a ser la pulsera propia (`pending`).
+- [x] La sincronización sube primero la liberación y después la nueva, para que nunca choquen en `nfc_tags_pulsera_por_miembro`. Si la liberación no sube, la nueva espera.
 - [ ] Tras la siguiente sincronización del `STAFF`, la pulsera anterior da «Pulsera no reconocida» en la puerta, aunque su NDEF siga diciendo el `user_id`.
 - [ ] Los leads creados con la pulsera anterior antes de revincular se siguen aceptando al subir (`lead_valido` con `scanned_at`).
 
@@ -327,9 +317,8 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
 
 **Criterios de Aceptación (Definition of Done):**
 
-- [ ] `abandonar_evento()` borra lógicamente, en la misma transacción, las pulseras activas del usuario.
-- [ ] `finalizar_evento(p_evento_id)` borra lógicamente, en la misma transacción, todas las pulseras activas del evento.
-- [ ] Tras abandonar, la app marca `deleted_at` en la pulsera propia local. Las guardas llevan a `unirse` sin navegación manual (Spec 09b).
+- [x] Tras abandonar (RPC correcta), la app marca `deleted_at` en la pulsera propia local (`pending`) y la sincronización lo sube con un `UPDATE`, que la RLS permite aunque ya no sea miembro. Las guardas llevan a `unirse` sin navegación manual (Spec 09b).
+- [ ] `finalizar_evento(p_evento_id)` borra lógicamente, en la misma transacción, todas las pulseras activas del evento (pendiente de una migración remota).
 - [ ] Una pulsera liberada se puede vincular con otra cuenta en el mismo evento. Una pulsera vinculada en un evento se puede vincular también en otro, porque la unicidad es por evento.
 - [ ] El registro NDEF que queda en una pulsera liberada no da acceso ni crea leads válidos: la puerta lo rechaza y el servidor descarta el lead.
 
@@ -434,8 +423,8 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
 - **Sí:** registro de texto `yourway:p1:<user_id>:<evento_id>`. El lector actual ya decodifica `RTD_TEXT`, sigue el esquema de prefijo de la Spec 02 y la versión va en el prefijo.
 - **No:** registro MIME con JSON. Hay que añadir la decodificación de MIME y ocupa más bytes.
 - **No:** registro URI `yourway://`. Fuera de la app, el sistema intentaría abrirlo.
-- **Sí:** vincular con red mediante la RPC `vincular_pulsera`, en la misma sesión NFC que la escritura. La unicidad por evento solo se puede garantizar en el servidor, y así se sigue el patrón de unirse y abandonar (Spec 09b).
-- **No:** vincular sin red y encolarla. Un conflicto al subir dejaría escrita una pulsera que no vale.
+- **Sí (2026-12-07, cambia la decisión anterior):** vincular sin red y guardarla pendiente en SQLite, como el resto de la app offline-first. La unicidad la garantiza el servidor al subir (índices de la `0018`): si rechaza la vinculación (`23505`, `42501`, `23514`), la fila local queda borrada con su motivo en `rechazo` y «Mi pulsera» pide vincular otra. El registro que queda grabado en esa pulsera no da acceso ni crea leads válidos, porque la puerta y `lead_valido` lo cruzan con el UID vinculado.
+- **No (antes «Sí»):** vincular con red mediante la RPC `vincular_pulsera`. Dejaba sin pulsera a quien no tiene cobertura en el evento.
 - **Sí:** en la puerta, cruzar el `user_id` del NDEF con el UID de hardware en el `nfc_tags` local. Una pulsera regrabada o perdida no da acceso.
 - **No:** fiarse solo del NDEF. Cualquiera puede regrabar una pulsera NTAG con el `user_id` de otra persona.
 - **No:** aceptar sin verificar con un aviso. Pasaría la decisión al `STAFF` sin darle información.
@@ -443,7 +432,7 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
 - **No:** solo el `EXHIBITOR`. Limita el networking entre asistentes.
 - **No:** leads mutuos. La persona escaneada no ha decidido guardar ese contacto.
 - **Sí:** los miembros activos y el organizador leen todas las pulseras de su evento. El móvil de cualquier miembro puede tener las pulseras del evento para cruzarlas sin red. Una fila solo une un UID con un `user_id`, sin datos personales.
-- **Sí:** la RLS deja vincular directamente la pulsera propia (`INSERT` con `user_id = auth.uid()`) y liberarla (`UPDATE` de `deleted_at`). La RPC `vincular_pulsera` hace los dos pasos en una transacción, pero la seguridad no depende de ella.
+- **Sí:** la RLS deja vincular directamente la pulsera propia (`INSERT` con `user_id = auth.uid()`) y liberarla (`UPDATE` de `deleted_at`). La app sube primero la liberación y después la nueva; la seguridad no depende de la app.
 - **Sí:** un lead exige que el escaneado siga siendo miembro activo cuando se sube. Si abandona antes de la sincronización, el lead se descarta con `42501`.
 - **Sí:** comprobar en el servidor (`lead_valido`) que el `tag_uid` del lead era la pulsera de esa persona. Sin esa comprobación, una pulsera regrabada daría los datos de cualquiera.
 - **Sí:** vinculación opcional, con un aviso en el pasaporte. Un móvil sin NFC puede seguir sellando estands.
@@ -463,8 +452,8 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
 | Riesgo | Mitigación |
 | --- | --- |
 | En iOS, escribir NDEF en una sesión abierta con `NfcA` (MIFARE) no funciona en algunas etiquetas | Prueba en dispositivo en el paso 4. Si falla, el adaptador iOS abre la sesión solo con `Ndef` y lee el identificador del tag que da `getTag()`. |
-| La RPC tarda y la sesión NFC de iOS caduca (60 s) | Timeout de 10 s en la RPC. Si vence, se cierra la sesión sin escribir y se muestra «Sin respuesta del servidor. Vuelve a intentarlo». |
-| La RPC acepta la vinculación pero falla la escritura | `ya_vinculada` es idempotente: el reintento vuelve a escribir. La pantalla no da la pulsera por vinculada hasta comprobar la relectura. |
+| El móvil no sabe que la pulsera ya es de otra persona (no ha bajado `nfc_tags`) y la vincula sin red | Al subir, el servidor la rechaza con `23505`: la fila queda borrada con su motivo y «Mi pulsera» pide vincular otra. El registro grabado no sirve en puertas ni leads. La bajada de `nfc_tags` (US-15.7) reduce el caso. |
+| La escritura falla a medias | No se guarda nada hasta comprobar la relectura. Volver a acercar la propia pulsera la regraba (`YA_VINCULADA`) sin crear otra fila. |
 | El `STAFF` no ha sincronizado desde que alguien vinculó su pulsera | La puerta muestra «Pulsera no reconocida: puede estar sustituida o sin sincronizar». El snapshot se lanza al recuperar la red. Se recomienda sincronizar al empezar el turno. |
 | Un lead se crea con el reloj del móvil cambiado y `lead_valido` lo acepta con una pulsera ya sustituida | Se acepta. Solo da el nombre y la tarjeta que esa persona ya decidió compartir. |
 | El evento finaliza antes de que suba un lead (el escáner ya no es miembro) | La RLS lo rechaza con `42501`: se descarta y se avisa. Se acepta, porque los leads se suben en cuanto hay red. |

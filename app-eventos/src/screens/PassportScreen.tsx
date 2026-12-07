@@ -6,6 +6,7 @@ import PassportLogros from '../components/logros/PassportLogros';
 import PassportStampCard from '../components/PassportStampCard';
 import PassportStampDetailModal from '../components/PassportStampDetailModal';
 import RankingStands from '../components/RankingStands';
+import TarjetaMiPulsera from '../components/TarjetaMiPulsera';
 import ValorarEventoBloque from '../components/ValorarEventoBloque';
 import ValorarStandModal, { type StandAValorar } from '../components/ValorarStandModal';
 import type { PassportScreenData } from '../domain/gamification/passportData';
@@ -21,13 +22,15 @@ interface PassportViewProps {
   ranking?: RankingStandsData | null;
   /** Contenido tras los sellos (los logros del evento, Spec 12). */
   pie?: ReactNode;
+  /** Contenido al principio de la cabecera (el acceso a «Mi pulsera», Spec 15). */
+  aviso?: ReactNode;
 }
 
 /**
  * Vista presentacional del pasaporte (Spec 09a). Recibe sus datos por props desde
  * `usePassport` (Spec 14b), lo que permite probarla con datos de prueba.
  */
-export function PassportView({ data, ranking = null, pie }: PassportViewProps) {
+export function PassportView({ data, ranking = null, pie, aviso }: PassportViewProps) {
   const [seleccionado, setSeleccionado] = useState<PassportStampCardData | null>(null);
   const [paraValorar, setParaValorar] = useState<StandAValorar | null>(null);
   const progreso = calcularProgreso(data.sellos, data.tramos);
@@ -44,6 +47,7 @@ export function PassportView({ data, ranking = null, pie }: PassportViewProps) {
 
   const cabecera = (
     <View>
+      {aviso}
       <PassportHeader xpTotal={data.xpTotal} progreso={progreso} />
       {/* Sin stands no hay insignia (Spec 14b). */}
       {!sinEstands ? <InsigniaCriticoStands progreso={data.critico} /> : null}
@@ -134,7 +138,14 @@ export default function PassportScreen() {
     );
   }
 
-  return <PassportView data={data} ranking={ranking} pie={<PassportLogros logros={logros} />} />;
+  return (
+    <PassportView
+      data={data}
+      ranking={ranking}
+      aviso={<TarjetaMiPulsera />}
+      pie={<PassportLogros logros={logros} />}
+    />
+  );
 }
 
 const styles = StyleSheet.create({

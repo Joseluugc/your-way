@@ -25,6 +25,10 @@ jest.mock('../../src/providers/AuthProvider', () => ({
 jest.mock('../../src/providers/SyncProvider', () => ({ useSync: () => ({ requestSync: jest.fn() }) }));
 jest.mock('../../src/lib/supabase', () => ({ ensureSession: jest.fn(async () => true) }));
 jest.mock('../../src/database/eventQueries', () => ({ borrarCursorEventos: jest.fn() }));
+const mockLiberar = jest.fn(async (_userId: string, _eventoId: string, _ahora: string) => 1);
+jest.mock('../../src/database/PulseraRepository', () => ({
+  PulseraRepository: jest.fn().mockImplementation(() => ({ liberarPulserasPropias: mockLiberar })),
+}));
 jest.mock('../../src/sync/supabaseMembresia', () => ({
   membresiaRemota: { abandonar: jest.fn(async () => undefined) },
 }));
@@ -59,6 +63,24 @@ describe('[US-09b.4] abandonar el evento', () => {
     );
     await waitFor(() => expect(mockActualizarEvento).toHaveBeenCalledWith(null));
     expect(mockedAbandonar).toHaveBeenCalledTimes(1);
+  });
+
+  it('[US-15.3] tras salir libera la pulsera propia del evento en el móvil', async () => {
+    await render(<BotonAbandonarEvento />);
+    await pulsar();
+
+    await waitFor(() => expect(mockActualizarEvento).toHaveBeenCalledWith(null));
+    expect(mockLiberar).toHaveBeenCalledWith('hugo', 'e1', expect.any(String));
+  });
+
+  it('[US-15.3] si Supabase falla no se libera la pulsera', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockedAbandonar.mockRejectedValueOnce(new Error('Network request failed'));
+    await render(<BotonAbandonarEvento />);
+    await pulsar();
+
+    await waitFor(() => expect(jest.mocked(showMessage)).toHaveBeenCalled());
+    expect(mockLiberar).not.toHaveBeenCalled();
   });
 
   it('"Cancelar" no cambia nada', async () => {

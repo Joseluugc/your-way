@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { enTransaccion } from './transaccion.ts';
 import type {
   EventRating,
   GamificationEvento,
@@ -143,7 +144,7 @@ export class GamificationRepository implements GamificationRepositoryPort {
 
   async withTransaction<T>(operation: () => Promise<T>): Promise<T> {
     const outcome: { done: boolean; value?: T } = { done: false };
-    await this.database.withTransactionAsync(async () => {
+    await enTransaccion(this.database, async () => {
       outcome.value = await operation();
       outcome.done = true;
     });
@@ -402,7 +403,7 @@ export class GamificationRepository implements GamificationRepositoryPort {
 
   async insertDownloadedUserAchievements(rows: readonly UserAchievement[]): Promise<void> {
     if (rows.length === 0) return;
-    await this.database.withTransactionAsync(async () => {
+    await enTransaccion(this.database, async () => {
       for (const row of rows) {
         await this.database.runAsync(
           `INSERT OR IGNORE INTO user_achievements (
@@ -485,7 +486,7 @@ export class GamificationRepository implements GamificationRepositoryPort {
 
   async insertDownloadedEventRatings(rows: readonly EventRating[]): Promise<void> {
     if (rows.length === 0) return;
-    await this.database.withTransactionAsync(async () => {
+    await enTransaccion(this.database, async () => {
       for (const row of rows) {
         await this.database.runAsync(
           `INSERT OR IGNORE INTO event_ratings (
@@ -507,7 +508,7 @@ export class GamificationRepository implements GamificationRepositoryPort {
     rows: readonly RemoteStandRankingRow[],
     syncedAt: IsoDateTime,
   ): Promise<void> {
-    await this.database.withTransactionAsync(async () => {
+    await enTransaccion(this.database, async () => {
       await this.database.runAsync('DELETE FROM ranking_cache WHERE evento_id = ?', eventoId);
       for (const row of rows) {
         await this.database.runAsync(

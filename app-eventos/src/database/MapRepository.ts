@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { enTransaccion } from './transaccion.ts';
 import type { AccessLog, MapAreaPoint, Stand, Zone } from '../domain/map/mapTypes';
 import { validarAreaSala } from '../domain/map/areaSala.ts';
 import { asignarSalaDeStand } from '../domain/map/standZoneAssignment.ts';
@@ -180,7 +181,7 @@ export class MapRepository implements MapSyncRepositoryPort {
   }
 
   async markStandDeleted(standId: string, deletedAt: string): Promise<void> {
-    await this.database.withTransactionAsync(async () => {
+    await enTransaccion(this.database, async () => {
       await this.database.runAsync(
         `UPDATE stands SET deleted_at = ?, sync_status = 'SYNCED'
          WHERE id = ? AND deleted_at IS NULL`,
@@ -192,7 +193,7 @@ export class MapRepository implements MapSyncRepositoryPort {
   }
 
   async markZoneDeleted(zoneId: string, deletedAt: string): Promise<void> {
-    await this.database.withTransactionAsync(async () => {
+    await enTransaccion(this.database, async () => {
       await this.database.runAsync(
         `UPDATE zones SET deleted_at = ?, updated_at = ?, sync_status = 'SYNCED'
          WHERE id = ? AND deleted_at IS NULL`,
@@ -239,7 +240,7 @@ export class MapRepository implements MapSyncRepositoryPort {
     }
     const eventId = zone.evento_id;
     const now = new Date().toISOString();
-    await this.database.withTransactionAsync(async () => {
+    await enTransaccion(this.database, async () => {
       const result = await this.database.runAsync(
         `INSERT INTO zones (
            id, name, max_capacity, current_capacity, required_role,
@@ -381,7 +382,7 @@ export class MapRepository implements MapSyncRepositoryPort {
   }
 
   async applyRemoteSnapshot(snapshot: RemoteMapSnapshot, syncedAt: string): Promise<void> {
-    await this.database.withTransactionAsync(async () => {
+    await enTransaccion(this.database, async () => {
       for (const user of snapshot.users) {
         await this.database.runAsync(
           `INSERT INTO users (id, name, email, role, company, linkedin_url, created_at, evento_id)

@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { enTransaccion } from './transaccion.ts';
 import {
   MAP_MOCK_ACCESS_LOGS,
   MAP_MOCK_STANDS,
@@ -1070,7 +1071,7 @@ async function repararOrdenSpec09(
   const columnas = await database.getAllAsync<{ name: string }>('PRAGMA table_info(eventos)');
   if (!columnas.some((columna) => columna.name === 'codigo')) return current;
 
-  await database.withTransactionAsync(async () => {
+  await enTransaccion(database, async () => {
     await database.execAsync(MIGRATIONS[8]);
     await database.execAsync('PRAGMA user_version = 10');
   });
@@ -1090,7 +1091,7 @@ export async function runMigrations(
   const current = await repararOrdenSpec09(database, row?.user_version ?? 0, target);
 
   for (let version = current; version < target; version += 1) {
-    await database.withTransactionAsync(async () => {
+    await enTransaccion(database, async () => {
       await database.execAsync(MIGRATIONS[version]);
       await database.execAsync(`PRAGMA user_version = ${version + 1}`);
     });
@@ -1106,7 +1107,7 @@ export async function seedBaseMapData(database: SQLiteDatabase): Promise<void> {
     return;
   }
 
-  await database.withTransactionAsync(async () => {
+  await enTransaccion(database, async () => {
     for (const event of MAP_SEED_EVENTS) {
       await database.runAsync(
         `INSERT OR IGNORE INTO eventos (
@@ -1185,7 +1186,7 @@ export async function seedBaseMapData(database: SQLiteDatabase): Promise<void> {
 const DEMO_SEED_TIMESTAMP = '2026-12-04T00:00:00.000Z';
 
 export async function seedDevData(database: SQLiteDatabase): Promise<void> {
-  await database.withTransactionAsync(async () => {
+  await enTransaccion(database, async () => {
     await database.runAsync(
       `INSERT OR IGNORE INTO eventos (
          id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, aforo_global,

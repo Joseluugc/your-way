@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { enTransaccion } from './transaccion.ts';
 import type { ClockPort, IdGeneratorPort } from '../domain/gamification/ports.ts';
 import type { UUID } from '../domain/map/mapTypes.ts';
 import {
@@ -155,7 +156,7 @@ export class RetoRepository {
     const cuestionario = normalizado.tipo === 'CUESTIONARIO' ? normalizado : null;
     const minijuego = normalizado.tipo === 'MINIJUEGO' ? normalizado : null;
 
-    await this.db.withTransactionAsync(async () => {
+    await enTransaccion(this.db, async () => {
       const otro = await this.db.getFirstAsync<{ id: string }>(
         'SELECT id FROM stand_retos WHERE stand_id = ? AND deleted_at IS NULL AND id <> ?',
         normalizado.standId,

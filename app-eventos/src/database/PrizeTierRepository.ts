@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { enTransaccion } from './transaccion.ts';
 import type { ClockPort } from '../domain/gamification/ports.ts';
 import type { CambiosTramos, TramoSincronizable } from '../domain/gamification/premios.ts';
 import type { PrizeTier } from '../domain/gamification/types.ts';
@@ -36,7 +37,7 @@ export class PrizeTierRepository {
   async guardarCambios(cambios: CambiosTramos): Promise<void> {
     if (cambios.guardar.length === 0 && cambios.quitar.length === 0) return;
     const ahora = this.clock.now().toISOString();
-    await this.db.withTransactionAsync(async () => {
+    await enTransaccion(this.db, async () => {
       for (const id of cambios.quitar) {
         await this.db.runAsync(
           `UPDATE prize_tiers SET deleted_at = ?, updated_at = ?, sync_status = 'PENDING'

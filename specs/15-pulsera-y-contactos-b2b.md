@@ -76,79 +76,60 @@ Los sellos no cambian: el asistente lee con su móvil la etiqueta fija del estan
 
 ## 3. Modelo de Datos
 
-### Supabase — `supabase/migrations/0018_pulseras_y_leads.sql` (y reflejado en `schema.sql`)
+### Supabase — tablas y RLS: `supabase/migrations/0018_pulseras_y_leads.sql` (implementada)
+
+Reflejada en `schema.sql` (sección 21). Resumen:
+
+- **`nfc_tags`.**
+  - Nueva columna `evento_id`, que fija el trigger `fijar_evento_nfc_tag`: el del estand o la sala en los puntos fijos y, si una pulsera llega sin evento, el de la membresía activa de su dueño.
+  - Normalización con `normalizar_uid` (hexadecimal en mayúsculas, sin separadores).
+  - `nfc_tags_uid_por_evento`: un UID físico tiene como mucho una etiqueta activa en cada evento. En otro evento se puede reutilizar.
+  - `nfc_tags_pulsera_por_miembro`: cada miembro tiene como mucho una pulsera activa por evento.
+  - `CHECK nfc_tags_activa_completa`: una etiqueta activa tiene evento y un solo destino coherente con su tipo.
+  - Se elimina la unicidad global `nfc_tags_uid_key`.
+  - Las filas antiguas sin evento, incoherentes o duplicadas quedan con borrado lógico; se conserva la más antigua.
+- **RLS de `nfc_tags`.** Sustituye a las políticas genéricas `USING (true)`.
+  - `SELECT`: cada persona lee sus pulseras, y los miembros activos y el organizador leen todas las etiquetas de su evento, también las borradas, para sincronizar las bajas.
+  - `INSERT`:
+    - Pulsera: solo con `user_id = auth.uid()` en un evento del que se es miembro activo.
+    - Punto fijo: solo si se cumple `puede_gestionar_evento`.
+  - `UPDATE`: la propia pulsera o los puntos fijos de quien gestiona el evento.
+  - El trigger `proteger_pulsera` impide, desde la API, cambiar el UID, el dueño, el tipo o el evento de una pulsera, y reactivar una liberada. Solo deja liberarla (`deleted_at`). No afecta a las RPC `SECURITY DEFINER`.
+  - Sin `DELETE`.
+- **`leads`.**
+  - Nuevas columnas `evento_id` y `tag_uid` (UID de la pulsera leída).
+  - `scanned_at` pasa a `timestamptz NOT NULL`, porque la hora la pone el móvil sin conexión.
+  - `CHECK leads_activo_completo`: un lead activo tiene evento, `tag_uid`, quien escanea y escaneado, y no es a uno mismo.
+  - `leads_un_contacto_por_evento`: el mismo contacto, una sola vez por evento.
+  - Los leads antiguos sin evento quedan con borrado lógico.
+- **RLS de `leads`.**
+  - `INSERT`: solo con `scanner_user_id = auth.uid()`, siendo miembro activo del evento. Además, `lead_valido` comprueba que el escaneado también es miembro activo y que `tag_uid` era su pulsera en ese evento cuando se leyó, aunque después la liberara.
+  - `SELECT`: solo los leads propios.
+  - Sin `UPDATE` ni `DELETE`.
+  - La subida usa `ON CONFLICT (id) DO NOTHING`, que no necesita `UPDATE`.
+
+### Supabase — pendiente (siguiente migración, con la vinculación y los contactos)
 
 ```sql
--- ── nfc_tags: evento y unicidad por evento ───────────────────────────────
-ALTER TABLE nfc_tags ADD COLUMN evento_id uuid REFERENCES eventos(id) ON DELETE CASCADE;
-
-UPDATE nfc_tags t SET evento_id = s.evento_id FROM stands s WHERE t.stand_id = s.id;
-UPDATE nfc_tags t SET evento_id = z.evento_id FROM zones  z WHERE t.zone_id  = z.id;
-UPDATE nfc_tags t SET evento_id = m.evento_id
-  FROM evento_miembros m
-  WHERE t.type = 'USER_WRISTBAND' AND t.user_id = m.user_id AND m.deleted_at IS NULL;
--- Las que no tienen evento (huérfanas del seed antiguo) quedan borradas.
-UPDATE nfc_tags SET deleted_at = now() WHERE evento_id IS NULL AND deleted_at IS NULL;
-
-ALTER TABLE nfc_tags DROP CONSTRAINT nfc_tags_uid_key;
-ALTER TABLE nfc_tags ADD CONSTRAINT nfc_tags_evento_si_activa
-  CHECK (deleted_at IS NOT NULL OR evento_id IS NOT NULL);
-ALTER TABLE nfc_tags ADD CONSTRAINT nfc_tags_un_destino CHECK (
-  (type = 'USER_WRISTBAND'  AND user_id  IS NOT NULL AND stand_id IS NULL AND zone_id IS NULL) OR
-  (type = 'STAND_POINT'     AND stand_id IS NOT NULL AND user_id  IS NULL AND zone_id IS NULL) OR
-  (type = 'ZONE_CHECKPOINT' AND zone_id  IS NOT NULL AND user_id  IS NULL AND stand_id IS NULL)
-);
-
--- Uid normalizado: hex en mayúsculas, sin separadores (el seed los guarda con ':').
-CREATE FUNCTION normalizar_uid(p_uid text) RETURNS text
-LANGUAGE sql IMMUTABLE AS $$ SELECT upper(regexp_replace(coalesce(p_uid, ''), '[^0-9A-Fa-f]', '', 'g')) $$;
-
--- Un UID físico, una sola etiqueta activa por evento (en otro evento puede reutilizarse).
-CREATE UNIQUE INDEX nfc_tags_uid_por_evento
-  ON nfc_tags (evento_id, normalizar_uid(uid)) WHERE deleted_at IS NULL;
--- Un miembro, una sola pulsera activa por evento.
-CREATE UNIQUE INDEX nfc_tags_pulsera_por_miembro
-  ON nfc_tags (evento_id, user_id) WHERE type = 'USER_WRISTBAND' AND deleted_at IS NULL;
-
--- Trigger: el evento de un punto fijo es el de su estand o su sala (el cliente no lo elige).
-CREATE FUNCTION fijar_evento_nfc_tag() RETURNS trigger ...  -- STAND_POINT/ZONE_CHECKPOINT
-
--- RLS: se sustituyen las políticas genéricas USING (true).
-DROP POLICY nfc_tags_select ON nfc_tags;
-DROP POLICY nfc_tags_insert ON nfc_tags;
-DROP POLICY nfc_tags_update ON nfc_tags;
-CREATE POLICY nfc_tags_select ON nfc_tags FOR SELECT TO authenticated USING (
-  evento_id IS NOT NULL AND (
-    (type <> 'USER_WRISTBAND' AND (es_miembro(evento_id) OR es_organizador(evento_id)))
-    OR (type = 'USER_WRISTBAND' AND (user_id = auth.uid() OR puede_gestionar_evento(evento_id)))
-  )
-);
--- Puntos fijos: solo quien gestiona el evento. Pulseras: solo por las RPC (SECURITY DEFINER).
-CREATE POLICY nfc_tags_insert ON nfc_tags FOR INSERT TO authenticated
-  WITH CHECK (type <> 'USER_WRISTBAND' AND puede_gestionar_evento(evento_id));
-CREATE POLICY nfc_tags_update ON nfc_tags FOR UPDATE TO authenticated
-  USING (type <> 'USER_WRISTBAND' AND puede_gestionar_evento(evento_id))
-  WITH CHECK (type <> 'USER_WRISTBAND' AND puede_gestionar_evento(evento_id));
-
--- ── RPC de vinculación (Spec 15). Con red, nunca se encola. ──────────────
--- Resultados, en este orden: uid_invalido, sin_evento, evento_finalizado,
--- pulsera_de_otro, ya_vinculada, vinculada.
--- El evento es la membresía activa de auth.uid() (un usuario, un evento activo; el ADMIN
--- no es miembro y recibe sin_evento). `vinculada` borra lógicamente la pulsera activa
--- anterior del miembro en ese evento (revincular) e inserta la nueva con el uid normalizado.
+-- ── RPC de vinculación (US-15.1 y US-15.2). Con red, nunca se encola. ────
+-- Hace en una transacción lo que la RLS ya permite en dos pasos: liberar la pulsera anterior
+-- y vincular la nueva. Resultados, en este orden: uid_invalido, sin_evento,
+-- evento_finalizado, pulsera_de_otro, ya_vinculada, vinculada.
 -- `ya_vinculada` es idempotente: permite reescribir el NDEF si falló la escritura.
 -- Un 23505 de nfc_tags_uid_por_evento se traduce a pulsera_de_otro.
 CREATE FUNCTION vincular_pulsera(p_uid text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$ ... $$;
 -- Devuelve { resultado, tag: { id, uid, evento_id, created_at, updated_at } | null }.
 
--- ── Liberación al abandonar o finalizar ──────────────────────────────────
+-- ── Liberación al abandonar o finalizar (US-15.3) ────────────────────────
 -- abandonar_evento(): además, UPDATE nfc_tags SET deleted_at = now()
 --   WHERE type = 'USER_WRISTBAND' AND user_id = auth.uid() AND deleted_at IS NULL;
 -- finalizar_evento(p_evento_id): además, UPDATE nfc_tags SET deleted_at = now()
 --   WHERE type = 'USER_WRISTBAND' AND evento_id = p_evento_id AND deleted_at IS NULL;
 
--- ── users: datos de contacto ─────────────────────────────────────────────
+-- ── users: datos de contacto (US-15.5) ───────────────────────────────────
+-- Va con el cambio de las consultas de la app que hoy piden company y linkedin_url
+-- (supabaseMapDataSource): si se aplicara antes, la sincronización del mapa fallaría.
 ALTER TABLE users ADD COLUMN compartir_contacto boolean NOT NULL DEFAULT true;
 
 -- Nadie lee company ni linkedin_url de otra persona por la API: solo por las RPC.
@@ -167,40 +148,6 @@ CREATE POLICY users_select ON users FOR SELECT TO authenticated
 CREATE FUNCTION mi_contacto() RETURNS jsonb  -- { company, linkedin_url, compartir_contacto }
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$ ... $$;
 
--- ── leads: evento, pulsera leída y RLS del que escanea ───────────────────
-ALTER TABLE leads ADD COLUMN evento_id uuid REFERENCES eventos(id) ON DELETE CASCADE;
-ALTER TABLE leads ADD COLUMN tag_uid varchar(50);
-UPDATE leads SET deleted_at = now() WHERE evento_id IS NULL AND deleted_at IS NULL;
-ALTER TABLE leads ADD CONSTRAINT leads_completo_si_activo CHECK (
-  deleted_at IS NOT NULL OR (evento_id IS NOT NULL AND tag_uid IS NOT NULL
-    AND scanner_user_id IS NOT NULL AND scanned_user_id IS NOT NULL)
-);
-ALTER TABLE leads ADD CONSTRAINT leads_no_a_si_mismo CHECK (scanner_user_id <> scanned_user_id);
-CREATE UNIQUE INDEX leads_un_contacto_por_evento
-  ON leads (evento_id, scanner_user_id, scanned_user_id) WHERE deleted_at IS NULL;
-
--- La pulsera leída era la de esa persona en ese evento cuando se leyó (aunque después se
--- revinculara o liberara). Evita crear leads con una pulsera regrabada con otro user_id.
-CREATE FUNCTION pulsera_era_de(p_uid text, p_user_id uuid, p_evento_id uuid, p_en timestamptz)
-RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM nfc_tags
-    WHERE type = 'USER_WRISTBAND' AND evento_id = p_evento_id AND user_id = p_user_id
-      AND normalizar_uid(uid) = normalizar_uid(p_uid)
-      AND (deleted_at IS NULL OR deleted_at > p_en)
-  )
-$$;
-
-DROP POLICY leads_select ON leads;
-DROP POLICY leads_insert ON leads;
-DROP POLICY leads_update ON leads;   -- los leads son inmutables desde el cliente
-CREATE POLICY leads_select ON leads FOR SELECT TO authenticated
-  USING (scanner_user_id = auth.uid());
-CREATE POLICY leads_insert ON leads FOR INSERT TO authenticated WITH CHECK (
-  scanner_user_id = auth.uid() AND es_miembro(evento_id)
-  AND pulsera_era_de(tag_uid, scanned_user_id, evento_id, scanned_at)
-);
-
 -- Datos de contacto de los leads propios del evento. El nombre se da siempre;
 -- company y linkedin_url solo si la persona escaneada tiene compartir_contacto.
 CREATE FUNCTION contactos_de_mis_leads(p_evento_id uuid)
@@ -214,20 +161,29 @@ GRANT EXECUTE ON FUNCTION vincular_pulsera(text), mi_contacto(),
 ### Seed — `supabase/seed.sql` y `database/demoSeedData.ts`
 
 - Las pulseras demo reciben el `evento_id` del evento demo. Sus UID no se repiten dentro del evento.
-- Los leads demo reciben `evento_id` y el `tag_uid` de la pulsera de la persona escaneada.
+- Las etiquetas de los estands y las salas reciben también el `evento_id` del evento demo. No hay leads demo.
 - `tests/demoSeed.test.mjs` sigue comprobando que el seed remoto y el local coinciden.
 
-### Verificación — `supabase/verificacion/13_pulseras_y_leads.sql`
+### Verificación — `supabase/verificacion/13_pulseras_y_leads.sql` (tablas y RLS)
 
-Consultas que devuelven `true`:
+Una fila por caso, con `ok` que debe salir `true`. Comprueba, entre otros:
 
-- `vincular_pulsera` devuelve `pulsera_de_otro` con el UID de otro miembro del mismo evento.
-- Revincular deja una sola pulsera activa por miembro.
+- Un miembro no vincula una pulsera a otro usuario ni en un evento del que no es miembro (`42501`).
+- No se puede vincular la pulsera de otro miembro del mismo evento, aunque el UID venga con otro formato (`23505`).
+- No se puede tener una segunda pulsera activa (`23505`).
+- La misma pulsera física sí se puede vincular en otro evento.
+- Una pulsera liberada no se reactiva, una pulsera no cambia de UID y no se borra.
+- Los miembros y el organizador leen las pulseras del evento; quien no es miembro, no.
+- Se rechazan los leads en nombre de otro, con una pulsera que no era del escaneado o leída después de liberarla, de un escaneado que ya no es miembro y de quien no es miembro.
+- No se puede guardar el mismo contacto dos veces.
+- Nadie lee los leads de otra persona, ni el `STAFF` ni el organizador.
+- Los leads no admiten `UPDATE` ni `DELETE`.
+
+Con las RPC pendientes se añadirá una verificación más:
+
+- `vincular_pulsera` devuelve `pulsera_de_otro`.
 - `abandonar_evento` y `finalizar_evento` liberan las pulseras.
-- Un `ATTENDEE` no lee `company` de otra persona con `select`.
-- Un `ATTENDEE` no ve las pulseras de otros.
-- El `STAFF` sí ve las pulseras de los demás.
-- Se rechaza un lead con un `tag_uid` que no era de esa persona.
+- Un `ATTENDEE` no lee `company` de otra persona.
 - `contactos_de_mis_leads` oculta `company` y `linkedin_url` cuando `compartir_contacto` es `false`.
 
 ### Registro NDEF de Your Way — versión `p1`
@@ -248,48 +204,25 @@ yourway:p1:<user_id>:<evento_id>
 - **Bloqueo.** La pulsera no se bloquea, para poder revincularla y reutilizarla.
 - **Convivencia con la Spec 02.** El prefijo `yourway:w:<uid>` sigue identificando los puntos fijos. Un registro `p1` nunca se usa como UID: la identidad física de la pulsera es siempre su UID de hardware.
 
-### Dispositivo — nueva migración al final de `MIGRATIONS` (`initializeDatabase.ts`)
+### Dispositivo — migración al final de `MIGRATIONS` (`initializeDatabase.ts`, implementada)
 
-```sql
--- nfc_tags se reconstruye: evento, fechas y borrado lógico; el UID deja de ser único global.
-CREATE TABLE nfc_tags_v2 (
-  id         TEXT PRIMARY KEY NOT NULL,          -- mismo DEFAULT uuid v4 que la migración 6
-  uid        TEXT NOT NULL,
-  type       TEXT NOT NULL CHECK (type IN ('USER_WRISTBAND', 'STAND_POINT', 'ZONE_CHECKPOINT')),
-  user_id    TEXT,                                -- sin FK: la persona puede no estar en users local
-  stand_id   TEXT REFERENCES stands(id) ON DELETE CASCADE,
-  zone_id    TEXT REFERENCES zones(id)  ON DELETE CASCADE,
-  evento_id  TEXT,
-  created_at TEXT,
-  updated_at TEXT,
-  deleted_at TEXT
-);
--- Copia de las filas existentes; evento_id desde stands/zones y, para pulseras, el evento demo.
-CREATE UNIQUE INDEX idx_nfc_tags_evento_uid ON nfc_tags (evento_id, uid) WHERE deleted_at IS NULL;
-CREATE INDEX idx_nfc_tags_user_id ON nfc_tags (user_id);
+Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba en `tests/pulserasYLeadsMigracion.test.mjs`.
 
--- leads se reconstruye sin FK a users (la persona escaneada no está en el users local)
--- y con el evento, la pulsera leída y los datos de contacto que trae la sincronización.
-CREATE TABLE leads_v2 (
-  id                       TEXT PRIMARY KEY NOT NULL,
-  evento_id                TEXT NOT NULL,
-  scanner_user_id          TEXT NOT NULL,
-  scanned_user_id          TEXT NOT NULL,
-  tag_uid                  TEXT NOT NULL,
-  scanned_at               TEXT NOT NULL,
-  contacto_nombre          TEXT,                  -- NULL hasta la primera sincronización
-  contacto_empresa         TEXT,
-  contacto_linkedin_url    TEXT,
-  contacto_actualizado_at  TEXT,
-  updated_at               TEXT,
-  deleted_at               TEXT,
-  sync_status              TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('pending', 'synced')),
-  CHECK (scanner_user_id <> scanned_user_id)
-);
-CREATE UNIQUE INDEX idx_leads_contacto_por_evento
-  ON leads (evento_id, scanner_user_id, scanned_user_id) WHERE deleted_at IS NULL;
-CREATE INDEX idx_leads_sync_status ON leads (sync_status);
-```
+- **`nfc_tags` se reconstruye.**
+  - Nuevas columnas `evento_id`, `created_at`, `updated_at` y `deleted_at`.
+  - Sin FK a `users`.
+  - El evento de las filas existentes sale del estand, de la sala o del `users.evento_id` del dueño.
+  - Índice único `idx_nfc_tags_uid_por_evento` sobre `(COALESCE(evento_id, ''), UID normalizado)` entre las filas activas. El UID se normaliza con `normalizedUidSql` (`database/nfcUidSql.ts`), igual que `normalizeTagUid`.
+  - Si ya había duplicados, se conserva el primero y el resto queda con borrado lógico.
+  - En local no hay índice de una pulsera por miembro: las filas llegan del servidor, que ya lo garantiza.
+- **`leads` se reconstruye.**
+  - Nuevas columnas `evento_id`, `tag_uid` y `contacto_nombre`, `contacto_empresa`, `contacto_linkedin_url` y `contacto_actualizado_at`, que quedan a `NULL` hasta la sincronización. Mantiene `sync_status`.
+  - Sin FK a `users`.
+  - Índice único `idx_leads_contacto_por_evento` entre las filas activas.
+  - Los leads antiguos conservan sus filas, con el evento de quien escaneó. Por eso `evento_id` y `tag_uid` admiten `NULL` en local; el servidor rechaza un lead incompleto con `23514`.
+- **Lecturas.** `NfcTagRepository.findByUid`, el simulador y la prueba de concepto ignoran las etiquetas con borrado lógico.
+- **Seed.** `DEMO_NFC_TAGS` lleva `evento_id`, igual que `seed.sql`.
+- **Pendiente para la bajada de `nfc_tags` (US-15.7).** Hay que aplicar primero las filas borradas y después las activas, para que una pulsera liberada y vinculada de nuevo no choque con el índice único.
 
 - **`leads` antiguos.** Los que no tienen evento se borran en la migración: solo existían en el seed demo, que se vuelve a insertar con el formato nuevo.
 - **Pulsera propia.** Es la fila `USER_WRISTBAND` activa con `user_id = perfil.id` y `evento_id = perfil.evento.id`.
@@ -384,7 +317,7 @@ CREATE INDEX idx_leads_sync_status ON leads (sync_status);
 - [ ] `vincular_pulsera` con un UID nuevo borra lógicamente la pulsera activa anterior del miembro y crea la nueva. Nunca quedan dos activas, porque lo impide `nfc_tags_pulsera_por_miembro`.
 - [ ] En el móvil, la fila anterior queda con `deleted_at` y la nueva pasa a ser la pulsera propia.
 - [ ] Tras la siguiente sincronización del `STAFF`, la pulsera anterior da «Pulsera no reconocida» en la puerta, aunque su NDEF siga diciendo el `user_id`.
-- [ ] Los leads creados con la pulsera anterior antes de revincular se siguen aceptando al subir (`pulsera_era_de` con `scanned_at`).
+- [ ] Los leads creados con la pulsera anterior antes de revincular se siguen aceptando al subir (`lead_valido` con `scanned_at`).
 
 ### [US-15.3] Liberar la pulsera al abandonar o finalizar el evento (TASK por asignar)
 
@@ -487,8 +420,7 @@ CREATE INDEX idx_leads_sync_status ON leads (sync_status);
 
 - [ ] El snapshot del mapa (`supabaseMapDataSource`) baja `nfc_tags` del evento, paginado. La RLS decide qué llega a cada perfil:
   - Todos los miembros reciben los puntos fijos.
-  - Cada miembro recibe su propia pulsera.
-  - Quien gestiona el evento recibe todas las pulseras.
+  - Los miembros activos y el organizador reciben todas las pulseras del evento (RLS de la `0018`).
 - [ ] Las filas borradas se guardan con su `deleted_at`, y las búsquedas las ignoran.
 - [ ] Para quien cumple `puede_gestionar_evento`, el snapshot baja todos los miembros activos: `users` (`id`, `name`, `email`) y su rol de `evento_miembros`. Los guarda en el `users` local con el rol del evento.
 - [ ] Ninguna bajada pide `company` ni `linkedin_url` a `users`.
@@ -510,7 +442,10 @@ CREATE INDEX idx_leads_sync_status ON leads (sync_status);
 - **Sí:** cualquier miembro escanea, y en un solo sentido. Los datos solo llegan a quien escaneó, por la RPC `contactos_de_mis_leads`, que exige el lead.
 - **No:** solo el `EXHIBITOR`. Limita el networking entre asistentes.
 - **No:** leads mutuos. La persona escaneada no ha decidido guardar ese contacto.
-- **Sí:** comprobar en el servidor (`pulsera_era_de`) que el `tag_uid` del lead era la pulsera de esa persona. Sin esa comprobación, una pulsera regrabada daría los datos de cualquiera.
+- **Sí:** los miembros activos y el organizador leen todas las pulseras de su evento. El móvil de cualquier miembro puede tener las pulseras del evento para cruzarlas sin red. Una fila solo une un UID con un `user_id`, sin datos personales.
+- **Sí:** la RLS deja vincular directamente la pulsera propia (`INSERT` con `user_id = auth.uid()`) y liberarla (`UPDATE` de `deleted_at`). La RPC `vincular_pulsera` hace los dos pasos en una transacción, pero la seguridad no depende de ella.
+- **Sí:** un lead exige que el escaneado siga siendo miembro activo cuando se sube. Si abandona antes de la sincronización, el lead se descarta con `42501`.
+- **Sí:** comprobar en el servidor (`lead_valido`) que el `tag_uid` del lead era la pulsera de esa persona. Sin esa comprobación, una pulsera regrabada daría los datos de cualquiera.
 - **Sí:** vinculación opcional, con un aviso en el pasaporte. Un móvil sin NFC puede seguir sellando estands.
 - **No:** vinculación obligatoria con una guarda. Dejaría fuera a quien no tiene NFC.
 - **Sí:** interruptor `compartir_contacto`, activado por defecto, en la tarjeta «Mi contacto» de `MiPulseraScreen`. No existe pantalla de perfil y esta es la pantalla donde se decide qué da la pulsera. El nombre se comparte siempre, porque sin él el lead no sirve.
@@ -531,7 +466,7 @@ CREATE INDEX idx_leads_sync_status ON leads (sync_status);
 | La RPC tarda y la sesión NFC de iOS caduca (60 s) | Timeout de 10 s en la RPC. Si vence, se cierra la sesión sin escribir y se muestra «Sin respuesta del servidor. Vuelve a intentarlo». |
 | La RPC acepta la vinculación pero falla la escritura | `ya_vinculada` es idempotente: el reintento vuelve a escribir. La pantalla no da la pulsera por vinculada hasta comprobar la relectura. |
 | El `STAFF` no ha sincronizado desde que alguien vinculó su pulsera | La puerta muestra «Pulsera no reconocida: puede estar sustituida o sin sincronizar». El snapshot se lanza al recuperar la red. Se recomienda sincronizar al empezar el turno. |
-| Un lead se crea con el reloj del móvil cambiado y `pulsera_era_de` lo acepta con una pulsera ya sustituida | Se acepta. Solo da el nombre y la tarjeta que esa persona ya decidió compartir. |
+| Un lead se crea con el reloj del móvil cambiado y `lead_valido` lo acepta con una pulsera ya sustituida | Se acepta. Solo da el nombre y la tarjeta que esa persona ya decidió compartir. |
 | El evento finaliza antes de que suba un lead (el escáner ya no es miembro) | La RLS lo rechaza con `42501`: se descarta y se avisa. Se acepta, porque los leads se suben en cuanto hay red. |
 | Revocar `SELECT` por columnas rompe consultas que piden `*` o `company` sobre `users` | El paso 1 revisa todas las consultas a `users`. La verificación remota prueba el `select` de un `ATTENDEE`. |
 | El `CHECK nfc_tags_un_destino` falla con filas antiguas del seed | La migración primero rellena `evento_id`, después borra lógicamente las huérfanas y al final crea el `CHECK`. Si alguna fila activa lo incumple, se corrige en `seed.sql` antes de aplicar la migración. |

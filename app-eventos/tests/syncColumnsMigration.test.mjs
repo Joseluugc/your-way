@@ -197,7 +197,7 @@ test('[US-06.1] si el seed de la demo ya existía, las filas antiguas se fusiona
     insert('users', DEMO_USERS);
     insert('zones', DEMO_ZONES.map(({ id, name, max_capacity, required_role }) => ({ id, name, max_capacity, required_role })));
     insert('stands', DEMO_STANDS);
-    insert('nfc_tags', DEMO_NFC_TAGS);
+    insert('nfc_tags', DEMO_NFC_TAGS.map(({ id, uid, type, user_id, stand_id, zone_id }) => ({ id, uid, type, user_id, stand_id, zone_id })));
     temp.sqlite.exec(`
       INSERT INTO stamps (id, user_id, stand_id)
         VALUES ('e1000000-0000-4000-8000-0000000000ff', '${ANA}', '${TECH_SOLUTIONS}');

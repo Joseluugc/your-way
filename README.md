@@ -105,6 +105,8 @@ erDiagram
     users |o--o{ eventos : "organiza"
     eventos ||--o{ evento_miembros : "tiene miembros"
     eventos |o--o{ stands : "agrupa"
+    eventos |o--o{ nfc_tags : "pulseras y puntos del evento"
+    eventos |o--o{ leads : "contactos del evento"
     zones |o--o{ stands : "contiene"
     stands ||--o{ nfc_tags : "punto NFC"
     stands ||--o{ stamps : "otorga"
@@ -165,11 +167,12 @@ erDiagram
     }
     nfc_tags {
         uuid id PK
-        string uid UK "UID físico"
+        string uid "UID físico; único por evento entre las activas"
         enum type "USER_WRISTBAND | STAND_POINT | ZONE_CHECKPOINT"
-        uuid user_id FK
+        uuid user_id FK "dueño de la pulsera; una activa por evento"
         uuid stand_id FK
         uuid zone_id FK
+        uuid evento_id FK "trigger: estand, sala o membresía"
     }
     stamps {
         uuid id PK
@@ -185,9 +188,11 @@ erDiagram
     }
     leads {
         uuid id PK
-        uuid scanner_user_id FK
-        uuid scanned_user_id FK
-        timestamp scanned_at
+        uuid evento_id FK
+        uuid scanner_user_id FK "quien escanea; el único que lo lee"
+        uuid scanned_user_id FK "un contacto por pareja y evento"
+        string tag_uid "UID de la pulsera leída"
+        timestamptz scanned_at
     }
     access_logs {
         uuid id PK
@@ -199,6 +204,8 @@ erDiagram
 ```
 
 Autenticación y roles (Spec 08 y 09b): cada cuenta de Supabase Auth tiene su fila en `users` (trigger `handle_new_user`, siempre como `USER`); solo un `ADMIN` puede cambiar `role` (`proteger_role`). El rol en cada evento está en `evento_miembros.rol`: se entra con `codigo` (`ATTENDEE`) o `codigo_staff` (`STAFF`) mediante la RPC `unirse_a_evento`, se sale con `abandonar_evento` y el organizador cierra el evento con `finalizar_evento`. RLS: `eventos`, `stands` y `evento_miembros` solo visibles para el organizador y los miembros activos; sin `INSERT` en `evento_miembros` desde el cliente; el resto de tablas, `SELECT`/`INSERT`/`UPDATE` para `authenticated`. Nunca `DELETE`.
+
+Pulseras y contactos (Spec 15, `0018`): cada miembro vincula su propia pulsera (`nfc_tags` con `user_id = auth.uid()`) en un evento del que es miembro activo; desde la API solo puede liberarla (`deleted_at`), no reasignarla. Los miembros y el organizador leen las etiquetas de su evento; los puntos fijos los gestiona el `STAFF` o el `ADMIN` organizador. Un lead solo lo inserta quien escanea, siendo miembro activo, con un escaneado que también lo es y cuya pulsera (`tag_uid`) era la leída (`lead_valido`); cada uno lee solo sus leads, sin `UPDATE` ni `DELETE`.
 
 ### Gamificación, pasaporte y valoraciones (Spec 04 y 14a)
 
@@ -372,6 +379,7 @@ El expositor de un stand es `stands.owner_id`. Editan el reto el `STAFF` del eve
 
 - `sync_status` en `eventos` (`'pending' | 'synced'`), `stands`, `stand_retos`, `event_achievements` y `prize_tiers` (`'PENDING' | 'SYNCED'`); `prize_deliveries` no se guarda en local; `synced` en las tablas de gamificación y en `reto_intentos` (cola de subida).
 - `reto_intentos.en_curso`: el intento se guarda al empezar como `ABANDONADO` y en curso; solo se sube ya cerrado. Al abrir la app, los que quedaron a medias se cierran como `ABANDONADO`.
+- `nfc_tags` y `leads` (Spec 15) no tienen FK a `users`, porque el `users` local no guarda a todos los miembros. `leads` guarda además los datos de contacto que trae la sincronización (`contacto_nombre`, `contacto_empresa`, `contacto_linkedin_url`, `contacto_actualizado_at`). Los índices únicos por evento solo cuentan las filas activas.
 - `users.role` es el rol en el evento y `users.evento_id` el evento del que es miembro (lo rellena la sincronización del mapa desde `evento_miembros`): el Resumen solo cuenta los usuarios, estands, salas, accesos, leads y sellos (`user_stamps`) del evento activo.
 - `local_sync_state` (cursores de bajada), `local_map_metadata` y `cached_notifications`. Los cursores son del dispositivo: al iniciar sesión otra cuenta (`yourway:ultimo-usuario`) se olvidan todos para hacer una bajada completa, sin tocar las filas pendientes.
 - Cachés de gamificación: `ranking_cache` y `faction_score_cache`. La ocupación de zonas se calcula desde `access_logs`; no hay bonos de gamificación por zona.

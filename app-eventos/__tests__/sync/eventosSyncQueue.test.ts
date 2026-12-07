@@ -3,6 +3,7 @@ import {
   applyRemoteEventos,
   deleteEvent,
   getEventos,
+  getEventosCursor,
   getPendingEventos,
   insertEvent,
   type NuevoEvento,
@@ -131,7 +132,7 @@ describe('[US-07.1] [US-07.2] [US-07.3] cola de sincronización offline → onli
     await insertEvent(temp.database, EVENTO);
     mockEventosRemote.failNextUpsert();
 
-    await expect(syncEventos(temp.database)).rejects.toThrow('Network request failed');
+    await expect(syncEventos(temp.database)).resolves.toEqual({ conflictoEventoActivo: false });
 
     expect(localRow(EVENTO.id)?.sync_status).toBe('pending');
     expect(mockEventosRemote.rows.size).toBe(0);
@@ -253,7 +254,7 @@ describe('[US-09b.1] subida de eventos con códigos (Spec 09b)', () => {
   const localRow = (id: string) =>
     plain(
       temp.sqlite
-        .prepare('SELECT codigo, codigo_staff, organizador_id, finalizado_at, sync_status FROM eventos WHERE id = ?')
+        .prepare('SELECT titulo, codigo, codigo_staff, organizador_id, finalizado_at, sync_status FROM eventos WHERE id = ?')
         .all(id),
     )[0] as Record<string, string | null> | undefined;
 
@@ -281,6 +282,7 @@ describe('[US-09b.1] subida de eventos con códigos (Spec 09b)', () => {
     await syncEventos(temp.database);
 
     expect(localRow(EVENTO.id)).toEqual({
+      titulo: EVENTO.titulo,
       codigo: EVENTO.codigo,
       codigo_staff: EVENTO.codigo_staff,
       organizador_id: EVENTO.organizador_id,
@@ -342,11 +344,37 @@ describe('[US-09b.1] subida de eventos con códigos (Spec 09b)', () => {
     expect(estados).toEqual(['pending', 'synced']);
   });
 
-  it('cualquier otro error se propaga y deja la fila pending', async () => {
+  it('un rechazo RLS deja el evento pending sin bloquear la descarga', async () => {
     await insertEvent(temp.database, EVENTO);
+    const remoto = {
+      ...EVENTO,
+      id: 'e0000000-0000-4000-8000-000000000003',
+      organizador_id: 'd1000000-0000-4000-8000-000000000012',
+      mapa_path: null,
+      abierto_at: null,
+      updated_at: '2026-11-21T10:00:00.000Z',
+      deleted_at: null,
+      finalizado_at: null,
+    };
+    mockEventosRemote.writeFromOtherDevice(remoto);
     mockEventosRemote.rejectNextUpsertWith('42501', 'new row violates row-level security policy');
+    expect(await getEventosCursor(temp.database)).toBeNull();
+    expect(mockEventosRemote.select(['id', 'titulo'], null, 1000).data).toEqual([
+      { id: remoto.id, titulo: remoto.titulo },
+    ]);
 
-    await expect(syncEventos(temp.database)).rejects.toThrow('row-level security');
+    await expect(syncEventos(temp.database)).resolves.toEqual({ conflictoEventoActivo: false });
+    expect(localRow(EVENTO.id)?.sync_status).toBe('pending');
+    expect(localRow(remoto.id)?.titulo).toBe(remoto.titulo);
+  });
+
+  it('no intenta subir eventos de ejemplo ni pendientes de otra cuenta', async () => {
+    mockEventosRemote.authUserId = 'd1000000-0000-4000-8000-000000000099';
+    await insertEvent(temp.database, EVENTO);
+
+    await syncEventos(temp.database);
+
+    expect(mockEventosRemote.upserts).toEqual([]);
     expect(localRow(EVENTO.id)?.sync_status).toBe('pending');
   });
 });

@@ -56,17 +56,24 @@ export default function MiStandScreen() {
   }, [database, eventoId, userId]);
 
   const subir = useCallback(() => {
-    if (!eventoId) return;
+    if (!eventoId || !userId) return;
     void ensureSession()
       .then((conSesion) =>
-        syncMapAndOccupancy(new MapRepository(database), new SupabaseMapDataSource(), conSesion, undefined, eventoId),
+        syncMapAndOccupancy(
+          new MapRepository(database),
+          new SupabaseMapDataSource(),
+          conSesion,
+          undefined,
+          eventoId,
+          { userId, esOrganizador: perfil?.rol === 'ADMIN' },
+        ),
       )
       .then(() => cargar())
       .catch((subida: unknown) => {
         // El reto queda PENDING en SQLite: se reintenta en la próxima sincronización.
         console.warn('No se pudo subir el reto; se reintentará.', subida);
       });
-  }, [cargar, database, eventoId]);
+  }, [cargar, database, eventoId, perfil?.rol, userId]);
 
   // Al volver a la pestaña se relee: el mapa puede haber sincronizado stands o retos nuevos.
   useFocusEffect(

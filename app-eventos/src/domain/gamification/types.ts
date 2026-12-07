@@ -118,6 +118,11 @@ export interface StandRating {
   created_at: IsoDateTime;
 }
 
+/** Valoración pendiente con el evento obtenido de su estand local para aislar la sincronización. */
+export interface PendingStandRating extends StandRating {
+  evento_id: UUID;
+}
+
 /** `xp_transactions`: libro mayor append-only. */
 export interface XpTransaction {
   id: UUID;

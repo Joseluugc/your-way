@@ -5,6 +5,7 @@ import { SyncProvider, useSync } from '../../src/providers/SyncProvider';
 import { syncEventos } from '../../src/sync/eventosSync';
 import { syncLeadsPendientes } from '../../src/sync/leadsSync';
 import { syncPulserasPendientes } from '../../src/sync/pulserasSync';
+import { syncMapAndOccupancy } from '../../src/domain/map/syncMapAndOccupancy';
 
 let mockNetwork = { isConnected: true, isInternetReachable: true };
 let mockEstado: 'con-sesion' | 'sin-sesion' = 'con-sesion';
@@ -17,6 +18,21 @@ jest.mock('expo-network', () => ({ useNetworkState: () => mockNetwork }));
 jest.mock('../../src/sync/eventosSync', () => ({ syncEventos: jest.fn() }));
 jest.mock('../../src/sync/pulserasSync', () => ({ syncPulserasPendientes: jest.fn(async () => null) }));
 jest.mock('../../src/sync/leadsSync', () => ({ syncLeadsPendientes: jest.fn(async () => null) }));
+jest.mock('../../src/domain/map/syncMapAndOccupancy', () => ({
+  syncMapAndOccupancy: jest.fn(async () => undefined),
+}));
+jest.mock('../../src/database/MapRepository', () => ({
+  MapRepository: jest.fn(() => ({})),
+}));
+jest.mock('../../src/sync/supabaseMapDataSource', () => ({
+  SupabaseMapDataSource: jest.fn(() => ({})),
+}));
+jest.mock('../../src/database/eventQueries', () => ({
+  getEventos: jest.fn(async () => []),
+}));
+jest.mock('../../src/lib/supabase', () => ({
+  ensureSession: jest.fn(async () => true),
+}));
 jest.mock('../../src/providers/AuthProvider', () => ({
   useAuth: () => ({ estado: mockEstado, perfil: mockPerfil }),
 }));
@@ -24,6 +40,7 @@ jest.mock('../../src/providers/AuthProvider', () => ({
 const mockedSync = jest.mocked(syncEventos);
 const mockedPulseras = jest.mocked(syncPulserasPendientes);
 const mockedLeads = jest.mocked(syncLeadsPendientes);
+const mockedMapSync = jest.mocked(syncMapAndOccupancy);
 
 function Consumer() {
   const { requestSync, lastSyncedAt, conflictoEventoActivo } = useSync();
@@ -142,6 +159,21 @@ describe('[US-07.1] [US-07.3] disparadores de la sincronización (SyncProvider)'
     expect(mockedSync).toHaveBeenCalledTimes(1);
     expect(mockedPulseras).not.toHaveBeenCalled();
     expect(mockedLeads).not.toHaveBeenCalled();
+  });
+
+  it('tras autenticar un miembro descarga su mapa aunque quede push local pendiente', async () => {
+    mockPerfil = { id: 'usuario-1', rol: 'USER', evento: { id: 'evento-1' } };
+
+    await render(tree());
+
+    await waitFor(() => expect(mockedMapSync).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      true,
+      undefined,
+      'evento-1',
+      { userId: 'usuario-1', esOrganizador: false },
+    ));
   });
 
   it('[Spec 15] un fallo de pulseras o contactos no rompe la app', async () => {

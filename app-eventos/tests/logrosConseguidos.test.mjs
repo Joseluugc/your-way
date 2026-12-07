@@ -225,11 +225,11 @@ test('[US-12.5] sin conexión queda pendiente; al sincronizar hay una sola fila 
     });
 
     remote.connected = false;
-    await assert.rejects(sync({ eventoId: EVENTO, esOrganizador: false, userId: ANA }));
+    await assert.rejects(sync({ eventoId: EVENTO, esOrganizador: false, userId: ANA, rolEvento: 'ATTENDEE' }));
     assert.ok(conseguidos(sqlite).every((fila) => fila.synced === 0), 'sin red siguen pendientes');
 
     remote.connected = true;
-    await sync({ eventoId: EVENTO, esOrganizador: false, userId: ANA });
+    await sync({ eventoId: EVENTO, esOrganizador: false, userId: ANA, rolEvento: 'ATTENDEE' });
     assert.ok(conseguidos(sqlite).every((fila) => fila.synced === 1));
     const remotas = remote.rows('user_achievements').filter((fila) => fila.user_id === ANA);
     assert.deepEqual(remotas.map((fila) => fila.achievement_id).sort(), [logroId(1), logroId(2), logroId(4)]);
@@ -256,13 +256,13 @@ test('[US-12.5] el asistente baja el logro de sala que guardó el móvil del STA
       clock: new FakeClock(NOW),
       ensureSession: async () => true,
     });
-    await sync({ eventoId: EVENTO, esOrganizador: false, userId: ANA });
-    await sync({ eventoId: EVENTO, esOrganizador: false, userId: ANA });
+    await sync({ eventoId: EVENTO, esOrganizador: false, userId: ANA, rolEvento: 'ATTENDEE' });
+    await sync({ eventoId: EVENTO, esOrganizador: false, userId: ANA, rolEvento: 'ATTENDEE' });
     assert.deepEqual(conseguidos(sqlite), [
       { achievement_id: logroId(4), code: null, evento_id: EVENTO, synced: 1 },
     ]);
     // El ADMIN no es miembro: no baja logros.
-    await sync({ eventoId: EVENTO, esOrganizador: true, userId: null });
+    await sync({ eventoId: EVENTO, esOrganizador: true, userId: null, rolEvento: null });
     assert.equal(remote.calls.filter((c) => c.method === 'downloadUserAchievements').length, 2);
   });
 });

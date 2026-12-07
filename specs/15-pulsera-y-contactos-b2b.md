@@ -330,8 +330,8 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
 
 **Criterios de Aceptación (Definition of Done):**
 
-- [ ] La pestaña `contactos` (`ContactosScreen`) la ven `STAFF`, `ATTENDEE`, `VIP` y `EXHIBITOR` del evento, y tiene el botón «Leer pulsera».
-- [ ] `processLeadScan` lee la etiqueta e interpreta el registro `p1`, sin usar la red. Resultados:
+- [x] La pestaña `contactos` (`ContactosScreen`) la ven `STAFF`, `ATTENDEE`, `VIP` y `EXHIBITOR` del evento, y tiene el botón «Lectura networking».
+- [x] `processLeadScan` lee la etiqueta e interpreta el registro `p1`, sin usar la red. Resultados:
   - `NEW_CONTACT`
   - `ALREADY_CONTACT`
   - `OWN_WRISTBAND`
@@ -341,12 +341,12 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
   - `UNSUPPORTED_VERSION`
   - `CANCELLED`
   - `READ_FAILED`
-- [ ] Sin UID de hardware no se crea el lead (`READ_FAILED`, `UNREADABLE`), porque el servidor lo necesita para comprobar la pulsera.
-- [ ] `NEW_CONTACT` guarda en SQLite un lead con `sync_status = 'pending'`, `id` UUID v4, el `evento_id` y el `user_id` del registro, `tag_uid` normalizado y `scanned_at`. Los datos de contacto quedan vacíos.
-- [ ] Un segundo escaneo de la misma persona en el mismo evento da «Ya tenías este contacto» y no crea otra fila.
-- [ ] Sin red, el mensaje es «Contacto guardado. Verás sus datos cuando haya conexión». Con red, se lanza la sincronización y la lista se actualiza al terminar.
-- [ ] Cada resultado se comunica con texto, vibración (`success` en un lead nuevo, `warning` en el resto) y anuncio al lector de pantalla, con el mismo patrón que `describeStampScan`.
-- [ ] La persona escaneada no recibe ningún aviso y no ve a quien la escaneó.
+- [x] Sin UID de hardware no se crea el lead (`READ_FAILED`, `UNREADABLE`), porque el servidor lo necesita para comprobar la pulsera.
+- [x] `NEW_CONTACT` guarda en SQLite un lead con `sync_status = 'pending'`, `id` UUID v4, el `evento_id` y el `user_id` del registro, `tag_uid` normalizado y `scanned_at`. Los datos de contacto quedan vacíos.
+- [x] Un segundo escaneo de la misma persona en el mismo evento da «Ya tenías este contacto» y no crea otra fila.
+- [x] Si el nombre no está en el móvil, el mensaje es «Contacto guardado. Verás sus datos cuando haya conexión: se completarán al sincronizar». Tras un contacto nuevo se lanza la sincronización y la lista se actualiza al terminar.
+- [x] Cada resultado se comunica con texto, vibración (`success` en un lead nuevo, `warning` en el resto) y anuncio al lector de pantalla, con el mismo patrón que `describeStampScan` (`describeLeadScan`).
+- [x] La persona escaneada no recibe ningún aviso y no ve a quien la escaneó.
 
 ### [US-15.5] Ver mis contactos y decidir qué comparto (TASK por asignar)
 

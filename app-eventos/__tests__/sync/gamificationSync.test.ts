@@ -18,10 +18,20 @@ const ANA = 'd1000000-0000-4000-8000-000000000001';
 const LUIS = 'd1000000-0000-4000-8000-000000000002';
 const STAND_A = 'aaaaaaaa-0000-4000-8000-00000000000a';
 const STAND_B = 'bbbbbbbb-0000-4000-8000-00000000000b';
+const STAND_C = 'cccccccc-0000-4000-8000-00000000000c';
 const NOW = '2026-12-04T12:00:00.000Z';
-// Sin `userId`: estas pruebas son de valoraciones; los logros conseguidos se prueban en tests/.
-const ASISTENTE: SyncGamificationContext = { eventoId: EVENTO, esOrganizador: false, userId: null };
-const ORGANIZADOR: SyncGamificationContext = { eventoId: EVENTO, esOrganizador: true, userId: null };
+const ASISTENTE: SyncGamificationContext = {
+  eventoId: EVENTO,
+  esOrganizador: false,
+  userId: ANA,
+  rolEvento: 'ATTENDEE',
+};
+const ORGANIZADOR: SyncGamificationContext = {
+  eventoId: EVENTO,
+  esOrganizador: true,
+  userId: null,
+  rolEvento: null,
+};
 
 describe('[US-14a.2] [US-14a.3] sincronización de valoraciones con Supabase', () => {
   let temp: ReturnType<typeof createTempDatabase>;
@@ -39,7 +49,8 @@ describe('[US-14a.2] [US-14a.3] sincronización de valoraciones con Supabase', (
       VALUES ('${EVENTO}', 'Demo', '${NOW}', '2026-12-04T18:00:00.000Z', 'Sala', '${NOW}', 'synced');
       INSERT INTO stands (id, name, map_x, map_y, evento_id) VALUES
         ('${STAND_A}', 'Estand A', 0, 0, '${EVENTO}'),
-        ('${STAND_B}', 'Estand B', 0, 0, '${EVENTO}');
+        ('${STAND_B}', 'Estand B', 0, 0, '${EVENTO}'),
+        ('${STAND_C}', 'Estand C', 0, 0, '${EVENTO}');
     `);
     avisos = [];
     sync = createSyncGamification({
@@ -113,7 +124,7 @@ describe('[US-14a.2] [US-14a.3] sincronización de valoraciones con Supabase', (
   it('si el lote falla, reintenta fila a fila: descarta 42501, confirma lo ya existente y deja 23503', async () => {
     const buena = valorarStand(1);
     const rls = valorarStand(2, STAND_B);
-    const fk = valorarStand(3, STAND_A, LUIS);
+    const fk = valorarStand(3, STAND_C);
     // Mismo usuario y estand en otro móvil con otro id: el servidor ya la tiene.
     mockValoracionesRemote.tables.stand_ratings.set(`${ANA}|${STAND_A}`, { id: 'otra', user_id: ANA, stand_id: STAND_A });
     mockValoracionesRemote.rejectRow(rls, '42501').rejectRow(fk, '23503');

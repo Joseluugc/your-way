@@ -18,6 +18,7 @@ const ANA = 'd1000000-0000-4000-8000-000000000001';
 const LUIS = 'd1000000-0000-4000-8000-000000000002';
 const STAND_A = 'aaaaaaaa-0000-4000-8000-00000000000a';
 const STAND_B = 'bbbbbbbb-0000-4000-8000-00000000000b';
+const STAND_C = 'cccccccc-0000-4000-8000-00000000000c';
 const NOW = '2026-12-04T12:00:00.000Z';
 const id = (prefijo, n) => `${prefijo}0000000-0000-4000-8000-00000000000${n}`;
 
@@ -32,6 +33,7 @@ async function withSync(run, { session = true, remote = new InMemoryRemote() } =
     );
     insertStand.run(STAND_A, 'Estand A', EVENTO);
     insertStand.run(STAND_B, 'Estand B', EVENTO);
+    insertStand.run(STAND_C, 'Estand C', EVENTO);
 
     const avisos = [];
     const sesiones = { llamadas: 0 };
@@ -77,7 +79,7 @@ const synced = (sqlite, tabla) =>
     sqlite.prepare(`SELECT id, synced FROM ${tabla} ORDER BY id`).all().map((f) => [f.id, f.synced]),
   );
 const llamadas = (remote, metodo) => remote.calls.filter((c) => c.method === metodo).length;
-const ASISTENTE = { eventoId: EVENTO, esOrganizador: false, userId: ANA };
+const ASISTENTE = { eventoId: EVENTO, esOrganizador: false, userId: ANA, rolEvento: 'ATTENDEE' };
 
 test('[US-14a.2] sube stand_ratings y después event_ratings y las deja con synced = 1', async () => {
   await withSync(async ({ sync, remote, sqlite }) => {
@@ -126,7 +128,7 @@ test('[US-14a.2] una fila rechazada por RLS o CHECK se descarta con aviso y no b
   await withSync(async ({ sync, remote, sqlite, avisos }) => {
     const buena = valorarStand(sqlite, 1);
     const rls = valorarStand(sqlite, 2, { stand: STAND_B });
-    const fk = valorarStand(sqlite, 3, { user: LUIS });
+    const fk = valorarStand(sqlite, 3, { stand: STAND_C });
     const check = valorarEvento(sqlite, 1);
     remote.rejectRow(rls, '42501').rejectRow(fk, '23503').rejectRow(check, '23514');
 
@@ -249,8 +251,8 @@ test('[US-14a.3] el organizador baja las event_ratings de su evento sin duplicar
   const remote = new InMemoryRemote().seed({ eventRatings: deOtros });
   await withSync(
     async ({ sync, sqlite }) => {
-      await sync({ eventoId: EVENTO, esOrganizador: true, userId: null });
-      await sync({ eventoId: EVENTO, esOrganizador: true, userId: null });
+      await sync({ eventoId: EVENTO, esOrganizador: true, userId: null, rolEvento: null });
+      await sync({ eventoId: EVENTO, esOrganizador: true, userId: null, rolEvento: null });
 
       const filas = sqlite
         .prepare('SELECT id, user_id, comment, synced FROM event_ratings ORDER BY id')
@@ -271,7 +273,7 @@ test('[US-14a.3] un asistente no baja valoraciones individuales y sin evento no 
     assert.equal(llamadas(remote, 'downloadEventRatings'), 0);
     assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM event_ratings').get().n, 0);
 
-    await sync({ eventoId: null, esOrganizador: false, userId: null });
+    await sync({ eventoId: null, esOrganizador: false, userId: null, rolEvento: null });
     assert.equal(llamadas(remote, 'downloadStandRanking'), 1, 'solo la primera, con evento');
   });
 });
@@ -284,16 +286,31 @@ test('[US-14a.3] contextoSyncGamification: evento del USER o evento activo del A
   const usuario = (evento) => ({ id: ANA, nombre: 'Ana', email: 'a@x', rol: 'USER', evento });
   const admin = (adminId) => ({ id: adminId, nombre: 'Elena', email: 'e@x', rol: 'ADMIN', evento: null });
 
-  assert.deepEqual(contextoSyncGamification(null, eventos), { eventoId: null, esOrganizador: false, userId: null });
+  assert.deepEqual(contextoSyncGamification(null, eventos), {
+    eventoId: null,
+    esOrganizador: false,
+    userId: null,
+    rolEvento: null,
+  });
   assert.deepEqual(
     contextoSyncGamification(usuario({ id: EVENTO, titulo: 'Demo', rol: 'ATTENDEE' }), eventos),
-    { eventoId: EVENTO, esOrganizador: false, userId: ANA },
+    { eventoId: EVENTO, esOrganizador: false, userId: ANA, rolEvento: 'ATTENDEE' },
   );
-  assert.deepEqual(contextoSyncGamification(usuario(null), eventos), { eventoId: null, esOrganizador: false, userId: null });
-  assert.deepEqual(contextoSyncGamification(admin('admin-1'), eventos), { eventoId: EVENTO, esOrganizador: true, userId: null });
+  assert.deepEqual(contextoSyncGamification(usuario(null), eventos), {
+    eventoId: null,
+    esOrganizador: false,
+    userId: null,
+    rolEvento: null,
+  });
+  assert.deepEqual(contextoSyncGamification(admin('admin-1'), eventos), {
+    eventoId: EVENTO,
+    esOrganizador: true,
+    userId: null,
+    rolEvento: null,
+  });
   assert.deepEqual(
     contextoSyncGamification(admin('admin-2'), eventos),
-    { eventoId: null, esOrganizador: false, userId: null },
+    { eventoId: null, esOrganizador: false, userId: null, rolEvento: null },
     'un evento finalizado ya no es el activo',
   );
 });
@@ -388,12 +405,12 @@ test('[US-12.7] el mismo sello subido con otro id cuenta como confirmado; uno re
   await withSync(
     async ({ sync, sqlite, avisos }) => {
       const duplicado = sellar(sqlite, 1);
-      const ajeno = sellar(sqlite, 2, { user: LUIS, stand: STAND_B });
-      remote.rejectRow(ajeno, '42501');
+      const rechazado = sellar(sqlite, 2, { stand: STAND_B });
+      remote.rejectRow(rechazado, '42501');
 
       const resultado = await sync(ASISTENTE);
 
-      assert.deepEqual(synced(sqlite, 'user_stamps'), { [duplicado]: 1, [ajeno]: 1 });
+      assert.deepEqual(synced(sqlite, 'user_stamps'), { [duplicado]: 1, [rechazado]: 1 });
       assert.equal(remote.rows('user_stamps').length, 1);
       assert.equal(resultado.descartadas, 1);
       assert.match(avisos[0], /^Sello .* rechazado por el servidor \(42501\)/);

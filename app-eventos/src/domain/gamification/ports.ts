@@ -12,6 +12,7 @@ import type {
   GamificationConfig,
   IsoDateTime,
   PassportStamp,
+  PendingStandRating,
   RouletteReward,
   RouletteSpin,
   SpinStatus,
@@ -129,7 +130,7 @@ export interface GamificationRepositoryPort extends LogrosConseguidosPort {
   getConfig(eventoId: UUID): Promise<GamificationConfig>;
   listPendingAttendeeFactions(): Promise<AttendeeFaction[]>;
   listPendingStamps(): Promise<PassportStamp[]>;
-  listPendingRatings(): Promise<StandRating[]>;
+  listPendingRatings(): Promise<PendingStandRating[]>;
   listPendingAchievements(): Promise<UserAchievement[]>;
   listPendingSpins(): Promise<RouletteSpin[]>;
   listPendingXpTransactions(): Promise<XpTransaction[]>;

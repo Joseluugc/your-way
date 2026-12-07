@@ -28,6 +28,8 @@ export interface SyncGamificationContext {
   esOrganizador: boolean;
   /** Miembro del evento: baja sus logros conseguidos. `null` para el ADMIN, que no es miembro. */
   userId: UUID | null;
+  /** STAFF activo puede subir los logros de sala conseguidos por asistentes en su móvil. */
+  rolEvento: 'ATTENDEE' | 'VIP' | 'STAFF' | 'EXHIBITOR' | null;
 }
 
 export interface SyncGamificationDeps {
@@ -70,13 +72,23 @@ export function contextoSyncGamification(
   perfil: PerfilActivo | null,
   eventos: readonly (EstadoEvento & { id: string; organizador_id: string | null })[],
 ): SyncGamificationContext {
-  if (!perfil) return { eventoId: null, esOrganizador: false, userId: null };
+  if (!perfil) return { eventoId: null, esOrganizador: false, userId: null, rolEvento: null };
   if (perfil.rol === 'ADMIN') {
     const activo = eventoActivoDe(eventos, perfil.id);
-    return { eventoId: activo?.id ?? null, esOrganizador: activo !== null, userId: null };
+    return {
+      eventoId: activo?.id ?? null,
+      esOrganizador: activo !== null,
+      userId: null,
+      rolEvento: null,
+    };
   }
   const eventoId = perfil.evento?.id ?? null;
-  return { eventoId, esOrganizador: false, userId: eventoId === null ? null : perfil.id };
+  return {
+    eventoId,
+    esOrganizador: false,
+    userId: eventoId === null ? null : perfil.id,
+    rolEvento: perfil.evento?.rol ?? null,
+  };
 }
 
 /**
@@ -90,7 +102,12 @@ export function createSyncGamification(
   const warn = deps.warn ?? ((message: string) => console.warn(message));
   let running: Promise<SyncGamificationResult> | null = null;
   let rerun = false;
-  let ultimoContexto: SyncGamificationContext = { eventoId: null, esOrganizador: false, userId: null };
+  let ultimoContexto: SyncGamificationContext = {
+    eventoId: null,
+    esOrganizador: false,
+    userId: null,
+    rolEvento: null,
+  };
 
   async function ejecutarUnaVez(context: SyncGamificationContext): Promise<SyncGamificationResult> {
     const resultado: SyncGamificationResult = {
@@ -103,40 +120,18 @@ export function createSyncGamification(
       return { ...resultado, sinSesion: true };
     }
 
-    // Sellos (Spec 12): el premio de salida (`entregar_premio`) los cuenta en el servidor.
-    const sellos = await deps.repository.listPendingStamps();
-    if (sellos.length > 0) {
-      await aplicarSubida('user_stamps', await deps.remote.uploadUserStamps(sellos), resultado);
-    }
-    // Valoraciones: primero los estands y después el evento.
-    const standRatings = await deps.repository.listPendingRatings();
-    if (standRatings.length > 0) {
-      await aplicarSubida('stand_ratings', await deps.remote.uploadStandRatings(standRatings), resultado);
-    }
-    const eventRatings = await deps.repository.listPendingEventRatings();
-    if (eventRatings.length > 0) {
-      await aplicarSubida('event_ratings', await deps.remote.uploadEventRatings(eventRatings), resultado);
-    }
-    // Intentos de reto (Spec 13): solo los cerrados, una sola vez.
-    const intentos = await deps.repository.listPendingRetoIntentos();
-    if (intentos.length > 0) {
-      await aplicarSubida('reto_intentos', await deps.remote.uploadRetoIntentos(intentos), resultado);
-    }
-    // Logros conseguidos (Spec 12): una sola fila remota por persona y logro.
-    const logros = await deps.repository.listPendingAchievements();
-    if (logros.length > 0) {
-      await aplicarSubida('user_achievements', await deps.remote.uploadUserAchievements(logros), resultado);
-    }
-
-    // Bajada: si falla, la caché anterior queda intacta (el reemplazo es una transacción).
     const { eventoId, esOrganizador, userId } = context;
     if (eventoId === null) return resultado;
+
+    // Pull primero para que un rechazo RLS o un fallo de red al subir no deje el dispositivo sin
+    // el pasaporte remoto de la cuenta recién autenticada.
     if (userId !== null) {
       // Incluye los logros de sala que guardó el móvil del STAFF al registrar la entrada.
       await deps.repository.insertDownloadedUserAchievements(
         await deps.remote.downloadUserAchievements(userId, eventoId),
       );
     }
+
     const ranking = await deps.remote.downloadStandRanking(eventoId);
     await deps.repository.replaceRankingCache(eventoId, ranking, deps.clock.now().toISOString());
     resultado.rankingActualizado = true;
@@ -146,6 +141,48 @@ export function createSyncGamification(
         await deps.remote.downloadEventRatings(eventoId),
       );
     }
+
+    // Solo se suben cambios pertenecientes a la cuenta/evento activo. Pendientes de otra cuenta
+    // permanecen aislados en SQLite y no provocan rechazos RLS bajo la sesión nueva.
+    const sellos = (await deps.repository.listPendingStamps()).filter(
+      (row) => row.user_id === userId && row.evento_id === eventoId,
+    );
+    if (sellos.length > 0) {
+      await aplicarSubida('user_stamps', await deps.remote.uploadUserStamps(sellos), resultado);
+    }
+    const standRatings = (await deps.repository.listPendingRatings()).filter(
+      (row) => row.user_id === userId && row.evento_id === eventoId,
+    );
+    if (standRatings.length > 0) {
+      await aplicarSubida(
+        'stand_ratings',
+        await deps.remote.uploadStandRatings(
+          standRatings.map(({ evento_id: _eventoId, ...rating }) => rating),
+        ),
+        resultado,
+      );
+    }
+    const eventRatings = (await deps.repository.listPendingEventRatings()).filter(
+      (row) => row.user_id === userId && row.evento_id === eventoId,
+    );
+    if (eventRatings.length > 0) {
+      await aplicarSubida('event_ratings', await deps.remote.uploadEventRatings(eventRatings), resultado);
+    }
+    const intentos = (await deps.repository.listPendingRetoIntentos()).filter(
+      (row) => row.user_id === userId && row.evento_id === eventoId,
+    );
+    if (intentos.length > 0) {
+      await aplicarSubida('reto_intentos', await deps.remote.uploadRetoIntentos(intentos), resultado);
+    }
+    const logros = (await deps.repository.listPendingAchievements()).filter(
+      (row) =>
+        row.evento_id === eventoId &&
+        (row.user_id === userId || context.rolEvento === 'STAFF'),
+    );
+    if (logros.length > 0) {
+      await aplicarSubida('user_achievements', await deps.remote.uploadUserAchievements(logros), resultado);
+    }
+
     return resultado;
   }
 

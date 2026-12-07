@@ -218,14 +218,14 @@ describe('[US-01.3] dashboard del organizador', () => {
     expect(screen.getByText('68% ocupado · Verde')).toBeOnTheScreen();
   });
 
-  it('[US-07.1] lista los eventos programados y marca los pendientes de sincronizar', async () => {
+  it('[US-07.1] lista eventos semilla sin marcarlos como pendientes de subida', async () => {
     organizarEventosSemilla(temp.sqlite);
     await renderLoaded();
 
     // «Presentación Your Way» también es el evento activo de la tarjeta superior.
     await waitFor(() => expect(screen.getAllByText('Presentación Your Way').length).toBeGreaterThan(0));
     expect(screen.getByText('Taller de Networking')).toBeOnTheScreen();
-    expect(screen.getAllByText('Pendiente de sincronizar')).toHaveLength(2);
+    expect(screen.queryByText('Pendiente de sincronizar')).toBeNull();
   });
 
   it('[US-07.1] muestra la hora de la última sincronización', async () => {

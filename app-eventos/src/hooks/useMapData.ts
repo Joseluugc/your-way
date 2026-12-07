@@ -47,6 +47,8 @@ export function useMapData() {
     syncStatus: 'idle',
   });
   const [activeEventId, setActiveEventId] = useState<string | null>(null);
+  const syncUserId = perfil?.id ?? null;
+  const esOrganizador = perfil?.rol === 'ADMIN';
   const handleCapacityAlertError = useCallback((alertError: unknown) => {
     setState((current) => ({
       ...current,
@@ -187,6 +189,9 @@ export function useMapData() {
               conSesion,
               undefined,
               activeEventId,
+              syncUserId
+                ? { userId: syncUserId, esOrganizador }
+                : undefined,
             ),
           );
       })
@@ -218,7 +223,7 @@ export function useMapData() {
     return () => {
       active = false;
     };
-  }, [database, isOnline, syncVersion, state.eventsLoaded, activeEventId]);
+  }, [database, isOnline, syncVersion, state.eventsLoaded, activeEventId, syncUserId, esOrganizador]);
 
   useEffect(() => {
     if (!isOnline || typeof supabase.channel !== 'function') {

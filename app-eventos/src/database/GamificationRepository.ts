@@ -8,7 +8,6 @@ import type {
   RemoteStandRankingRow,
   SyncableGamificationTable,
 } from '../domain/gamification/ports.ts';
-import type { StarRating } from '../domain/gamification/events.ts';
 import type { EventAchievement, OrigenLogro } from '../domain/gamification/logrosEvento.ts';
 import {
   DEFAULT_ROULETTE_WEIGHTS,
@@ -19,6 +18,7 @@ import {
   type AttendeeFaction,
   type GamificationConfig,
   type PassportStamp,
+  type PendingStandRating,
   type RouletteReward,
   type RouletteSpin,
   type RouletteWeights,
@@ -60,14 +60,6 @@ interface StampRow {
   applied_multiplier: number;
   trivia_result: TriviaResult;
   trivia_answered_at: string | null;
-}
-
-interface RatingRow {
-  id: string;
-  user_id: string;
-  stand_id: string;
-  stars: StarRating;
-  created_at: string;
 }
 
 interface XpRow {
@@ -119,7 +111,6 @@ interface ConfigRow {
 
 const STAMP_COLUMNS = `id, user_id, stand_id, evento_id, scanned_at, zone_level_at_scan,
   applied_multiplier, trivia_result, trivia_answered_at`;
-const RATING_COLUMNS = 'id, user_id, stand_id, stars, created_at';
 const XP_COLUMNS = `id, user_id, faction_id, evento_id, source_type, reference_id,
   base_xp, multiplier, final_xp, created_at`;
 const ACHIEVEMENT_COLUMNS = 'id, user_id, evento_id, code, achievement_id, unlocked_at';
@@ -356,9 +347,13 @@ export class GamificationRepository implements GamificationRepositoryPort {
     return rows.map(toStamp);
   }
 
-  listPendingRatings(): Promise<StandRating[]> {
-    return this.database.getAllAsync<RatingRow>(
-      `SELECT ${RATING_COLUMNS} FROM stand_ratings WHERE synced = 0 ORDER BY created_at, id`,
+  async listPendingRatings(): Promise<PendingStandRating[]> {
+    return this.database.getAllAsync<PendingStandRating>(
+      `SELECT r.id, r.user_id, r.stand_id, r.stars, r.created_at, s.evento_id
+       FROM stand_ratings r
+       JOIN stands s ON s.id = r.stand_id
+       WHERE r.synced = 0
+       ORDER BY r.created_at, r.id`,
     );
   }
 

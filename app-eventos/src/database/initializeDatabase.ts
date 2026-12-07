@@ -349,8 +349,8 @@ const MIGRATIONS: string[] = [
     INSERT OR IGNORE INTO eventos (
       id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, updated_at, sync_status
     ) VALUES
-      ('${MAP_SEED_EVENTS[0].id}', '${MAP_SEED_EVENTS[0].titulo}', '${MAP_SEED_EVENTS[0].fecha_inicio}', '${MAP_SEED_EVENTS[0].fecha_fin}', '${MAP_SEED_EVENTS[0].ubicacion}', '${MAP_SEED_EVENTS[0].descripcion}', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'pending'),
-      ('${MAP_SEED_EVENTS[1].id}', '${MAP_SEED_EVENTS[1].titulo}', '${MAP_SEED_EVENTS[1].fecha_inicio}', '${MAP_SEED_EVENTS[1].fecha_fin}', '${MAP_SEED_EVENTS[1].ubicacion}', '${MAP_SEED_EVENTS[1].descripcion}', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'pending');
+      ('${MAP_SEED_EVENTS[0].id}', '${MAP_SEED_EVENTS[0].titulo}', '${MAP_SEED_EVENTS[0].fecha_inicio}', '${MAP_SEED_EVENTS[0].fecha_fin}', '${MAP_SEED_EVENTS[0].ubicacion}', '${MAP_SEED_EVENTS[0].descripcion}', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'synced'),
+      ('${MAP_SEED_EVENTS[1].id}', '${MAP_SEED_EVENTS[1].titulo}', '${MAP_SEED_EVENTS[1].fecha_inicio}', '${MAP_SEED_EVENTS[1].fecha_fin}', '${MAP_SEED_EVENTS[1].ubicacion}', '${MAP_SEED_EVENTS[1].descripcion}', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'synced');
 
     ALTER TABLE stands ADD COLUMN evento_id TEXT REFERENCES eventos(id) ON DELETE SET NULL;
     ALTER TABLE stands ADD COLUMN sync_status TEXT NOT NULL DEFAULT 'SYNCED'
@@ -1054,6 +1054,13 @@ const MIGRATIONS: string[] = [
       CHECK (rechazo IS NULL OR rechazo IN ('PULSERA_DE_OTRO', 'OTRA_PULSERA_ACTIVA', 'NO_PERMITIDA'));
     CREATE INDEX idx_nfc_tags_sync_status ON nfc_tags(sync_status);
   `,
+  // 26: eventos de ejemplo fijos son caché local, nunca cambios propiedad de una cuenta.
+  // Corrige las instalaciones que los dejaron pendientes en las migraciones 1 y 3.
+  `
+    UPDATE eventos SET sync_status = 'synced'
+    WHERE id IN ('${MAP_SEED_EVENTS[0].id}', '${MAP_SEED_EVENTS[1].id}')
+      AND organizador_id IS NULL;
+  `,
 ];
 
 /**
@@ -1113,7 +1120,7 @@ export async function seedBaseMapData(database: SQLiteDatabase): Promise<void> {
         `INSERT OR IGNORE INTO eventos (
            id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, aforo_global,
            aforo_configurado, updated_at, sync_status
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 'pending')`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 'synced')`,
         event.id,
         event.titulo,
         event.fecha_inicio,
@@ -1191,7 +1198,7 @@ export async function seedDevData(database: SQLiteDatabase): Promise<void> {
       `INSERT OR IGNORE INTO eventos (
          id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion, aforo_global,
          aforo_configurado, mapa_path, mapa_local_uri, mapa_sync_status, updated_at, sync_status
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, NULL, 'none', ?, 'pending')`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, NULL, 'none', ?, 'synced')`,
       DEMO_EVENTO.id,
       DEMO_EVENTO.titulo,
       DEMO_EVENTO.fecha_inicio,

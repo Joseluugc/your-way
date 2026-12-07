@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import TarjetaMiPulsera from '../components/TarjetaMiPulsera';
 import type { ContactoGuardado } from '../database/LeadRepository';
+import { vistaContacto } from '../domain/b2b/contacto';
 import type { LeadScanTone } from '../domain/b2b/leadScan';
 import { useContactos } from '../hooks/useContactos';
 
@@ -12,6 +13,7 @@ const COLORS = {
   surface: '#FFFFFF',
   border: '#D6E0DD',
   danger: '#A3261B',
+  link: '#0A5C99',
 };
 
 /** Colores del resultado con contraste WCAG AA (texto ≥ 4,5:1 sobre su fondo). */
@@ -22,13 +24,23 @@ const TONE: Record<LeadScanTone, { background: string; border: string; text: str
 };
 
 /**
- * Contactos B2B (Spec 15, US-15.4): «Lectura networking» lee con el móvil la pulsera de otra
- * persona del evento y guarda su contacto sin conexión. Debajo, los contactos guardados en el
- * evento; su nombre, empresa y LinkedIn llegan con la sincronización.
+ * Contactos B2B (Spec 15): «Lectura networking» (US-15.4) lee con el móvil la pulsera de otra
+ * persona del evento y guarda su contacto sin conexión. Debajo, la lista de contactos del evento
+ * (US-15.5), leída de SQLite: su nombre, empresa y LinkedIn llegan con la sincronización y, hasta
+ * entonces, el contacto aparece como pendiente.
  */
 export default function ContactosScreen() {
-  const { puedeUsar, leyendo, resultado, error, contactos, leerPulsera, cancelar, limpiarResultado } =
-    useContactos();
+  const {
+    puedeUsar,
+    leyendo,
+    resultado,
+    error,
+    contactos,
+    leerPulsera,
+    cancelar,
+    limpiarResultado,
+    abrirLinkedin,
+  } = useContactos();
 
   if (!puedeUsar) {
     return (
@@ -124,30 +136,53 @@ export default function ContactosScreen() {
         {`Tus contactos en este evento (${contactos.length})`}
       </Text>
       {contactos.length === 0 ? (
-        <Text style={styles.text}>Aún no has guardado ningún contacto.</Text>
+        <View style={styles.vacio} testID="contactos-vacio">
+          <Text style={styles.vacioTitulo}>Aún no tienes contactos</Text>
+          <Text style={styles.text}>
+            Pulsa «Lectura networking» y acerca el móvil a la pulsera de otra persona para guardar su contacto.
+          </Text>
+        </View>
       ) : (
-        contactos.map((contacto) => <FilaContacto key={contacto.id} contacto={contacto} />)
+        contactos.map((contacto) => (
+          <FilaContacto key={contacto.id} contacto={contacto} onAbrirLinkedin={abrirLinkedin} />
+        ))
       )}
     </ScrollView>
   );
 }
 
-function FilaContacto({ contacto }: { contacto: ContactoGuardado }) {
-  const nombre = contacto.nombre ?? 'Contacto pendiente de sincronizar';
-  const detalles = [contacto.empresa, contacto.linkedinUrl].filter((valor): valor is string => !!valor);
+function FilaContacto({
+  contacto,
+  onAbrirLinkedin,
+}: {
+  contacto: ContactoGuardado;
+  onAbrirLinkedin: (url: string) => void;
+}) {
+  const vista = vistaContacto(contacto);
+  const nombre = vista.nombre ?? 'Contacto pendiente de sincronizar';
   return (
-    <View
-      accessible
-      accessibilityLabel={[nombre, ...detalles].join('. ')}
-      style={styles.contacto}
-      testID="contacto"
-    >
-      <Text style={[styles.contactoNombre, !contacto.nombre && styles.contactoPendiente]}>{nombre}</Text>
-      {detalles.map((detalle) => (
-        <Text key={detalle} style={styles.contactoDetalle}>
-          {detalle}
-        </Text>
-      ))}
+    <View style={styles.contacto} testID="contacto">
+      {/* Nombre, empresa y LinkedIn sin enlace se leen juntos; el enlace es un elemento aparte. */}
+      <View accessible accessibilityLabel={[nombre, vista.empresa, vista.linkedinTexto].filter(Boolean).join('. ')}>
+        <Text style={[styles.contactoNombre, vista.pendienteDeDatos && styles.contactoPendiente]}>{nombre}</Text>
+        {vista.pendienteDeDatos ? (
+          <Text style={styles.contactoDetalle}>Sus datos llegarán cuando el móvil se sincronice.</Text>
+        ) : null}
+        {vista.empresa ? <Text style={styles.contactoDetalle}>{vista.empresa}</Text> : null}
+        {vista.linkedinTexto ? <Text style={styles.contactoDetalle}>{vista.linkedinTexto}</Text> : null}
+      </View>
+      {vista.linkedinEnlace ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={`Abrir el LinkedIn de ${nombre}`}
+          accessibilityHint="Se abre fuera de la app"
+          onPress={() => onAbrirLinkedin(vista.linkedinEnlace as string)}
+          hitSlop={8}
+          style={styles.enlace}
+        >
+          <Text style={styles.enlaceTexto}>Ver LinkedIn</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -205,4 +240,15 @@ const styles = StyleSheet.create({
   contactoNombre: { fontSize: 16, fontWeight: '600', color: COLORS.text },
   contactoPendiente: { fontWeight: '400', fontStyle: 'italic', color: COLORS.muted },
   contactoDetalle: { fontSize: 15, color: COLORS.muted },
+  enlace: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  enlaceTexto: { fontSize: 16, fontWeight: '600', color: COLORS.link, textDecorationLine: 'underline' },
+  vacio: {
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.border,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 16,
+    gap: 6,
+  },
+  vacioTitulo: { fontSize: 16, fontWeight: '600', color: COLORS.text },
 });

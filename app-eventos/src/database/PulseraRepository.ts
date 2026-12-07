@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { enTransaccion } from './transaccion.ts';
 import { normalizeTagUid } from '../domain/nfc/nfcTag.ts';
 import type {
   EtiquetaActiva,
@@ -91,7 +92,7 @@ export class PulseraRepository
   }
 
   async guardarVinculacion(nueva: NuevaPulsera, ahora: string): Promise<void> {
-    await this.database.withTransactionAsync(async () => {
+    await enTransaccion(this.database, async () => {
       await this.liberarActivas(nueva.userId, nueva.eventoId, ahora);
       await this.database.runAsync(
         `INSERT INTO nfc_tags (
@@ -173,7 +174,7 @@ export class PulseraRepository
       ...filas.filter((fila) => fila.deletedAt !== null),
       ...filas.filter((fila) => fila.deletedAt === null),
     ];
-    await this.database.withTransactionAsync(async () => {
+    await enTransaccion(this.database, async () => {
       for (const fila of ordenadas) {
         const local = await this.database.getFirstAsync<{ sync_status: string }>(
           'SELECT sync_status FROM nfc_tags WHERE id = ?',

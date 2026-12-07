@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { enTransaccion } from './transaccion.ts';
 import type { ClockPort } from '../domain/gamification/ports.ts';
 import type {
   CambiosLogros,
@@ -63,7 +64,7 @@ export class LogroEventoRepository {
   async guardarCambios(cambios: CambiosLogros): Promise<void> {
     if (cambios.guardar.length === 0 && cambios.quitar.length === 0) return;
     const ahora = this.clock.now().toISOString();
-    await this.db.withTransactionAsync(async () => {
+    await enTransaccion(this.db, async () => {
       for (const logro of cambios.guardar) {
         await this.db.runAsync(
           `INSERT INTO event_achievements (

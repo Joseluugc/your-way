@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { enTransaccion } from './transaccion.ts';
 import type { LeadCapturePort, NuevoLead } from '../domain/b2b/leadScan.ts';
 import type {
   ContactoRemoto,
@@ -188,7 +189,7 @@ export class LeadRepository implements LeadSyncLocalPort, LeadCapturePort {
       ...filas.filter((fila) => fila.deletedAt !== null),
       ...filas.filter((fila) => fila.deletedAt === null),
     ];
-    await this.database.withTransactionAsync(async () => {
+    await enTransaccion(this.database, async () => {
       for (const fila of ordenadas) {
         const local = await this.database.getFirstAsync<{ sync_status: string }>(
           'SELECT sync_status FROM leads WHERE id = ?',
@@ -263,7 +264,7 @@ export class LeadRepository implements LeadSyncLocalPort, LeadCapturePort {
     ahora: string,
   ): Promise<number> {
     let actualizados = 0;
-    await this.database.withTransactionAsync(async () => {
+    await enTransaccion(this.database, async () => {
       for (const contacto of contactos) {
         const resultado = await this.database.runAsync(
           `UPDATE leads

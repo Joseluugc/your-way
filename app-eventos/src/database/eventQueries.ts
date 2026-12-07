@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { enTransaccion } from './transaccion.ts';
 import { shouldApplyRemote } from '../domain/sync/mergeRemoteEvento.ts';
 import {
   validarAforoGlobal,
@@ -108,7 +109,7 @@ export async function insertEvent(
   }
 
   try {
-    await db.withTransactionAsync(async () => {
+    await enTransaccion(db, async () => {
       await db.runAsync(
         `INSERT INTO eventos (
            id, titulo, fecha_inicio, fecha_fin, ubicacion, descripcion,
@@ -194,7 +195,7 @@ export async function actualizarConfiguracionEvento(
   }
 
   try {
-    await db.withTransactionAsync(async () => {
+    await enTransaccion(db, async () => {
       const result = await db.runAsync(
         `UPDATE eventos
          SET aforo_global = ?, aforo_configurado = 1, mapa_local_uri = ?,
@@ -474,7 +475,7 @@ export async function markEventoSynced(
 export async function applyRemoteEventos(db: SQLiteDatabase, rows: RemoteEvento[]): Promise<void> {
   if (rows.length === 0) return;
 
-  await db.withTransactionAsync(async () => {
+  await enTransaccion(db, async () => {
     for (const row of rows) {
       const local = await db.getFirstAsync<{ sync_status: SyncStatus }>(
         'SELECT sync_status FROM eventos WHERE id = ?',

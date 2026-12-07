@@ -243,16 +243,16 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
    - Reconstruir `nfc_tags` y `leads`.
    - Adaptar `demoSeedData.ts` y `NfcTagRepository.findByUid`, que pasa a filtrar por evento activo y por `deleted_at IS NULL`.
    - *Comprobación:* los tests de migración pasan de la versión anterior a la nueva sin perder los puntos fijos. `tests/demoSeed.test.mjs` y `tests/stampScanner.test.mjs` siguen verdes.
-3. **Dominio del registro `p1`.**
-   - Crear `src/domain/nfc/pulseraNdef.ts` con `codificarRegistroPulsera` e `interpretarRegistroPulsera`, que devuelve `{ ok, userId, eventoId } | { ok: false, motivo }`.
+3. **Dominio del registro `p1`** (implementado).
+   - Crear `src/domain/nfc/pulseraNdef.ts` con `codificarRegistroPulsera` e `interpretarRegistroPulsera`, que devuelve `{ ok, userId, eventoId } | { ok: false, motivo }` (`motivo`: `UNKNOWN_RECORD` o `UNSUPPORTED_VERSION`). `buscarRegistroPulsera` lo busca entre los textos NDEF y cada `NfcTagRead` lo trae en `pulsera`.
    - *Comprobación:* los tests de Node cubren un texto válido, mayúsculas en el prefijo, una versión desconocida, UUID inválidos, texto ajeno y la ausencia de datos personales en el resultado.
-4. **Puerto de escritura y adaptadores.**
-   - Crear `NfcWristbandLinker` en `domain/nfc`. Todo ocurre en una sola sesión NFC:
+4. **Puerto de escritura y adaptadores** (implementado; falta la prueba en dispositivo).
+   - `NfcReader.writeWristband(prepare)`, con el flujo en `grabarPulseraEnSesion` (`domain/nfc/escrituraPulsera.ts`) y errores `NfcWriteError` (`UNREADABLE`, `NOT_WRITABLE`, `READ_ONLY`, `NO_SPACE`, `UNKNOWN_RECORD`, `CANCELLED`, `TIMEOUT`, `UNSUPPORTED`, `FAILED`). El estado NDEF se comprueba antes del callback, para no vincular una pulsera que no se puede grabar. Todo ocurre en una sola sesión NFC:
      1. Lee el UID de hardware.
      2. Llama a un callback que devuelve el texto a escribir o un rechazo.
      3. Escribe el registro.
      4. Lo relee para comprobar que se ha escrito.
-   - Adaptadores: `NfcManagerReader`, con `ndefHandler.writeNdefMessage`; el simulado, que ofrece «Pulsera nueva (simulada)» con un UID aleatorio y no escribe nada; y el automático, con la misma regla que `AutoNfcReader`.
+   - Adaptadores: `NfcManagerReader`, con `ndefHandler.writeNdefMessage` (sesión `Ndef`+`NfcA` en Android y `NfcA`+`Ndef` en iOS); el simulado, que ofrece «Pulsera nueva (simulada)» con un UID aleatorio y guarda lo grabado solo en memoria; y el automático, con la misma regla que `AutoNfcReader`. Para la prueba en dispositivo, la PoC `nfc` (solo `__DEV__`) graba el registro propio sin pasar por la RPC.
    - *Comprobación:* tests de dominio del flujo con un adaptador falso (rechazo antes de escribir, fallo al escribir y verificación incorrecta) y prueba en un dispositivo Android y en un iPhone.
 5. **Vinculación y revinculación.**
    - Crear `sync/supabasePulsera.ts` (RPC), `domain/nfc/vincularPulsera.ts`, `hooks/useMiPulsera.ts`, `MiPulseraScreen` con la ruta `pulsera` y el aviso «Vincula tu pulsera» en `PassportScreen`.

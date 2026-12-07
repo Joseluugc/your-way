@@ -140,6 +140,7 @@ test('el lector simulado espera a que se elija una etiqueta y devuelve su uid no
     source: 'SIMULATED',
     techTypes: [],
     ndefTexts: [],
+    pulsera: { ok: false, motivo: 'UNKNOWN_RECORD' },
   });
   assert.equal(reader.isWaiting(), false);
   assert.deepEqual(avisos, [true, false]);

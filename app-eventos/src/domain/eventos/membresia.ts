@@ -13,6 +13,7 @@ export type ResultadoAbrirEvento =
 
 export interface MiembroEvento {
   userId: string;
+  /** Nombre y apellidos (`nombreCompleto`). */
   nombre: string;
   rol: RolEvento;
   /** Para guardar al expositor en el `users` local al asignarlo a un stand (Spec 13). */
@@ -118,3 +119,21 @@ export const MENSAJE_EVENTO_AFORO_COMPLETO =
   'Este evento ha alcanzado su aforo máximo y no admite nuevas incorporaciones';
 export const MENSAJE_EVENTO_EN_PREPARACION = 'El evento aún se está preparando';
 export const MENSAJE_ERROR_MEMBRESIA = 'No se pudo completar la operación. Inténtalo de nuevo.';
+
+/** Minúsculas y sin tildes, para buscar «jose» y encontrar «José». */
+function normalizarBusqueda(texto: string): string {
+  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+/**
+ * Miembros cuyo nombre, apellidos o correo contienen todas las palabras buscadas, sin distinguir
+ * mayúsculas ni tildes. Sin texto, todos.
+ */
+export function filtrarMiembros(miembros: readonly MiembroEvento[], busqueda: string): MiembroEvento[] {
+  const palabras = normalizarBusqueda(busqueda).split(/\s+/).filter(Boolean);
+  if (palabras.length === 0) return [...miembros];
+  return miembros.filter((miembro) => {
+    const texto = normalizarBusqueda(`${miembro.nombre} ${miembro.email ?? ''}`);
+    return palabras.every((palabra) => texto.includes(palabra));
+  });
+}

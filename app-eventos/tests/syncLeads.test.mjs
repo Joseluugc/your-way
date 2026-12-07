@@ -182,8 +182,16 @@ test('bajada: incremental con el cursor leads:<evento>, sin pisar pendientes, y 
       errores: { [id(9)]: { code: '23503', message: 'fk' } },
       filas,
       contactos: [
-        { scannedUserId: BETO, nombre: 'Beto', empresa: 'Beto S.L.', linkedinUrl: 'https://linkedin.com/in/beto' },
-        { scannedUserId: CARMEN, nombre: 'Carmen', empresa: null, linkedinUrl: null },
+        {
+          scannedUserId: BETO,
+          nombre: 'Beto',
+          apellidos: 'Ruiz',
+          empresa: 'Beto S.L.',
+          linkedinUrl: 'https://linkedin.com/in/beto',
+          email: 'beto@acme.es',
+          telefono: '+34600111222',
+        },
+        { scannedUserId: CARMEN, nombre: 'Carmen', apellidos: null, empresa: null, linkedinUrl: null, email: null, telefono: null },
       ],
     });
 
@@ -201,6 +209,10 @@ test('bajada: incremental con el cursor leads:<evento>, sin pisar pendientes, y 
       { id: id(3), scanned_user_id: DANI, deleted_at: '2026-12-07T10:00:01.000000+00:00', sync_status: 'synced', contacto_nombre: null, contacto_empresa: null, contacto_linkedin_url: null },
       { id: id(9), scanned_user_id: DANI, deleted_at: null, sync_status: 'pending', contacto_nombre: null, contacto_empresa: null, contacto_linkedin_url: null },
     ]);
+    assert.deepEqual(
+      { ...sqlite.prepare('SELECT contacto_apellidos, contacto_email, contacto_telefono FROM leads WHERE id = ?').get(id(1)) },
+      { contacto_apellidos: 'Ruiz', contacto_email: 'beto@acme.es', contacto_telefono: '+34600111222' },
+    );
     const cursor = sqlite.prepare('SELECT last_synced_at FROM local_sync_state WHERE scope = ?').get(`leads:${EVENTO}`);
     assert.equal(cursor.last_synced_at, `2026-12-07T10:00:02.000000+00:00|${id(9)}`);
 

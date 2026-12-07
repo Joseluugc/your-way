@@ -11,6 +11,7 @@ import { useAuth } from '../../providers/AuthProvider';
  * UX; la autorización real es RLS.
  * ADMIN y STAFF del evento: Resumen, Mapa y Puertas. ATTENDEE, VIP y EXHIBITOR: Pasaporte, Escáner y
  * Mapa; el EXHIBITOR además Mi stand (Spec 13). Todos los miembros (no el ADMIN): Contactos (Spec 15).
+ * El ADMIN, además, Miembros. Todos: Perfil.
  * El orden de declaración es el orden de la barra (ver `pestanasPorPerfil`).
  */
 export default function TabsLayout() {
@@ -66,11 +67,25 @@ export default function TabsLayout() {
           options={{ title: 'Puertas', tabBarLabel: 'Puertas', tabBarIcon: icono({ ios: 'door.left.hand.open', android: 'door_front', web: 'door_front' }) }}
         />
       </Tabs.Protected>
+      {/* El ADMIN organizador gestiona los miembros de su evento y su rol. */}
+      <Tabs.Protected guard={pestanas.includes('miembros')} redirectTo="/">
+        <Tabs.Screen
+          name="miembros"
+          options={{ title: 'Miembros', tabBarLabel: 'Miembros', tabBarIcon: icono({ ios: 'person.3', android: 'groups', web: 'groups' }) }}
+        />
+      </Tabs.Protected>
       {/* Spec 15 (US-15.4): cualquier miembro del evento guarda contactos leyendo pulseras. */}
       <Tabs.Protected guard={pestanas.includes('contactos')} redirectTo="/">
         <Tabs.Screen
           name="contactos"
           options={{ title: 'Contactos', tabBarLabel: 'Contactos', tabBarIcon: icono({ ios: 'person.2.wave.2', android: 'group', web: 'group' }) }}
+        />
+      </Tabs.Protected>
+      {/* Datos personales: cualquier perfil con pestañas. */}
+      <Tabs.Protected guard={pestanas.includes('perfil')} redirectTo="/">
+        <Tabs.Screen
+          name="perfil"
+          options={{ title: 'Perfil', tabBarLabel: 'Perfil', tabBarIcon: icono({ ios: 'person.crop.circle', android: 'account_circle', web: 'account_circle' }) }}
         />
       </Tabs.Protected>
       {/* Prueba de concepto NFC (Spec 02): solo visible en desarrollo. */}

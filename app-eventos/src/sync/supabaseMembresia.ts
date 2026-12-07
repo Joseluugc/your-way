@@ -8,6 +8,7 @@ import {
   type ResultadoAbrirEvento,
   type ResultadoUnion,
 } from '../domain/eventos/membresia';
+import { nombreCompleto } from '../domain/auth/perfilUsuario';
 import { supabase } from '../lib/supabase';
 
 /**
@@ -41,7 +42,7 @@ export class SupabaseMembresia implements MembresiaRemotePort {
   async listarMiembros(eventoId: string): Promise<MiembroEvento[]> {
     const { data, error } = await supabase
       .from('evento_miembros')
-      .select('user_id, rol, users!inner(name, email)')
+      .select('user_id, rol, users!inner(name, apellidos, email)')
       .eq('evento_id', eventoId)
       .is('deleted_at', null);
     if (error) throw error;
@@ -76,7 +77,7 @@ function aMiembro(fila: { user_id: unknown; rol: unknown; users: unknown }): Mie
   }
   return {
     userId: fila.user_id,
-    nombre,
+    nombre: nombreCompleto(nombre, typeof datos.apellidos === 'string' ? datos.apellidos : null) ?? nombre,
     rol: fila.rol,
     ...(typeof datos.email === 'string' ? { email: datos.email } : {}),
   };

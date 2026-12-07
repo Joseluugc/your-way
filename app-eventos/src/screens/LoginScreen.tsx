@@ -34,6 +34,8 @@ export default function LoginScreen() {
   const { login, register, aviso } = useAuth();
   const [modo, setModo] = useState<Modo>('entrar');
   const [nombre, setNombre] = useState('');
+  const [apellidos, setApellidos] = useState('');
+  const [telefono, setTelefono] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +54,7 @@ export default function LoginScreen() {
   }
 
   function enviar() {
-    void ejecutar(() => (registro ? register(nombre, email, password) : login(email, password)));
+    void ejecutar(() => (registro ? register({ nombre, apellidos, telefono, email, password }) : login(email, password)));
   }
 
   function cambiarModo() {
@@ -89,10 +91,30 @@ export default function LoginScreen() {
                 textContentType="name"
                 accessibilityLabel="Nombre, obligatorio"
               />
+              <Text style={styles.label}>Apellidos</Text>
+              <TextInput
+                style={styles.input}
+                value={apellidos}
+                onChangeText={setApellidos}
+                autoComplete="name-family"
+                textContentType="familyName"
+                accessibilityLabel="Apellidos, obligatorio"
+              />
+              <Text style={styles.label}>Teléfono</Text>
+              <TextInput
+                style={styles.input}
+                value={telefono}
+                onChangeText={setTelefono}
+                autoComplete="tel"
+                keyboardType="phone-pad"
+                textContentType="telephoneNumber"
+                accessibilityLabel="Teléfono, obligatorio"
+                accessibilityHint="De 9 a 15 cifras; puedes empezar por el prefijo con +"
+              />
             </>
           ) : null}
 
-          <Text style={styles.label}>Email</Text>
+          <Text style={styles.label}>Correo</Text>
           <TextInput
             style={styles.input}
             value={email}
@@ -102,7 +124,7 @@ export default function LoginScreen() {
             autoComplete="email"
             keyboardType="email-address"
             textContentType="emailAddress"
-            accessibilityLabel="Email"
+            accessibilityLabel={registro ? "Correo, obligatorio" : "Correo"}
           />
 
           <Text style={styles.label}>Contraseña</Text>

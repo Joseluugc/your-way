@@ -1054,6 +1054,23 @@ const MIGRATIONS: string[] = [
       CHECK (rechazo IS NULL OR rechazo IN ('PULSERA_DE_OTRO', 'OTRA_PULSERA_ACTIVA', 'NO_PERMITIDA'));
     CREATE INDEX idx_nfc_tags_sync_status ON nfc_tags(sync_status);
   `,
+  // Perfil con apellidos y teléfono (0020 remota): `contactos_de_mis_leads` trae además los
+  // apellidos y, si la persona lo comparte, su correo y su teléfono.
+  `
+    ALTER TABLE leads ADD COLUMN contacto_apellidos TEXT;
+    ALTER TABLE leads ADD COLUMN contacto_email TEXT;
+    ALTER TABLE leads ADD COLUMN contacto_telefono TEXT;
+  `,
+  // Leads sin pulsera (`tag_uid`): los del seed local antiguo (`lead-1` y `lead-2`, Carlos → Ana y
+  // Carlos → María) y los capturados antes de la Spec 15. La nº 24 los dejó `synced`, así que
+  // nunca se subían ni recibían datos: salían siempre como «pendientes de sincronizar» e
+  // impedían guardar de nuevo ese contacto («Ya tenías este contacto»). El servidor no admite un
+  // lead sin pulsera (0018) y desde la Spec 15 toda lectura guarda el UID: se retiran.
+  `
+    UPDATE leads
+    SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), sync_status = 'synced'
+    WHERE tag_uid IS NULL AND deleted_at IS NULL;
+  `,
 ];
 
 /**

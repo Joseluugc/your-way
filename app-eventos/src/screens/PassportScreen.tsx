@@ -142,7 +142,19 @@ export default function PassportScreen() {
     <PassportView
       data={data}
       ranking={ranking}
-      aviso={<TarjetaMiPulsera />}
+      aviso={
+        <>
+          {perfil ? (
+            <View style={styles.bienvenida}>
+              <Text style={styles.saludo} accessibilityRole="header">
+                {`Te damos la bienvenida, ${perfil.nombre}`}
+              </Text>
+              {perfil.evento ? <Text style={styles.evento}>{perfil.evento.titulo}</Text> : null}
+            </View>
+          ) : null}
+          <TarjetaMiPulsera />
+        </>
+      }
       pie={<PassportLogros logros={logros} />}
     />
   );
@@ -151,6 +163,9 @@ export default function PassportScreen() {
 const styles = StyleSheet.create({
   contenedor: { flex: 1, backgroundColor: '#FFFFFF' },
   lista: { padding: 10 },
+  bienvenida: { paddingHorizontal: 6, paddingTop: 8, paddingBottom: 4 },
+  saludo: { fontSize: 22, fontWeight: '800', color: '#173A35' },
+  evento: { fontSize: 15, color: '#304A44', marginTop: 2 },
   aviso: { fontSize: 15, color: '#304A44', textAlign: 'center', marginHorizontal: 6, marginVertical: 8 },
   vacio: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
   textoVacio: { fontSize: 16, color: '#304A44', textAlign: 'center' },

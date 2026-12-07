@@ -8,7 +8,8 @@ import { esTextoNulable, filtroDesdeCursor } from './bajadaIncremental';
  * - subir: `INSERT … ON CONFLICT (id) DO NOTHING`. Nunca envía `created_at` ni `updated_at`.
  * - bajar: los leads propios del evento (la RLS solo da los de quien escanea), también los
  *   borrados, ordenados por `(updated_at, id)`.
- * - contactos: nombre siempre; empresa y LinkedIn solo si la persona escaneada los comparte.
+ * - contactos: nombre y apellidos siempre; empresa, LinkedIn, correo y teléfono solo si la persona
+ *   escaneada los comparte (0020). Sin la 0020 la RPC no trae apellidos, correo ni teléfono.
  */
 export const supabaseLeadsRemote: LeadRemotePort = {
   async insertar(lead) {
@@ -101,7 +102,15 @@ function aContactoRemoto(value: unknown): ContactoRemoto | null {
   return {
     scannedUserId: row.scanned_user_id,
     nombre: row.name,
+    apellidos: textoOpcional(row.apellidos),
     empresa: row.company,
     linkedinUrl: row.linkedin_url,
+    email: textoOpcional(row.email),
+    telefono: textoOpcional(row.telefono),
   };
+}
+
+/** Columna de la 0020: falta si el servidor aún tiene la RPC de la 0019. */
+function textoOpcional(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
 }

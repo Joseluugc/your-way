@@ -47,8 +47,12 @@ test('[US-15.5] el LinkedIn solo es un enlace si es https de linkedin.com y ≤ 
   assert.equal(esLinkedinValido(limite + 'a'.repeat(MAX_LINKEDIN_URL - limite.length)), true);
 });
 
+const SIN_DATOS = { nombre: null, apellidos: null, empresa: null, linkedinUrl: null, email: null, telefono: null };
+const VISTA_VACIA = { soloNombre: null, apellidos: null, email: null, telefono: null };
+
 test('[US-15.5] vistaContacto: pendiente sin nombre y LinkedIn no válido como texto', () => {
-  assert.deepEqual(vistaContacto({ nombre: null, empresa: null, linkedinUrl: null }), {
+  assert.deepEqual(vistaContacto(SIN_DATOS), {
+    ...VISTA_VACIA,
     nombre: null,
     empresa: null,
     linkedinEnlace: null,
@@ -56,8 +60,10 @@ test('[US-15.5] vistaContacto: pendiente sin nombre y LinkedIn no válido como t
     pendienteDeDatos: true,
   });
   assert.deepEqual(
-    vistaContacto({ nombre: ' Beto ', empresa: ' Acme ', linkedinUrl: 'https://www.linkedin.com/in/beto ' }),
+    vistaContacto({ ...SIN_DATOS, nombre: ' Beto ', empresa: ' Acme ', linkedinUrl: 'https://www.linkedin.com/in/beto ' }),
     {
+      ...VISTA_VACIA,
+      soloNombre: 'Beto',
       nombre: 'Beto',
       empresa: 'Acme',
       linkedinEnlace: 'https://www.linkedin.com/in/beto',
@@ -65,13 +71,38 @@ test('[US-15.5] vistaContacto: pendiente sin nombre y LinkedIn no válido como t
       pendienteDeDatos: false,
     },
   );
-  assert.deepEqual(vistaContacto({ nombre: 'Beto', empresa: '  ', linkedinUrl: 'linkedin.com/in/beto' }), {
+  assert.deepEqual(vistaContacto({ ...SIN_DATOS, nombre: 'Beto', empresa: '  ', linkedinUrl: 'linkedin.com/in/beto' }), {
+    ...VISTA_VACIA,
+    soloNombre: 'Beto',
     nombre: 'Beto',
     empresa: null,
     linkedinEnlace: null,
     linkedinTexto: 'linkedin.com/in/beto',
     pendienteDeDatos: false,
   });
+});
+
+test('vistaContacto: nombre completo con apellidos, correo y teléfono para la ficha', () => {
+  assert.deepEqual(
+    vistaContacto({
+      ...SIN_DATOS,
+      nombre: ' Beto ',
+      apellidos: ' Ruiz Gil ',
+      email: 'beto@acme.es',
+      telefono: '+34600111222',
+    }),
+    {
+      nombre: 'Beto Ruiz Gil',
+      soloNombre: 'Beto',
+      apellidos: 'Ruiz Gil',
+      empresa: null,
+      email: 'beto@acme.es',
+      telefono: '+34600111222',
+      linkedinEnlace: null,
+      linkedinTexto: null,
+      pendienteDeDatos: false,
+    },
+  );
 });
 
 test('[US-15.5] la lista sale de SQLite: leads activos propios del evento, del más reciente al más antiguo', async () => {

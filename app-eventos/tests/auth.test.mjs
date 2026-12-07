@@ -88,22 +88,22 @@ test('[US-09b.2] un perfil anterior a la Spec 09b o con un evento mal formado se
   assert.equal(parsearPerfil(JSON.stringify({ ...NORA, evento: 'YWDEMO' })), null);
 });
 
-test('[US-09b.1] un ADMIN ve Resumen, Mapa y Puertas (sin Contactos: no es miembro)', () => {
-  assert.deepEqual(pestanasPorPerfil(ELENA), ['index', 'mapa', 'puertas']);
+test('[US-09b.1] un ADMIN ve Resumen, Mapa, Puertas, Miembros y Perfil (sin Contactos: no es miembro)', () => {
+  assert.deepEqual(pestanasPorPerfil(ELENA), ['index', 'mapa', 'puertas', 'miembros', 'perfil']);
 });
 
-test('[US-09b.2][US-15.4] el STAFF del evento ve Resumen, Mapa, Puertas y Contactos', () => {
-  assert.deepEqual(pestanasPorPerfil(conEvento('STAFF')), ['index', 'mapa', 'puertas', 'contactos']);
+test('[US-09b.2][US-15.4] el STAFF del evento ve Resumen, Mapa, Puertas, Contactos y Perfil (sin Miembros)', () => {
+  assert.deepEqual(pestanasPorPerfil(conEvento('STAFF')), ['index', 'mapa', 'puertas', 'contactos', 'perfil']);
 });
 
-test('[US-09b.2][US-15.4] ATTENDEE y VIP del evento ven Pasaporte, Escáner, Mapa y Contactos', () => {
+test('[US-09b.2][US-15.4] ATTENDEE y VIP del evento ven Pasaporte, Escáner, Mapa, Contactos y Perfil', () => {
   for (const rol of ['ATTENDEE', 'VIP']) {
-    assert.deepEqual(pestanasPorPerfil(conEvento(rol)), ['pasaporte', 'escaner', 'mapa', 'contactos']);
+    assert.deepEqual(pestanasPorPerfil(conEvento(rol)), ['pasaporte', 'escaner', 'mapa', 'contactos', 'perfil']);
   }
 });
 
 test('[US-13.1] el EXHIBITOR del evento ve además «Mi stand»', () => {
-  assert.deepEqual(pestanasPorPerfil(conEvento('EXHIBITOR')), ['pasaporte', 'escaner', 'mapa', 'mi-stand', 'contactos']);
+  assert.deepEqual(pestanasPorPerfil(conEvento('EXHIBITOR')), ['pasaporte', 'escaner', 'mapa', 'mi-stand', 'contactos', 'perfil']);
 });
 
 test('[US-09b.2] un USER sin evento no ve ninguna pestaña', () => {

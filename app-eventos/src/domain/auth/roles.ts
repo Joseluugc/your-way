@@ -1,15 +1,27 @@
 import type { PerfilActivo, RolEvento } from './authTypes';
 
 /** Rutas de pestaña de `src/app/(tabs)/`. */
-export type Pestana = 'index' | 'mapa' | 'puertas' | 'pasaporte' | 'escaner' | 'mi-stand' | 'contactos';
+export type Pestana =
+  | 'index'
+  | 'mapa'
+  | 'puertas'
+  | 'miembros'
+  | 'pasaporte'
+  | 'escaner'
+  | 'mi-stand'
+  | 'contactos'
+  | 'perfil';
 
-/** El ADMIN organizador no es miembro de su evento: no lee pulseras ni guarda contactos. */
-const PESTANAS_ORGANIZADOR: readonly Pestana[] = ['index', 'mapa', 'puertas'];
+/**
+ * El ADMIN organizador no es miembro de su evento: no lee pulseras ni guarda contactos. Gestiona
+ * los miembros en su propia pestaña. Todos los perfiles con pestañas tienen «Perfil» al final.
+ */
+const PESTANAS_ORGANIZADOR: readonly Pestana[] = ['index', 'mapa', 'puertas', 'miembros', 'perfil'];
 /** Spec 15 (US-15.4): cualquier miembro del evento guarda contactos leyendo pulseras. */
-const PESTANAS_STAFF: readonly Pestana[] = [...PESTANAS_ORGANIZADOR, 'contactos'];
-const PESTANAS_ASISTENTE: readonly Pestana[] = ['pasaporte', 'escaner', 'mapa', 'contactos'];
+const PESTANAS_STAFF: readonly Pestana[] = ['index', 'mapa', 'puertas', 'contactos', 'perfil'];
+const PESTANAS_ASISTENTE: readonly Pestana[] = ['pasaporte', 'escaner', 'mapa', 'contactos', 'perfil'];
 /** Spec 13: el EXHIBITOR configura el reto de sus stands en «Mi stand». */
-const PESTANAS_EXPOSITOR: readonly Pestana[] = ['pasaporte', 'escaner', 'mapa', 'mi-stand', 'contactos'];
+const PESTANAS_EXPOSITOR: readonly Pestana[] = ['pasaporte', 'escaner', 'mapa', 'mi-stand', 'contactos', 'perfil'];
 
 /**
  * ¿Puede editar el evento del perfil (estands, y en las Specs 11 y 12 salas, logros y premios)?
@@ -27,8 +39,10 @@ function esRolStaff(rol: RolEvento | undefined): boolean {
 
 /**
  * Pestañas visibles según el perfil (Spec 09b). Es solo UX: la autorización real la impone RLS.
- * - `ADMIN`: Resumen, Mapa y Puertas. `STAFF` del evento: además, Contactos (Spec 15).
+ * - `ADMIN`: Resumen, Mapa, Puertas y Miembros. `STAFF` del evento: Resumen, Mapa, Puertas y
+ *   Contactos (Spec 15).
  * - `ATTENDEE` y `VIP` del evento: Pasaporte, Escáner, Mapa y Contactos.
+ * - Todos los anteriores: Perfil.
  * - `EXHIBITOR` del evento: además, «Mi stand» (Spec 13), tenga o no stands asignados.
  * - `USER` sin evento: ninguna (solo la pantalla "Unirse a un evento").
  */

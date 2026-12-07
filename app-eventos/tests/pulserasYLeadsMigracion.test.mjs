@@ -119,7 +119,8 @@ test('[Spec 15] si dos etiquetas activas tenían el mismo UID en el evento, se c
 
 test('[Spec 15] los leads antiguos conservan sus filas, con el evento de quien escaneó', async () => {
   await conBaseAnterior(async ({ sqlite, database }) => {
-    await runMigrations(database);
+    // Hasta la migración 24 (la siguiente que toca `leads` retira los que no tienen pulsera).
+    await runMigrations(database, VERSION_ANTERIOR + 1);
 
     const filas = sqlite.prepare('SELECT id, evento_id, tag_uid, deleted_at FROM leads ORDER BY id').all();
     assert.equal(filas.length, 3);
@@ -181,5 +182,28 @@ test('[Spec 15] el mismo contacto solo se guarda una vez por evento', async () =
       .prepare('SELECT sync_status, contacto_nombre FROM leads WHERE id = ?')
       .get('e1500000-0000-4000-8000-000000000701');
     assert.deepEqual({ ...nuevo }, { sync_status: 'pending', contacto_nombre: null });
+  });
+});
+
+test('los leads activos sin pulsera (seed antiguo, anteriores a la Spec 15) se retiran', async () => {
+  await conBaseAnterior(async ({ sqlite, database }) => {
+    await runMigrations(database, VERSION_ANTERIOR + 1);
+    // Uno capturado ya con la Spec 15 (con UID), pendiente de subir.
+    lead(sqlite, 'e1500000-0000-4000-8000-000000000504', EVENTO, LUIS, ANA);
+    await runMigrations(database);
+
+    const activos = sqlite
+      .prepare('SELECT id, sync_status FROM leads WHERE deleted_at IS NULL ORDER BY id')
+      .all()
+      .map((fila) => ({ ...fila }));
+    assert.deepEqual(activos, [{ id: 'e1500000-0000-4000-8000-000000000504', sync_status: 'pending' }]);
+    // Retirados ahora (la 502 ya la retiró la nº 24, por repetida): no se intentan subir.
+    const retirados = sqlite
+      .prepare(
+        `SELECT sync_status FROM leads
+         WHERE id IN ('e1500000-0000-4000-8000-000000000501', 'e1500000-0000-4000-8000-000000000503')`,
+      )
+      .all();
+    assert.deepEqual(retirados.map((fila) => fila.sync_status), ['synced', 'synced']);
   });
 });

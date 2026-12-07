@@ -386,17 +386,17 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
 
 **Criterios de Aceptación (Definition of Done):**
 
-- [ ] `readWristband` (`domain/b2b/doorAccess.ts`) sigue estos pasos:
-  1. Lee la etiqueta.
-  2. Si no hay registro `p1`, devuelve `NOT_A_WRISTBAND` cuando el UID es un punto fijo en local, y `UNLINKED_WRISTBAND` en otro caso.
-  3. Si el `evento_id` del registro no es el evento activo, devuelve `OTHER_EVENT`.
-  4. Busca en el `nfc_tags` local una pulsera activa del evento con ese UID de hardware y el mismo `user_id` del registro. Si no existe, devuelve `UNKNOWN_WRISTBAND`, con el mensaje «Pulsera no reconocida: puede estar sustituida o sin sincronizar».
-  5. Lee a la persona con `DoorUserLookupPort.findUserById`.
-- [ ] El permiso se valida con `validateZoneAccess` y el rol del `users` local (el rol en el evento). La pulsera nunca aporta el rol.
-- [ ] Una pulsera regrabada con el `user_id` de otra persona se rechaza, porque su UID no está vinculado a ese `user_id`.
-- [ ] Sin UID de hardware, la lectura se rechaza (`READ_FAILED`, `UNREADABLE`).
-- [ ] `SalidaPremioScreen` usa el mismo `readWristband` y hereda estas reglas.
-- [ ] `describeDoorResult` da un texto, un color y un anuncio propios a `UNLINKED_WRISTBAND` y a `OTHER_EVENT`. El resto de resultados de la US-5.2 no cambia.
+- [x] `readWristband(deps, eventoId)` (`domain/b2b/doorAccess.ts`) sigue estos pasos:
+  1. Lee la etiqueta. Si el UID es un punto fijo del evento en local, devuelve `NOT_A_WRISTBAND`.
+  2. Sin UID de hardware, devuelve `READ_FAILED` (`UNREADABLE`).
+  3. Con registro `p1`: si su `evento_id` no es el evento activo, devuelve `OTHER_EVENT`; si en el `nfc_tags` local ese UID no es la pulsera activa del evento del mismo `user_id`, devuelve `UNKNOWN_WRISTBAND` («Pulsera no reconocida: puede estar sustituida o sin sincronizar»).
+  4. Sin registro `p1` (pulseras demo del seed), la persona se resuelve por el UID en el `nfc_tags` local del evento, como antes de esta spec (decisión del 2026-12-07); si no hay pulsera con ese UID, devuelve `UNLINKED_WRISTBAND`.
+  5. Lee a la persona con `DoorUserLookupPort.findUserById`. Si no está, `UNKNOWN_WRISTBAND`; si su `users.evento_id` no es el evento (la sincronización lo deja a `NULL` al dejar de ser miembro activo), `NOT_A_MEMBER`.
+- [x] El permiso se valida con `validateZoneAccess` y el rol del `users` local (el rol en el evento). La pulsera nunca aporta el rol.
+- [x] Una pulsera regrabada con el `user_id` de otra persona se rechaza, porque su UID no está vinculado a ese `user_id`.
+- [x] Sin UID de hardware, la lectura se rechaza (`READ_FAILED`, `UNREADABLE`).
+- [x] `SalidaPremioScreen` usa el mismo `readWristband` y hereda estas reglas.
+- [x] `describeDoorResult` da un texto, un color y un anuncio propios a `UNLINKED_WRISTBAND`, `OTHER_EVENT` y `NOT_A_MEMBER`. El resto de resultados de la US-5.2 no cambia.
 - [ ] Todo funciona en modo avión con lo que bajó la última sincronización (US-15.7).
 
 ### [US-15.7] Tener en el móvil las pulseras y los miembros del evento (TASK por asignar)

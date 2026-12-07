@@ -1,16 +1,23 @@
 // app-eventos/src/domain/b2b/doorAccess.ts
 import type { ZoneEntryRegistered } from '../gamification/events.ts';
 import type { HapticPattern, NfcReadResult } from '../nfc/nfcFeedback.ts';
-import { NfcReadError, type NfcReader, type NfcReadFailureReason } from '../nfc/nfcReader.ts';
-import { resolveTagUid, type NfcTagLookupPort } from '../nfc/nfcTag.ts';
+import { NfcReadError, type NfcReader, type NfcReadFailureReason, type NfcTagRead } from '../nfc/nfcReader.ts';
+import { normalizeTagUid } from '../nfc/nfcTag.ts';
+import type { EtiquetaActiva } from '../nfc/vincularPulsera.ts';
 import type { AccessAction, UserRole, UUID } from '../map/mapTypes';
 import { AccessSequenceError } from './accessLog.ts';
 import { validateZoneAccess } from './accessValidator.ts';
 
 /**
- * Control de accesos en puerta (Spec 05, US-5.2; TASK-25).
+ * Control de accesos en puerta (Spec 05, US-5.2; TASK-25; Spec 15, US-15.6).
  * Lógica pura: lee la pulsera, identifica a la persona, valida su rol contra la zona
  * y registra la entrada o la salida. No depende de React Native ni de Expo.
+ *
+ * La persona sale del registro NDEF `p1` de la pulsera (`yourway:p1:<user_id>:<evento_id>`), pero
+ * solo se acepta si en el `nfc_tags` local ese UID de hardware es la pulsera activa de esa misma
+ * persona en el evento: una pulsera regrabada, sustituida o liberada no da acceso. El rol sale
+ * siempre del `users` local (el rol en el evento), nunca de la pulsera. Sin registro `p1` (las
+ * pulseras demo del seed), la persona se resuelve por el UID en `nfc_tags`, como hasta ahora.
  */
 
 /** Zona en la que el staff hace el control. */
@@ -27,9 +34,21 @@ export interface DoorUser {
     role: UserRole;
 }
 
-/** Puerto para consultar a la persona de una pulsera. */
+/** Persona tal y como está en el `users` local. */
+export interface DoorUserRecord extends DoorUser {
+    /** Evento del que es miembro activo según la última sincronización; `null` si ya no lo es. */
+    eventoId: UUID | null;
+}
+
+/** Puerto para consultar a la persona de una pulsera. Lo implementa `DoorUserRepository`. */
 export interface DoorUserLookupPort {
-    findUserById(userId: UUID): Promise<DoorUser | null>;
+    findUserById(userId: UUID): Promise<DoorUserRecord | null>;
+}
+
+/** Etiquetas activas del evento en el `nfc_tags` local. Lo implementa `PulseraRepository`. */
+export interface DoorTagLookupPort {
+    /** Etiqueta activa del evento con ese UID (comparado normalizado), o `null`. */
+    buscarEtiquetaActiva(eventoId: string, uid: string): Promise<EtiquetaActiva | null>;
 }
 
 /** Puerto para registrar entradas y salidas. Lo implementa `AccessLogRepository`. */
@@ -41,7 +60,7 @@ export interface AccessLogWriterPort {
 
 export interface DoorAccessDependencies {
     reader: NfcReader;
-    tags: NfcTagLookupPort;
+    tags: DoorTagLookupPort;
     users: DoorUserLookupPort;
     accessLogs: AccessLogWriterPort;
     /**
@@ -62,54 +81,104 @@ export type DoorAccessResult =
     | { kind: 'ALREADY_INSIDE'; user: DoorUser }
     /** Intenta salir sin que conste su entrada. */
     | { kind: 'NOT_INSIDE'; user: DoorUser }
-    /** La etiqueta no es una pulsera de asistente (estand, punto de control...). */
+    /** La etiqueta es un punto fijo del evento (estand o sala), no una pulsera. */
     | { kind: 'NOT_A_WRISTBAND' }
-    /** Etiqueta desconocida, con uid inválido o pulsera sin persona asociada. */
+    /** Sin registro `p1` ni pulsera con ese UID en el evento. */
+    | { kind: 'UNLINKED_WRISTBAND' }
+    /** El registro `p1` es de otro evento. */
+    | { kind: 'OTHER_EVENT' }
+    /**
+     * El UID no es en local la pulsera activa de la persona del registro (regrabada, sustituida,
+     * liberada o vinculada después de la última sincronización), o la persona no está en el móvil.
+     */
     | { kind: 'UNKNOWN_WRISTBAND' }
+    /** La pulsera es de una persona que ya no es miembro activo del evento. */
+    | { kind: 'NOT_A_MEMBER'; user: DoorUser }
     /** El staff canceló la lectura. */
     | { kind: 'CANCELLED' }
-    /** No se pudo leer la etiqueta. */
+    /** No se pudo leer la etiqueta (o no dio UID de hardware). */
     | { kind: 'READ_FAILED'; reason: NfcReadFailureReason };
 
 /** Resultado de leer una pulsera: la persona o por qué no se pudo identificar. */
 export type WristbandReadResult =
     | { kind: 'WRISTBAND'; user: DoorUser }
-    | Extract<DoorAccessResult, { kind: 'NOT_A_WRISTBAND' | 'UNKNOWN_WRISTBAND' | 'CANCELLED' | 'READ_FAILED' }>;
+    | Extract<
+          DoorAccessResult,
+          {
+              kind:
+                  | 'NOT_A_WRISTBAND'
+                  | 'UNLINKED_WRISTBAND'
+                  | 'OTHER_EVENT'
+                  | 'UNKNOWN_WRISTBAND'
+                  | 'NOT_A_MEMBER'
+                  | 'CANCELLED'
+                  | 'READ_FAILED';
+          }
+      >;
+
+/** ¿Es `userId` la persona de `etiqueta`? Los UUID se comparan sin distinguir mayúsculas. */
+function esPulseraDe(etiqueta: EtiquetaActiva | null, userId: string): boolean {
+    return etiqueta?.type === 'USER_WRISTBAND' && etiqueta.userId?.toLowerCase() === userId.toLowerCase();
+}
 
 /**
- * Lee una etiqueta e identifica a la persona de la pulsera. La usan el control de puertas y el
- * escaneo de salida de premios (Spec 12, US-12.7).
+ * Lee una etiqueta e identifica a la persona de la pulsera en el evento `eventoId`. Solo usa la
+ * base local: funciona sin conexión con lo que bajó la última sincronización. La usan el control
+ * de puertas y el escaneo de salida de premios (Spec 12, US-12.7).
  */
 export async function readWristband(
     deps: Pick<DoorAccessDependencies, 'reader' | 'tags' | 'users'>,
+    eventoId: UUID,
 ): Promise<WristbandReadResult> {
-    let uid: string;
+    let read: NfcTagRead;
     try {
-        uid = (await deps.reader.readTag()).uid;
+        read = await deps.reader.readTag();
     } catch (error) {
         const reason: NfcReadFailureReason = error instanceof NfcReadError ? error.reason : 'FAILED';
         return reason === 'CANCELLED' ? { kind: 'CANCELLED' } : { kind: 'READ_FAILED', reason };
     }
 
-    const resolution = await resolveTagUid(uid, deps.tags);
-    if (!resolution.ok) {
-        return { kind: 'UNKNOWN_WRISTBAND' };
-    }
-    if (resolution.tag.type !== 'USER_WRISTBAND') {
+    const etiqueta = await deps.tags.buscarEtiquetaActiva(eventoId, read.uid);
+    if (etiqueta && etiqueta.type !== 'USER_WRISTBAND') {
         return { kind: 'NOT_A_WRISTBAND' };
     }
+    // La identidad física es el UID de hardware: un uid sacado de un texto NDEF se puede copiar.
+    const uid = read.source === 'NDEF' ? null : normalizeTagUid(read.uid);
+    if (!uid) {
+        return { kind: 'READ_FAILED', reason: 'UNREADABLE' };
+    }
 
-    const user = await deps.users.findUserById(resolution.tag.userId);
-    return user ? { kind: 'WRISTBAND', user } : { kind: 'UNKNOWN_WRISTBAND' };
+    let userId: string;
+    if (read.pulsera.ok) {
+        if (read.pulsera.eventoId !== eventoId.toLowerCase()) return { kind: 'OTHER_EVENT' };
+        if (!esPulseraDe(etiqueta, read.pulsera.userId)) return { kind: 'UNKNOWN_WRISTBAND' };
+        userId = read.pulsera.userId;
+    } else if (etiqueta?.userId) {
+        // Sin registro `p1` (pulseras demo del seed): la persona sale del `nfc_tags` local.
+        userId = etiqueta.userId;
+    } else {
+        return { kind: 'UNLINKED_WRISTBAND' };
+    }
+
+    const persona = await deps.users.findUserById(userId);
+    if (!persona) {
+        return { kind: 'UNKNOWN_WRISTBAND' };
+    }
+    const user: DoorUser = { id: persona.id, name: persona.name, role: persona.role };
+    if (persona.eventoId?.toLowerCase() !== eventoId.toLowerCase()) {
+        return { kind: 'NOT_A_MEMBER', user };
+    }
+    return { kind: 'WRISTBAND', user };
 }
 
 /** Lee una pulsera y procesa la entrada o la salida en la zona indicada. */
 export async function processDoorScan(
     deps: DoorAccessDependencies,
+    eventoId: UUID,
     zone: DoorZone,
     action: AccessAction,
 ): Promise<DoorAccessResult> {
-    const lectura = await readWristband(deps);
+    const lectura = await readWristband(deps, eventoId);
     if (lectura.kind !== 'WRISTBAND') {
         return lectura;
     }
@@ -189,8 +258,14 @@ export function describeDoorResult(result: DoorAccessResult, zoneName: string): 
             return view('warning', 'No consta su entrada', `No consta que ${result.user.name} haya entrado en ${zoneName}. No se registra la salida.`, null);
         case 'NOT_A_WRISTBAND':
             return view('warning', 'No es una pulsera', 'Has escaneado un estand o un punto de control. Escanea la pulsera de la persona.', null);
+        case 'UNLINKED_WRISTBAND':
+            return view('warning', 'Pulsera sin vincular', 'Esta pulsera no está vinculada a nadie del evento. La persona puede vincularla en «Mi pulsera».', null);
+        case 'OTHER_EVENT':
+            return view('denied', 'Pulsera de otro evento', `Esta pulsera es de otro evento: no da acceso a ${zoneName}.`, null);
         case 'UNKNOWN_WRISTBAND':
-            return view('warning', 'Pulsera desconocida', 'Esta pulsera no está asociada a ninguna persona del evento.', null);
+            return view('warning', 'Pulsera no reconocida', 'Puede estar sustituida o sin sincronizar. Sincroniza el móvil y vuelve a intentarlo.', null);
+        case 'NOT_A_MEMBER':
+            return view('denied', 'Ya no es miembro', `${result.user.name} ya no es miembro activo del evento: no puede entrar en ${zoneName}.`, null);
         case 'READ_FAILED':
             return view('warning', 'Error de lectura', 'No se pudo leer la pulsera. Acércala de nuevo al móvil.', 'READ_ERROR');
         case 'CANCELLED':

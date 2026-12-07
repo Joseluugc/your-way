@@ -193,32 +193,33 @@ const ANA = { id: 'd1000000-0000-4000-8000-000000000001', name: 'Ana Gómez', ro
 
 function depsLectura({ uid = '04:A1:00:00:00:01', error = null, fila } = {}) {
   return {
-    reader: { readTag: async () => { if (error) throw error; return { uid }; } },
-    tags: {
-      findByUid: async () =>
-        fila === undefined
-          ? { uid, type: 'USER_WRISTBAND', user_id: ANA.id, stand_id: null, zone_id: null }
-          : fila,
+    reader: {
+      readTag: async () => {
+        if (error) throw error;
+        return { uid, source: 'SIMULATED', techTypes: [], ndefTexts: [], pulsera: { ok: false, motivo: 'UNKNOWN_RECORD' } };
+      },
     },
-    users: { findUserById: async (id) => (id === ANA.id ? ANA : null) },
+    // Pulsera demo sin registro p1: se resuelve por el `nfc_tags` local del evento.
+    tags: {
+      buscarEtiquetaActiva: async () => (fila === undefined ? { type: 'USER_WRISTBAND', userId: ANA.id } : fila),
+    },
+    users: { findUserById: async (id) => (id === ANA.id ? { ...ANA, eventoId: EVENTO } : null) },
   };
 }
 
 test('[US-12.7] la salida identifica a la persona de la pulsera o explica por qué no', async () => {
-  assert.deepEqual(await readWristband(depsLectura()), { kind: 'WRISTBAND', user: ANA });
+  assert.deepEqual(await readWristband(depsLectura(), EVENTO), { kind: 'WRISTBAND', user: ANA });
 
-  const estand = await readWristband(
-    depsLectura({ fila: { uid: '04B1', type: 'STAND_POINT', user_id: null, stand_id: 'x', zone_id: null } }),
-  );
+  const estand = await readWristband(depsLectura({ fila: { type: 'STAND_POINT', userId: null } }), EVENTO);
   assert.equal(mensajeLecturaSalida(estand), 'Esa etiqueta no es una pulsera de asistente.');
 
-  const desconocida = await readWristband(depsLectura({ fila: null }));
-  assert.match(mensajeLecturaSalida(desconocida), /Pulsera desconocida/);
+  const desconocida = await readWristband(depsLectura({ fila: null }), EVENTO);
+  assert.match(mensajeLecturaSalida(desconocida), /Pulsera sin vincular/);
 
-  const fallo = await readWristband(depsLectura({ error: new NfcReadError('TIMEOUT', 'x') }));
+  const fallo = await readWristband(depsLectura({ error: new NfcReadError('TIMEOUT', 'x') }), EVENTO);
   assert.match(mensajeLecturaSalida(fallo), /No se pudo leer/);
 
-  const cancelada = await readWristband(depsLectura({ error: new NfcReadError('CANCELLED', 'x') }));
+  const cancelada = await readWristband(depsLectura({ error: new NfcReadError('CANCELLED', 'x') }), EVENTO);
   assert.equal(mensajeLecturaSalida(cancelada), null);
 });
 

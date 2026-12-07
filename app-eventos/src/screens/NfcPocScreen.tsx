@@ -2,7 +2,9 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NfcScanRecord, ScanOutcome } from '../domain/nfc/scanTag';
 import type { ResolvedNfcTag } from '../domain/nfc/nfcTag';
-import { useNfcPoc } from '../hooks/useNfcPoc';
+import type { NfcWriteFailureReason } from '../domain/nfc/nfcReader';
+import { buscarRegistroPulsera } from '../domain/nfc/pulseraNdef';
+import { useNfcPoc, type NfcPocWriteOutcome } from '../hooks/useNfcPoc';
 
 const COLORS = {
   primary: '#167B71',
@@ -48,12 +50,38 @@ function describeFailure(outcome: Extract<ScanOutcome, { ok: false }>): string {
   }
 }
 
+const WRITE_FAILURES: Record<NfcWriteFailureReason, string> = {
+  CANCELLED: 'Grabación cancelada.',
+  TIMEOUT: 'No se ha detectado ninguna pulsera en 30 s.',
+  UNSUPPORTED: 'Este dispositivo no puede escribir NFC.',
+  UNREADABLE: 'La etiqueta no da un UID de hardware válido.',
+  NOT_WRITABLE: 'La etiqueta no admite NDEF (no escribible).',
+  READ_ONLY: 'La etiqueta está protegida contra escritura.',
+  NO_SPACE: 'El registro no cabe en la etiqueta.',
+  UNKNOWN_RECORD: 'Al releer no aparece el registro escrito.',
+  FAILED: 'No se ha podido escribir, vuelve a acercarla.',
+};
+
+function describeWrite(outcome: NfcPocWriteOutcome): string {
+  return outcome.ok
+    ? `Registro grabado y verificado en ${outcome.uid}.`
+    : `${WRITE_FAILURES[outcome.reason]} (${outcome.reason})`;
+}
+
+/** Lo que dice el registro de pulsera `p1`, si la etiqueta lo lleva. */
+function describeWristbandRecord(ndefTexts: string[]): string {
+  const pulsera = buscarRegistroPulsera(ndefTexts);
+  if (pulsera.ok) return `usuario ${pulsera.userId} · evento ${pulsera.eventoId}`;
+  return pulsera.motivo === 'UNSUPPORTED_VERSION' ? 'versión no soportada' : '—';
+}
+
 function ScanDetails({ record }: { record: NfcScanRecord }) {
   return (
     <View style={styles.details}>
       <Text style={styles.detailLine}>UID: {record.uid} ({record.uidSource})</Text>
       <Text style={styles.detailLine}>Tecnologías: {record.techTypes.join(', ') || '—'}</Text>
       <Text style={styles.detailLine}>NDEF: {record.ndefTexts.join(' | ') || '—'}</Text>
+      <Text style={styles.detailLine}>Pulsera p1: {describeWristbandRecord(record.ndefTexts)}</Text>
       <Text style={styles.detailLine}>Resolución local: {record.durationMs} ms</Text>
     </View>
   );
@@ -64,7 +92,9 @@ export default function NfcPocScreen() {
   const outcome = nfc.lastOutcome;
   const unknownUid =
     outcome && !outcome.ok && outcome.reason === 'UNKNOWN_TAG' ? outcome.uid : null;
-  const canScan = nfc.availability === 'READY' && !nfc.scanning;
+  const busy = nfc.scanning || nfc.writing;
+  const canScan = nfc.availability === 'READY' && !busy;
+  const canWrite = canScan && nfc.canWriteOwnWristband;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -132,7 +162,21 @@ export default function NfcPocScreen() {
             {nfc.scanning ? 'Acerca el tag…' : 'Escanear tag'}
           </Text>
         </Pressable>
-        {nfc.scanning && Platform.OS === 'android' && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canWrite }}
+          disabled={!canWrite}
+          style={[styles.secondaryButton, !canWrite && styles.buttonDisabled]}
+          onPress={() => void nfc.writeOwnWristband()}
+        >
+          <Text style={styles.secondaryButtonText}>
+            {nfc.writing ? 'Acerca la pulsera y no la retires…' : 'Grabar mi registro de pulsera'}
+          </Text>
+        </Pressable>
+        {!nfc.canWriteOwnWristband && (
+          <Text style={styles.caption}>Para grabar el registro hace falta un evento activo.</Text>
+        )}
+        {busy && Platform.OS === 'android' && (
           <Pressable
             accessibilityRole="button"
             style={styles.secondaryButton}
@@ -149,6 +193,20 @@ export default function NfcPocScreen() {
               {outcome.ok ? describeTag(outcome.tag) : describeFailure(outcome)}
             </Text>
             {'record' in outcome && <ScanDetails record={outcome.record} />}
+          </View>
+        )}
+
+        {nfc.lastWrite && (
+          <View style={styles.card} accessibilityLiveRegion="polite">
+            <Text style={styles.cardTitle}>Última grabación</Text>
+            <Text
+              style={[styles.body, { color: nfc.lastWrite.ok ? COLORS.success : COLORS.danger }]}
+            >
+              {describeWrite(nfc.lastWrite)}
+            </Text>
+            <Text style={styles.caption}>
+              Prueba del adaptador: no vincula la pulsera en el servidor (US-15.1).
+            </Text>
           </View>
         )}
 

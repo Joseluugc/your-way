@@ -14,6 +14,9 @@ export interface NfcTagOption {
   uid: string;
   type: NfcTagType;
   label: string;
+  /** Solo en pulseras: lo que llevaría su registro NDEF `p1`. */
+  user_id: string | null;
+  evento_id: string | null;
 }
 
 interface ScanRow {
@@ -90,7 +93,8 @@ export class NfcTagRepository implements NfcTagRepositoryPort {
   async listTagOptions(): Promise<NfcTagOption[]> {
     return this.database.getAllAsync<NfcTagOption>(
       `SELECT t.uid, t.type,
-              COALESCE(u.name, s.name, z.name, t.uid) AS label
+              COALESCE(u.name, s.name, z.name, t.uid) AS label,
+              t.user_id, t.evento_id
        FROM nfc_tags AS t
        LEFT JOIN users AS u ON t.type = 'USER_WRISTBAND' AND u.id = t.user_id
        LEFT JOIN stands AS s ON t.type = 'STAND_POINT' AND s.id = t.stand_id

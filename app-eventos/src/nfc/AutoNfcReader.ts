@@ -1,4 +1,11 @@
-import type { NfcAvailability, NfcReader, NfcReaderKind, NfcTagRead } from '../domain/nfc/nfcReader.ts';
+import type {
+  NfcAvailability,
+  NfcReader,
+  NfcReaderKind,
+  NfcTagRead,
+  WristbandWritePlan,
+  WristbandWriteResult,
+} from '../domain/nfc/nfcReader.ts';
 
 /**
  * `NfcReader` que decide en la primera llamada qué adaptador usar (TASK-21):
@@ -11,7 +18,7 @@ import type { NfcAvailability, NfcReader, NfcReaderKind, NfcTagRead } from '../d
 export interface AutoNfcReader extends NfcReader {
   /** Adaptador elegido (espera la elección si todavía no se ha hecho). */
   resolveKind(): Promise<NfcReaderKind>;
-  /** Solo desarrollo: fuerza el simulado aunque haya hardware. Cancela la lectura en curso. */
+  /** Solo desarrollo: fuerza el simulado aunque haya hardware. Cancela la operación en curso. */
   setForceSimulated(force: boolean): Promise<void>;
 }
 
@@ -50,6 +57,11 @@ export function createAutoNfcReader({
     },
     getAvailability: async (): Promise<NfcAvailability> => (await choose()).getAvailability(),
     readTag: async (): Promise<NfcTagRead> => (await choose()).readTag(),
+    async writeWristband<T>(
+      prepare: (uid: string) => Promise<WristbandWritePlan<T>>,
+    ): Promise<WristbandWriteResult<T>> {
+      return (await choose()).writeWristband(prepare);
+    },
     cancel: async () => (await choose()).cancel(),
     openSettings: async () => (await choose()).openSettings(),
     resolveKind: async () => (await choose()).kind,

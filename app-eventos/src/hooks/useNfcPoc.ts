@@ -2,15 +2,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { NfcTagRepository, type UserWithoutWristband } from '../database/NfcTagRepository';
-import type { NfcAvailability } from '../domain/nfc/nfcReader';
+import { NfcWriteError, type NfcAvailability, type NfcWriteFailureReason } from '../domain/nfc/nfcReader';
+import type { RegistroPulsera } from '../domain/nfc/pulseraNdef';
 import { scanTag, type NfcScanRecord, type ScanOutcome } from '../domain/nfc/scanTag';
 import { generateUuidV4 } from '../domain/map/manageStand';
 import { systemClock } from '../lib/systemAdapters';
+import { useAuth } from '../providers/AuthProvider';
 import { useNfcReader } from '../providers/NfcReaderProvider';
+
+/** Resultado de la última grabación de prueba del registro de pulsera (Spec 15). */
+export type NfcPocWriteOutcome =
+  | { ok: true; uid: string; record: RegistroPulsera }
+  | { ok: false; reason: NfcWriteFailureReason; message: string };
 
 export interface NfcPocState {
   availability: NfcAvailability | 'CHECKING';
   scanning: boolean;
+  writing: boolean;
+  lastWrite: NfcPocWriteOutcome | null;
   lastOutcome: ScanOutcome | null;
   history: NfcScanRecord[];
   usersWithoutWristband: UserWithoutWristband[];
@@ -22,10 +31,18 @@ export function useNfcPoc() {
   const database = useSQLiteContext();
   const repository = useMemo(() => new NfcTagRepository(database), [database]);
   const { reader, kind, simulationAvailable, forceSimulated, setForceSimulated } = useNfcReader();
+  const { perfil } = useAuth();
+  /** Registro de la persona con sesión en su evento activo; `null` sin evento (p. ej. `ADMIN`). */
+  const ownRecord = useMemo<RegistroPulsera | null>(
+    () => (perfil?.evento ? { userId: perfil.id, eventoId: perfil.evento.id } : null),
+    [perfil],
+  );
   const mounted = useRef(true);
   const [state, setState] = useState<NfcPocState>({
     availability: 'CHECKING',
     scanning: false,
+    writing: false,
+    lastWrite: null,
     lastOutcome: null,
     history: [],
     usersWithoutWristband: [],
@@ -96,6 +113,40 @@ export function useNfcPoc() {
     }
   }, [reader, repository, refreshData]);
 
+  /**
+   * Solo para probar el adaptador en un dispositivo: graba `yourway:p1:<mi user_id>:<evento>`
+   * sin pedir la vinculación al servidor (eso es la US-15.1) ni tocar `nfc_tags`.
+   */
+  const writeOwnWristband = useCallback(async () => {
+    if (!ownRecord) return;
+    setState((previous) => ({ ...previous, writing: true, error: null, lastWrite: null }));
+    try {
+      const result = await reader.writeWristband(async () => ({
+        write: true,
+        record: ownRecord,
+        value: null,
+      }));
+      if (mounted.current) {
+        setState((previous) => ({
+          ...previous,
+          lastWrite: { ok: true, uid: result.uid, record: ownRecord },
+        }));
+      }
+    } catch (error) {
+      if (mounted.current) {
+        setState((previous) =>
+          error instanceof NfcWriteError
+            ? { ...previous, lastWrite: { ok: false, reason: error.reason, message: error.message } }
+            : { ...previous, error: String(error) },
+        );
+      }
+    } finally {
+      if (mounted.current) {
+        setState((previous) => ({ ...previous, writing: false }));
+      }
+    }
+  }, [reader, ownRecord]);
+
   const linkTestWristband = useCallback(
     async (uid: string, userId: string) => {
       try {
@@ -116,6 +167,8 @@ export function useNfcPoc() {
     forceSimulated,
     setForceSimulated,
     scan,
+    canWriteOwnWristband: ownRecord !== null,
+    writeOwnWristband,
     cancel: () => reader.cancel(),
     openSettings: () => reader.openSettings(),
     linkTestWristband,

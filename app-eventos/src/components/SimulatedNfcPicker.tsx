@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSQLiteContext } from 'expo-sqlite';
 import { NfcTagRepository, type NfcTagOption } from '../database/NfcTagRepository';
 import type { NfcTagType } from '../domain/nfc/nfcTag';
+import { codificarRegistroPulsera, esUuidV4 } from '../domain/nfc/pulseraNdef';
 import type { SimulatedNfcReader } from '../nfc/SimulatedNfcReader';
 
 /** UID que no está en `nfc_tags`, para probar el caso de etiqueta desconocida. */
@@ -24,11 +25,24 @@ const COLORS = {
 };
 
 /**
- * Selector del adaptador NFC simulado (TASK-21): aparece mientras hay una lectura en curso y
- * permite elegir una etiqueta de `nfc_tags` en lugar de acercar una real.
+ * Textos NDEF que tendría la etiqueta: las pulseras vinculadas llevan su registro `p1`
+ * (Spec 15); los puntos fijos se identifican por el UID y no llevan nada.
+ */
+function ndefTextsOf(option: NfcTagOption): string[] {
+  if (option.type !== 'USER_WRISTBAND' || !option.user_id || !option.evento_id) return [];
+  if (!esUuidV4(option.user_id) || !esUuidV4(option.evento_id)) return [];
+  return [codificarRegistroPulsera({ userId: option.user_id, eventoId: option.evento_id })];
+}
+
+/**
+ * Selector del adaptador NFC simulado (TASK-21, Spec 15): aparece mientras hay una lectura o
+ * una grabación en curso y permite elegir una etiqueta de `nfc_tags` en lugar de acercar una
+ * real. Al grabar solo ofrece pulseras: una nueva o una ya vinculada.
  */
 export default function SimulatedNfcPicker({ reader }: { reader: SimulatedNfcReader }) {
   const waiting = useSyncExternalStore(reader.subscribe, reader.isWaiting, reader.isWaiting);
+  const mode = useSyncExternalStore(reader.subscribe, reader.waitingMode, reader.waitingMode);
+  const writing = mode === 'WRITE';
   const database = useSQLiteContext();
   const repository = useMemo(() => new NfcTagRepository(database), [database]);
   const [options, setOptions] = useState<NfcTagOption[]>([]);
@@ -65,10 +79,24 @@ export default function SimulatedNfcPicker({ reader }: { reader: SimulatedNfcRea
           <Text style={styles.title} accessibilityRole="header">
             NFC simulado
           </Text>
-          <Text style={styles.caption}>Elige la etiqueta que quieres «acercar».</Text>
+          <Text style={styles.caption}>
+            {writing
+              ? 'Elige la pulsera en la que quieres grabar el registro.'
+              : 'Elige la etiqueta que quieres «acercar».'}
+          </Text>
           <ScrollView contentContainerStyle={styles.list}>
             {error && <Text style={styles.caption}>No se han podido cargar las etiquetas: {error}</Text>}
-            {SECTIONS.map(({ type, title }) => {
+            {writing && (
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Pulsera sin grabar</Text>
+                <TagButton
+                  label="Pulsera nueva (simulada)"
+                  uid="UID aleatorio"
+                  onPress={() => reader.chooseNewWristband()}
+                />
+              </View>
+            )}
+            {SECTIONS.filter(({ type }) => !writing || type === 'USER_WRISTBAND').map(({ type, title }) => {
               const tags = options.filter((option) => option.type === type);
               if (tags.length === 0) return null;
               return (
@@ -79,20 +107,22 @@ export default function SimulatedNfcPicker({ reader }: { reader: SimulatedNfcRea
                       key={tag.uid}
                       label={tag.label}
                       uid={tag.uid}
-                      onPress={() => reader.choose(tag.uid)}
+                      onPress={() => reader.choose(tag.uid, ndefTextsOf(tag))}
                     />
                   ))}
                 </View>
               );
             })}
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Otros casos</Text>
-              <TagButton
-                label="Etiqueta desconocida"
-                uid={UNKNOWN_UID}
-                onPress={() => reader.choose(UNKNOWN_UID)}
-              />
-            </View>
+            {!writing && (
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Otros casos</Text>
+                <TagButton
+                  label="Etiqueta desconocida"
+                  uid={UNKNOWN_UID}
+                  onPress={() => reader.choose(UNKNOWN_UID)}
+                />
+              </View>
+            )}
           </ScrollView>
           <Pressable
             accessibilityRole="button"

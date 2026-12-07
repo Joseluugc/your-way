@@ -1,0 +1,34 @@
+n,caso,esperado,obtenido,ok
+1,Un miembro lee las pulseras de su evento,OK,OK,true
+2,Quien no es miembro no lee las etiquetas del evento,OK,OK,true
+3,El ADMIN organizador lee las pulseras de su evento,OK,OK,true
+4,Segunda pulsera activa del mismo miembro,23505,23505,true
+5,El miembro libera su pulsera (borrado lógico),OK,OK,true
+6,El miembro vincula su nueva pulsera,OK,OK,true
+7,Vincular una pulsera a otro usuario,42501,42501,true
+8,Vincular en un evento del que no se es miembro,42501,42501,true
+9,"Vincular la pulsera de otro miembro del evento (mismo UID, otro formato)",23505,23505,true
+10,Quien no es miembro vincula una pulsera en el evento,42501,42501,true
+11,La misma pulsera física se vincula en otro evento,OK,OK,true
+12,Cambiar el UID de la propia pulsera,42501,42501,true
+13,Reactivar una pulsera liberada,42501,42501,true
+14,Liberar la pulsera de otro miembro no la cambia,OK,OK,true
+15,DELETE de una pulsera,42501,42501,true
+16,Un ATTENDEE crea un punto de estand,42501,42501,true
+17,El STAFF crea un punto de estand; evento_id lo fija el servidor,OK,OK,true
+18,Un miembro guarda el contacto de otro con su pulsera,OK,42501,false
+19,El mismo contacto otra vez en el evento (otro id),23505,OK,false
+20,Repetir la subida (ON CONFLICT (id) DO NOTHING),OK,42501,false
+21,Crear un lead en nombre de otro (scanner_user_id ajeno),42501,42501,true
+22,Lead con una pulsera que no es del escaneado,42501,42501,true
+23,Lead de alguien que ya no es miembro,42501,42501,true
+24,Guardarse a uno mismo,23514,23514,true
+25,Quien no es miembro guarda un contacto del evento,42501,42501,true
+26,Lead con una pulsera leída después de liberarla,42501,42501,true
+27,Lead con una pulsera leída antes de liberarla,OK,OK,true
+28,Leer los leads de otro miembro,OK,OK,true
+29,Cada miembro lee solo sus leads,OK,OK,true
+30,El STAFF no lee los leads de los miembros,OK,OK,true
+31,El organizador no lee los leads de los miembros,OK,OK,true
+32,UPDATE de un lead,42501,42501,true
+33,DELETE de un lead,42501,42501,true

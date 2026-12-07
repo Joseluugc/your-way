@@ -55,6 +55,8 @@ export interface DemoNfcTag {
   user_id: string | null;
   stand_id: string | null;
   zone_id: string | null;
+  /** Spec 15: evento de la etiqueta (el del estand, la sala o el miembro). */
+  evento_id: string;
 }
 
 /** Evento al que pertenecen los estands de la demo (ya existe en local desde la migración 3). */
@@ -176,6 +178,7 @@ export const DEMO_NFC_TAGS: DemoNfcTag[] = [
     user_id: user.id,
     stand_id: null,
     zone_id: null,
+    evento_id: DEMO_EVENTO.id,
   })),
   ...DEMO_STANDS.map((stand, index) => ({
     id: uuid('d4', 101 + index),
@@ -184,6 +187,7 @@ export const DEMO_NFC_TAGS: DemoNfcTag[] = [
     user_id: null,
     stand_id: stand.id,
     zone_id: null,
+    evento_id: DEMO_EVENTO.id,
   })),
   ...DEMO_ZONES.map((zone, index) => ({
     id: uuid('d4', 201 + index),
@@ -192,6 +196,7 @@ export const DEMO_NFC_TAGS: DemoNfcTag[] = [
     user_id: null,
     stand_id: null,
     zone_id: zone.id,
+    evento_id: DEMO_EVENTO.id,
   })),
 ];
 

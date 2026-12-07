@@ -18,6 +18,7 @@ import {
   DEMO_USERS,
   DEMO_ZONES,
 } from './demoSeedData.ts';
+import { normalizedUidSql } from './nfcUidSql.ts';
 
 export async function initializeDatabase(database: SQLiteDatabase): Promise<void> {
   await database.execAsync(`
@@ -953,6 +954,94 @@ const MIGRATIONS: string[] = [
     UPDATE users SET evento_id = '${DEMO_EVENTO.id}'
       WHERE id IN (${[...DEMO_USERS, ...DEV_USERS_WITHOUT_WRISTBAND].map((user) => `'${user.id}'`).join(', ')});
   `,
+  // 24 (Spec 15; `user_version` 23): pulseras personales y contactos B2B, como la 0018 remota.
+  // `nfc_tags`: evento (el del estand, la sala o el usuario), fechas y borrado lógico; el UID
+  // normalizado deja de ser único global y pasa a serlo por evento entre las etiquetas activas.
+  // `leads`: evento, UID de la pulsera leída (`tag_uid`) y datos de contacto que trae la
+  // sincronización (`contacto_*`); un contacto por pareja y evento. Ambas se reconstruyen sin FK
+  // a `users`: el `users` local no guarda a todos los miembros. Los leads antiguos conservan sus
+  // filas; sin evento ni `tag_uid`, el servidor los rechazará si llegan a subirse. Si ya había
+  // duplicados, se conserva el más antiguo y el resto queda con borrado lógico.
+  `
+    CREATE TABLE nfc_tags_v24 (
+      id TEXT PRIMARY KEY NOT NULL DEFAULT (${SQLITE_UUID_V4}),
+      uid TEXT NOT NULL,
+      type TEXT NOT NULL CHECK (type IN ('USER_WRISTBAND', 'STAND_POINT', 'ZONE_CHECKPOINT')),
+      user_id TEXT,
+      stand_id TEXT REFERENCES stands(id) ON DELETE CASCADE,
+      zone_id TEXT REFERENCES zones(id) ON DELETE CASCADE,
+      evento_id TEXT,
+      created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      updated_at TEXT,
+      deleted_at TEXT
+    );
+
+    INSERT INTO nfc_tags_v24 (id, uid, type, user_id, stand_id, zone_id, evento_id)
+    SELECT t.id, t.uid, t.type, t.user_id, t.stand_id, t.zone_id,
+           CASE t.type
+             WHEN 'STAND_POINT' THEN (SELECT s.evento_id FROM stands AS s WHERE s.id = t.stand_id)
+             WHEN 'ZONE_CHECKPOINT' THEN (SELECT z.evento_id FROM zones AS z WHERE z.id = t.zone_id)
+             ELSE (SELECT u.evento_id FROM users AS u WHERE u.id = t.user_id)
+           END
+    FROM nfc_tags AS t;
+
+    UPDATE nfc_tags_v24 SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    WHERE deleted_at IS NULL AND EXISTS (
+      SELECT 1 FROM nfc_tags_v24 AS o
+      WHERE o.deleted_at IS NULL AND o.rowid < nfc_tags_v24.rowid
+        AND COALESCE(o.evento_id, '') = COALESCE(nfc_tags_v24.evento_id, '')
+        AND ${normalizedUidSql('o.uid')} = ${normalizedUidSql('nfc_tags_v24.uid')}
+    );
+
+    DROP TABLE nfc_tags;
+    ALTER TABLE nfc_tags_v24 RENAME TO nfc_tags;
+    CREATE INDEX idx_nfc_tags_user_id ON nfc_tags(user_id);
+    CREATE INDEX idx_nfc_tags_evento_id ON nfc_tags(evento_id);
+    CREATE UNIQUE INDEX idx_nfc_tags_uid_por_evento
+      ON nfc_tags (COALESCE(evento_id, ''), ${normalizedUidSql('uid')})
+      WHERE deleted_at IS NULL;
+
+    CREATE TABLE leads_v24 (
+      id TEXT PRIMARY KEY NOT NULL,
+      evento_id TEXT,
+      scanner_user_id TEXT,
+      scanned_user_id TEXT,
+      tag_uid TEXT,
+      scanned_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      contacto_nombre TEXT,
+      contacto_empresa TEXT,
+      contacto_linkedin_url TEXT,
+      contacto_actualizado_at TEXT,
+      updated_at TEXT,
+      deleted_at TEXT,
+      sync_status TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('pending', 'synced'))
+    );
+
+    INSERT INTO leads_v24 (
+      id, evento_id, scanner_user_id, scanned_user_id, scanned_at, updated_at, deleted_at, sync_status
+    )
+    SELECT l.id, (SELECT u.evento_id FROM users AS u WHERE u.id = l.scanner_user_id),
+           l.scanner_user_id, l.scanned_user_id, l.scanned_at, l.updated_at, l.deleted_at, l.sync_status
+    FROM leads AS l;
+
+    UPDATE leads_v24 SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    WHERE deleted_at IS NULL AND evento_id IS NOT NULL AND EXISTS (
+      SELECT 1 FROM leads_v24 AS o
+      WHERE o.deleted_at IS NULL AND o.rowid < leads_v24.rowid
+        AND o.evento_id = leads_v24.evento_id
+        AND o.scanner_user_id = leads_v24.scanner_user_id
+        AND o.scanned_user_id = leads_v24.scanned_user_id
+    );
+
+    DROP TABLE leads;
+    ALTER TABLE leads_v24 RENAME TO leads;
+    CREATE INDEX idx_leads_scanned_at ON leads(scanned_at);
+    CREATE INDEX idx_leads_sync_status ON leads(sync_status);
+    CREATE INDEX idx_leads_evento_scanner ON leads(evento_id, scanner_user_id);
+    CREATE UNIQUE INDEX idx_leads_contacto_por_evento
+      ON leads (evento_id, scanner_user_id, scanned_user_id)
+      WHERE deleted_at IS NULL;
+  `,
 ];
 
 /**
@@ -1215,14 +1304,15 @@ export async function seedDevData(database: SQLiteDatabase): Promise<void> {
 
     for (const tag of DEMO_NFC_TAGS) {
       await database.runAsync(
-        `INSERT OR IGNORE INTO nfc_tags (id, uid, type, user_id, stand_id, zone_id)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT OR IGNORE INTO nfc_tags (id, uid, type, user_id, stand_id, zone_id, evento_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
         tag.id,
         tag.uid,
         tag.type,
         tag.user_id,
         tag.stand_id,
         tag.zone_id,
+        tag.evento_id,
       );
     }
 

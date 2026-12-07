@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { NfcScanRecord, NfcTagRepositoryPort } from '../domain/nfc/scanTag.ts';
 import type { NfcTagRow, NfcTagType } from '../domain/nfc/nfcTag.ts';
+import { normalizedUidSql } from './nfcUidSql.ts';
 
 /** Usuario que todavía no tiene pulsera vinculada (para la prueba de concepto). */
 export interface UserWithoutWristband {
@@ -30,7 +31,7 @@ interface ScanRow {
  * `uid` sin separadores y en mayúsculas, igual que `normalizeTagUid`: el seed guarda los UID
  * con `:` (`04:A1:00:00:00:01`) y las pulseras vinculadas desde el móvil, sin ellos.
  */
-const NORMALIZED_UID_SQL = `REPLACE(REPLACE(REPLACE(UPPER(uid), ':', ''), '-', ''), ' ', '')`;
+const NORMALIZED_UID_SQL = normalizedUidSql('uid');
 
 /**
  * Registro de lecturas de la prueba de concepto. Es solo local y de diagnóstico: se crea
@@ -79,7 +80,7 @@ export class NfcTagRepository implements NfcTagRepositoryPort {
   async findByUid(uid: string): Promise<NfcTagRow | null> {
     return this.database.getFirstAsync<NfcTagRow>(
       `SELECT uid, type, user_id, stand_id, zone_id FROM nfc_tags
-       WHERE ${NORMALIZED_UID_SQL} = ?
+       WHERE ${NORMALIZED_UID_SQL} = ? AND deleted_at IS NULL
        LIMIT 1`,
       uid,
     );
@@ -94,6 +95,7 @@ export class NfcTagRepository implements NfcTagRepositoryPort {
        LEFT JOIN users AS u ON t.type = 'USER_WRISTBAND' AND u.id = t.user_id
        LEFT JOIN stands AS s ON t.type = 'STAND_POINT' AND s.id = t.stand_id
        LEFT JOIN zones AS z ON t.type = 'ZONE_CHECKPOINT' AND z.id = t.zone_id
+       WHERE t.deleted_at IS NULL
        ORDER BY CASE t.type
                   WHEN 'USER_WRISTBAND' THEN 0
                   WHEN 'STAND_POINT' THEN 1
@@ -142,22 +144,24 @@ export class NfcTagRepository implements NfcTagRepositoryPort {
     return this.database.getAllAsync<UserWithoutWristband>(
       `SELECT u.id, u.name FROM users AS u
        WHERE NOT EXISTS (
-         SELECT 1 FROM nfc_tags AS t WHERE t.user_id = u.id AND t.type = 'USER_WRISTBAND'
+         SELECT 1 FROM nfc_tags AS t
+         WHERE t.user_id = u.id AND t.type = 'USER_WRISTBAND' AND t.deleted_at IS NULL
        )
        ORDER BY u.name`,
     );
   }
 
   /**
-   * Vincula un tag físico a un usuario como pulsera de prueba. Solo para la
-   * prueba de concepto: la vinculación real (grabación NDEF, verificación y
-   * sincronización) es la US-02.3.
+   * Vincula un tag físico a un usuario como pulsera de prueba, en el evento del usuario. Solo
+   * para la prueba de concepto: la vinculación real (grabación NDEF, verificación y
+   * sincronización) es la US-15.1 de la Spec 15.
    */
   async linkTestWristband(uid: string, userId: string): Promise<void> {
     await this.database.runAsync(
-      `INSERT INTO nfc_tags (uid, type, user_id, stand_id, zone_id)
-       VALUES (?, 'USER_WRISTBAND', ?, NULL, NULL)`,
+      `INSERT INTO nfc_tags (uid, type, user_id, stand_id, zone_id, evento_id)
+       VALUES (?, 'USER_WRISTBAND', ?, NULL, NULL, (SELECT evento_id FROM users WHERE id = ?))`,
       uid,
+      userId,
       userId,
     );
   }

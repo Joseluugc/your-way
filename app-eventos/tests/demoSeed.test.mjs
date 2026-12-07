@@ -167,7 +167,7 @@ test('[US-06.1] una base en versión 4 migra a la versión actual sin perder fil
   }
 });
 
-test('[US-06.1] nfc_tags usa id como clave primaria y uid como clave única', async () => {
+test('[US-06.1] nfc_tags usa id como clave primaria y uid único en cada evento (Spec 15)', async () => {
   const temp = await createVersion4Database();
   try {
     await runInitialize(temp.database, false);
@@ -177,10 +177,15 @@ test('[US-06.1] nfc_tags usa id como clave primaria y uid como clave única', as
       columns.filter((column) => column.pk > 0).map((column) => column.name),
       ['id'],
     );
+    // La pulsera de Ana recibe el evento de Ana (el de su estand) en la migración 24.
+    assert.equal(
+      temp.sqlite.prepare("SELECT evento_id FROM nfc_tags WHERE uid = 'tag-ana'").get().evento_id,
+      EVENTO_ID,
+    );
     assert.throws(() =>
       temp.sqlite.exec(`
-        INSERT INTO nfc_tags (id, uid, type, user_id)
-        VALUES ('d4000000-0000-4000-8000-00000000ffff', 'tag-ana', 'USER_WRISTBAND', '${USER_2}');
+        INSERT INTO nfc_tags (id, uid, type, user_id, evento_id)
+        VALUES ('d4000000-0000-4000-8000-00000000ffff', 'TAG-ANA', 'USER_WRISTBAND', '${USER_2}', '${EVENTO_ID}');
       `),
     );
   } finally {
@@ -258,7 +263,7 @@ test('[US-06.1] el seed local carga exactamente los mismos datos que supabase/se
     );
 
     assert.deepEqual(
-      local('SELECT id, uid, type, user_id, stand_id, zone_id FROM nfc_tags'),
+      local('SELECT id, uid, type, user_id, stand_id, zone_id, evento_id FROM nfc_tags'),
       byId(seedRows('nfc_tags')),
     );
 

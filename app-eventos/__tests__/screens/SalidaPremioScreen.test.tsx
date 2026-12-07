@@ -37,7 +37,19 @@ jest.mock('../../src/hooks/useEventos', () => ({
   }),
 }));
 jest.mock('../../src/providers/NfcReaderProvider', () => ({
-  useNfcReader: () => ({ reader: { readTag: async () => ({ uid: mockUid }), cancel: async () => undefined } }),
+  useNfcReader: () => ({
+    reader: {
+      // Pulsera demo sin registro p1: la salida la resuelve por el `nfc_tags` del evento (Spec 15).
+      readTag: async () => ({
+        uid: mockUid,
+        source: 'SIMULATED',
+        techTypes: [],
+        ndefTexts: [],
+        pulsera: { ok: false, motivo: 'UNKNOWN_RECORD' },
+      }),
+      cancel: async () => undefined,
+    },
+  }),
 }));
 jest.mock('../../src/sync/supabasePremios', () => ({
   premiosRemotos: {
@@ -56,8 +68,8 @@ describe('[US-12.7] escaneo de salida y entrega del premio', () => {
     mockUid = '04:A1:00:00:00:01';
     temp = await createAppDatabase();
     temp.sqlite.exec(`
-      INSERT INTO users (id, name, email, role) VALUES ('${ANA}', 'Ana Gómez', 'ana@t.com', 'ATTENDEE');
-      INSERT INTO nfc_tags (uid, type, user_id) VALUES ('04:A1:00:00:00:01', 'USER_WRISTBAND', '${ANA}');
+      INSERT INTO users (id, name, email, role, evento_id) VALUES ('${ANA}', 'Ana Gómez', 'ana@t.com', 'ATTENDEE', '${EVENTO}');
+      INSERT INTO nfc_tags (uid, type, user_id, evento_id) VALUES ('04:A1:00:00:00:01', 'USER_WRISTBAND', '${ANA}', '${EVENTO}');
     `);
     mockDb = temp.database;
     mockConsultar.mockResolvedValue({
@@ -118,7 +130,7 @@ describe('[US-12.7] escaneo de salida y entrega del premio', () => {
     mockUid = '04:FF:00:00:00:01';
     await render(<SalidaPremioScreen />);
     fireEvent.press(screen.getByRole('button', { name: 'Escanear pulsera' }));
-    expect(await screen.findByText(/Pulsera desconocida/)).toBeOnTheScreen();
+    expect(await screen.findByText(/Pulsera sin vincular/)).toBeOnTheScreen();
   });
 
   it('un asistente no puede usar la pantalla', async () => {

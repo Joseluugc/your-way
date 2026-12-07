@@ -298,8 +298,14 @@ export function mensajeLecturaSalida(lectura: WristbandReadResult): string | nul
       return null;
     case 'NOT_A_WRISTBAND':
       return 'Esa etiqueta no es una pulsera de asistente.';
+    case 'UNLINKED_WRISTBAND':
+      return 'Pulsera sin vincular: no está vinculada a nadie de este evento.';
+    case 'OTHER_EVENT':
+      return 'Esta pulsera es de otro evento.';
     case 'UNKNOWN_WRISTBAND':
-      return 'Pulsera desconocida: no está vinculada a nadie de este evento.';
+      return 'Pulsera no reconocida: puede estar sustituida o sin sincronizar.';
+    case 'NOT_A_MEMBER':
+      return `${lectura.user.name} ya no es miembro activo del evento.`;
     case 'READ_FAILED':
       return 'No se pudo leer la pulsera. Inténtalo de nuevo.';
   }

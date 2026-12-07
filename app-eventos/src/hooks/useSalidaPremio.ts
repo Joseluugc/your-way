@@ -2,7 +2,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { DoorUserRepository } from '../database/DoorUserRepository';
-import { NfcTagRepository } from '../database/NfcTagRepository';
+import { PulseraRepository } from '../database/PulseraRepository';
 import { readWristband, type DoorUser } from '../domain/b2b/doorAccess';
 import { eventosDelPerfil } from '../domain/eventos/eventoActivo';
 import { puedeGestionarEvento } from '../domain/eventos/permisosEvento';
@@ -55,7 +55,7 @@ export function useSalidaPremio() {
   }, []);
 
   const lecturaDeps = useMemo(
-    () => ({ reader, tags: new NfcTagRepository(database), users: new DoorUserRepository(database) }),
+    () => ({ reader, tags: new PulseraRepository(database), users: new DoorUserRepository(database) }),
     [reader, database],
   );
 
@@ -88,14 +88,14 @@ export function useSalidaPremio() {
   );
 
   const escanear = useCallback(async () => {
-    if (!puedeUsar || ocupado) return;
+    if (!puedeUsar || !eventoId || ocupado) return;
     setOcupado('leyendo');
     setPersona(null);
     setConsulta(null);
     setResultado(null);
     setAviso(null);
     try {
-      const lectura = await readWristband(lecturaDeps);
+      const lectura = await readWristband(lecturaDeps, eventoId);
       if (!montado.current) return;
       if (lectura.kind !== 'WRISTBAND') {
         const mensaje = mensajeLecturaSalida(lectura);
@@ -114,7 +114,7 @@ export function useSalidaPremio() {
         setOcupado(null);
       }
     }
-  }, [puedeUsar, ocupado, lecturaDeps, consultar]);
+  }, [puedeUsar, eventoId, ocupado, lecturaDeps, consultar]);
 
   const entregar = useCallback(async () => {
     if (!persona || !eventoId || ocupado) return;

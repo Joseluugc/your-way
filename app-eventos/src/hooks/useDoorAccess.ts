@@ -4,7 +4,7 @@ import { AccessibilityInfo } from 'react-native';
 import { AccessLogRepository } from '../database/AccessLogRepository';
 import { DoorUserRepository } from '../database/DoorUserRepository';
 import { MapRepository } from '../database/MapRepository';
-import { NfcTagRepository } from '../database/NfcTagRepository';
+import { PulseraRepository } from '../database/PulseraRepository';
 import { pestanasPorPerfil } from '../domain/auth/roles';
 import {
     describeDoorResult,
@@ -38,6 +38,8 @@ export function useDoorAccess() {
     const [zones, setZones] = useState<DoorZone[]>([]);
     const [zonesLoaded, setZonesLoaded] = useState(false);
     const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
+    /** Evento de las puertas: las pulseras se validan contra él (Spec 15, US-15.6). */
+    const [eventoId, setEventoId] = useState<string | null>(null);
     const [scanning, setScanning] = useState(false);
     const [result, setResult] = useState<DoorResultView | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -58,8 +60,10 @@ export function useDoorAccess() {
             .getEvents()
             .then((eventos) => eventosDelPerfil(eventos, perfil)[0]?.id ?? null)
             // Igual que el mapa: sin evento del perfil, se usan las zonas guardadas en el móvil.
-            .then((eventId) => repository.getZones(eventId)).then((loaded) => {
+            .then(async (eventId) => ({ eventId, loaded: await repository.getZones(eventId) }))
+            .then(({ eventId, loaded }) => {
                 if (!active) return;
+                setEventoId(eventId);
                 const doorZones = loaded.map(({ id, name, required_role }) => ({ id, name, required_role }));
                 setZones(doorZones);
                 setZonesLoaded(true);
@@ -93,7 +97,7 @@ export function useDoorAccess() {
     const deps = useMemo<DoorAccessDependencies>(
         () => ({
             reader,
-            tags: new NfcTagRepository(database),
+            tags: new PulseraRepository(database),
             users: new DoorUserRepository(database),
             accessLogs: new AccessLogRepository(database),
             // Una entrada válida da los logros de la sala (Spec 12, US-12.5).
@@ -107,11 +111,15 @@ export function useDoorAccess() {
     const scan = useCallback(
         async (action: AccessAction) => {
             if (!canUse || !selectedZone || scanning) return;
+            if (!eventoId) {
+                setError('No hay un evento activo en este móvil: sincroniza y vuelve a intentarlo.');
+                return;
+            }
             setScanning(true);
             setError(null);
             dismiss();
             try {
-                const outcome = await processDoorScan(deps, selectedZone, action);
+                const outcome = await processDoorScan(deps, eventoId, selectedZone, action);
                 const next = describeDoorResult(outcome, selectedZone.name);
                 if (!mounted.current) return;
                 setResult(next);
@@ -130,7 +138,7 @@ export function useDoorAccess() {
                 if (mounted.current) setScanning(false);
             }
         },
-        [canUse, selectedZone, scanning, deps, dismiss, present],
+        [canUse, selectedZone, scanning, eventoId, deps, dismiss, present],
     );
 
     const cancel = useCallback(() => {

@@ -15,6 +15,7 @@ const LUIS = 'f1540000-0000-4000-8000-000000000102';
 const mockLeerPulsera = jest.fn();
 const mockCancelar = jest.fn();
 const mockLimpiarResultado = jest.fn();
+const mockAbrirLinkedin = jest.fn();
 
 function baseState() {
     return {
@@ -26,6 +27,7 @@ function baseState() {
         leerPulsera: mockLeerPulsera,
         cancelar: mockCancelar,
         limpiarResultado: mockLimpiarResultado,
+        abrirLinkedin: mockAbrirLinkedin,
     };
 }
 
@@ -53,7 +55,7 @@ function auditar() {
     return { sinEtiqueta: findUnlabeledInteractive(raiz), contraste: formatContrastIssues(findContrastIssues(raiz)) };
 }
 
-describe('[US-15.4] pantalla de contactos (lectura networking)', () => {
+describe('[US-15.4][US-15.5] pantalla de contactos (lectura networking y lista)', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockState = baseState();
@@ -114,11 +116,17 @@ describe('[US-15.4] pantalla de contactos (lectura networking)', () => {
         expect(screen.getByText('Es tu pulsera')).toBeTruthy();
     });
 
-    it('lista los contactos con los datos que ya han llegado', async () => {
+    it('[US-15.5] lista los contactos con nombre, empresa y enlace a LinkedIn', async () => {
         mockState = {
             ...baseState(),
             contactos: [
-                contacto({ id: 'a', nombre: 'Luis Pérez', empresa: 'Acme', pendiente: false }),
+                contacto({
+                    id: 'a',
+                    nombre: 'Luis Pérez',
+                    empresa: 'Acme',
+                    linkedinUrl: 'https://www.linkedin.com/in/luis',
+                    pendiente: false,
+                }),
                 contacto({ id: 'b' }),
             ],
         };
@@ -128,6 +136,36 @@ describe('[US-15.4] pantalla de contactos (lectura networking)', () => {
         expect(screen.getByText('Luis Pérez')).toBeTruthy();
         expect(screen.getByText('Acme')).toBeTruthy();
         expect(screen.getAllByTestId('contacto')).toHaveLength(2);
+        await fireEvent.press(screen.getByRole('link', { name: 'Abrir el LinkedIn de Luis Pérez' }));
+        expect(mockAbrirLinkedin).toHaveBeenCalledWith('https://www.linkedin.com/in/luis');
+    });
+
+    it('[US-15.5] un contacto sin datos aparece como pendiente de sincronizar', async () => {
+        mockState = { ...baseState(), contactos: [contacto({})] };
+        await render(<ContactosScreen />);
+
+        expect(screen.getByText('Contacto pendiente de sincronizar')).toBeTruthy();
+        expect(screen.getByText('Sus datos llegarán cuando el móvil se sincronice.')).toBeTruthy();
+        expect(screen.queryByRole('link')).toBeNull();
+    });
+
+    it('[US-15.5] un LinkedIn que no pasa la validación se muestra como texto, sin enlace', async () => {
+        mockState = {
+            ...baseState(),
+            contactos: [contacto({ nombre: 'Luis', linkedinUrl: 'https://evil.com/linkedin.com', pendiente: false })],
+        };
+        await render(<ContactosScreen />);
+
+        expect(screen.getByText('https://evil.com/linkedin.com')).toBeTruthy();
+        expect(screen.queryByRole('link')).toBeNull();
+    });
+
+    it('[US-15.5] sin contactos muestra el estado vacío', async () => {
+        await render(<ContactosScreen />);
+
+        expect(screen.getByTestId('contactos-vacio')).toBeTruthy();
+        expect(screen.getByText('Aún no tienes contactos')).toBeTruthy();
+        expect(screen.getByText('Tus contactos en este evento (0)')).toBeTruthy();
     });
 
     it('[US-06.3] pasa la auditoría de etiquetas y contraste en todos los estados', async () => {
@@ -139,7 +177,14 @@ describe('[US-15.4] pantalla de contactos (lectura networking)', () => {
             conResultado({ kind: 'NEW_CONTACT', scannedUserId: LUIS, nombre: 'Luis' }),
             conResultado({ kind: 'OTHER_EVENT' }),
             conResultado({ kind: 'READ_FAILED', reason: 'TIMEOUT' }),
-            { ...baseState(), contactos: [contacto({}), contacto({ id: 'c', nombre: 'Ana', empresa: 'Acme' })] },
+            {
+                ...baseState(),
+                contactos: [
+                    contacto({}),
+                    contacto({ id: 'c', nombre: 'Ana', empresa: 'Acme', linkedinUrl: 'https://linkedin.com/in/ana' }),
+                    contacto({ id: 'd', nombre: 'Eva', linkedinUrl: 'linkedin.com/in/eva' }),
+                ],
+            },
         ];
 
         for (const estado of estados) {

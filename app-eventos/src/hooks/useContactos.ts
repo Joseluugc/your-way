@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import * as Linking from 'expo-linking';
 import { useSQLiteContext } from 'expo-sqlite';
 import { LeadRepository, type ContactoGuardado } from '../database/LeadRepository';
 import { PulseraRepository } from '../database/PulseraRepository';
@@ -10,6 +11,7 @@ import {
   type LeadScanDependencies,
   type LeadScanView,
 } from '../domain/b2b/leadScan';
+import { esLinkedinValido } from '../domain/b2b/contacto';
 import { generateUuidV4 } from '../domain/map/manageStand';
 import { playHaptic } from '../lib/haptics';
 import { systemClock } from '../lib/systemAdapters';
@@ -20,8 +22,11 @@ import { useSync } from '../providers/SyncProvider';
 /**
  * Lectura networking (Spec 15, US-15.4): lee la pulsera de otra persona del evento y guarda su
  * contacto en SQLite, sin red. Tras un contacto nuevo pide una sincronización, que lo sube y trae
- * sus datos si hay conexión; la lista se relee al enfocar la pantalla, tras cada lectura y tras
- * cada sincronización de contactos.
+ * sus datos si hay conexión.
+ *
+ * Lista de contactos (US-15.5): los leads activos del evento leídos de SQLite, así que funciona
+ * sin conexión. Se relee al enfocar la pantalla, tras cada lectura y tras cada sincronización de
+ * contactos. El LinkedIn se abre fuera de la app solo si pasa `esLinkedinValido`.
  */
 export function useContactos() {
   const database = useSQLiteContext();
@@ -123,6 +128,16 @@ export function useContactos() {
 
   const limpiarResultado = useCallback(() => setResultado(null), []);
 
+  const abrirLinkedin = useCallback(async (url: string) => {
+    if (!esLinkedinValido(url)) return;
+    try {
+      await Linking.openURL(url.trim());
+    } catch (fallo) {
+      console.warn('[Contactos] No se pudo abrir el LinkedIn.', fallo);
+      if (montado.current) setError('No se pudo abrir el enlace de LinkedIn.');
+    }
+  }, []);
+
   return {
     /** Solo un miembro con evento activo guarda contactos (el ADMIN no es miembro). */
     puedeUsar: userId !== null && perfil?.rol !== 'ADMIN',
@@ -133,5 +148,6 @@ export function useContactos() {
     leerPulsera,
     cancelar,
     limpiarResultado,
+    abrirLinkedin,
   };
 }

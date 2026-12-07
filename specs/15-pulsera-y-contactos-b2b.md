@@ -356,11 +356,11 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
 
 **Criterios de Aceptación (Definition of Done):**
 
-- [ ] `ContactosScreen` lista los leads activos del evento, del más reciente al más antiguo:
+- [x] `ContactosScreen` lista los leads activos del evento, del más reciente al más antiguo, leídos de SQLite (funciona sin conexión; sin contactos muestra un estado vacío):
   - Muestra `contacto_nombre`.
   - Si el nombre aún no ha llegado, muestra «Contacto pendiente de sincronizar».
   - Si la empresa y el LinkedIn llegaron, también los muestra.
-- [ ] El LinkedIn solo se abre como enlace si cumple la validación de `domain/b2b/contacto.ts` (`https://`, dominio `linkedin.com`, ≤ 255 caracteres). Si no la cumple, se muestra como texto.
+- [x] El LinkedIn solo se abre como enlace, fuera de la app, si cumple la validación de `domain/b2b/contacto.ts` (`https://`, dominio `linkedin.com`, ≤ 255 caracteres). Si no la cumple, se muestra como texto.
 - [ ] `syncLeads` hace, en este orden:
   1. Sube los leads `pending` con `ON CONFLICT (id) DO NOTHING`, sin enviar `updated_at`.
   2. Baja los leads propios del evento de forma incremental, con el cursor `leads:<evento_id>`.

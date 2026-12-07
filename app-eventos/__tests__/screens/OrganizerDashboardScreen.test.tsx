@@ -75,6 +75,11 @@ jest.mock('../../src/sync/supabaseMembresia', () => ({
   },
 }));
 // El editor de premios sube con Supabase; aquí solo importa que se abra.
+// «Mi pulsera» (Spec 15): solo se comprueba quién ve el acceso; la tarjeta tiene sus tests.
+jest.mock('../../src/components/TarjetaMiPulsera', () => {
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return () => <Text>Acceso a Mi pulsera</Text>;
+});
 jest.mock('../../src/components/premios/EditorTramosModal', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
   return { __esModule: true, default: () => <Text>Editor de premios</Text> };
@@ -510,6 +515,18 @@ describe('[US-01.3] dashboard del organizador', () => {
       expect(screen.queryByLabelText('Editar aforo y plano del evento')).toBeNull();
       expect(screen.queryByLabelText('Abrir evento')).toBeNull();
       expect(screen.queryByText('+ Crear Nuevo Evento')).toBeNull();
+    });
+
+    it('[US-15.1] el STAFF del evento ve el acceso a «Mi pulsera»; el ADMIN organizador, no', async () => {
+      crearEventoDeIrene();
+      mockPerfil = STAFF;
+      const { unmount } = await render(<OrganizerDashboardScreen />);
+      expect(await screen.findByText('Acceso a Mi pulsera')).toBeOnTheScreen();
+      await unmount();
+
+      mockPerfil = ADMIN;
+      await renderLoaded();
+      expect(screen.queryByText('Acceso a Mi pulsera')).toBeNull();
     });
 
     it('[US-12.7] el ADMIN organizador y el STAFF del evento abren los premios de salida', async () => {

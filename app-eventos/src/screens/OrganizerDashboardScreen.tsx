@@ -40,6 +40,8 @@ import type { UserRole } from '../database/OrganizerDashboardRepository';
 import CreateEventScreen from './CreateEventScreen'; // Importamos tu formulario
 import { puedeEditarConfiguracionEvento, puedeGestionarEvento } from '../domain/eventos/permisosEvento';
 import EditorTramosModal from '../components/premios/EditorTramosModal';
+import TarjetaMiPulsera from '../components/TarjetaMiPulsera';
+import { puedeVincularPulsera } from '../domain/auth/roles';
 import ValoracionEventoResumen from '../components/ValoracionEventoResumen';
 import {
   etiquetaAccesibleRanking,
@@ -187,6 +189,9 @@ export default function OrganizerDashboardScreen() {
             <Text style={styles.localLabel}>Datos locales</Text>
           </View>
         </View>
+
+        {/* Spec 15: el STAFF también vincula su pulsera (el ADMIN organizador no es miembro). */}
+        {puedeVincularPulsera(perfil ?? null) ? <TarjetaMiPulsera /> : null}
 
         {/* Spec 09b: el evento creado sin conexión choca con otro activo en Supabase. */}
         {conflictoEventoActivo ? (

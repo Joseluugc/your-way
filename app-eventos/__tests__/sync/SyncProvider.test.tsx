@@ -3,18 +3,27 @@ import { Pressable, Text } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SyncProvider, useSync } from '../../src/providers/SyncProvider';
 import { syncEventos } from '../../src/sync/eventosSync';
+import { syncLeadsPendientes } from '../../src/sync/leadsSync';
+import { syncPulserasPendientes } from '../../src/sync/pulserasSync';
 
 let mockNetwork = { isConnected: true, isInternetReachable: true };
 let mockEstado: 'con-sesion' | 'sin-sesion' = 'con-sesion';
+let mockPerfil: { id: string; rol: 'USER' | 'ADMIN'; evento: { id: string } | null } | null = null;
 
 // Como el contexto real, devuelve siempre la misma base (si cambiara, re-sincronizaría en bucle).
 const mockDb = { name: 'db-de-prueba' };
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 jest.mock('expo-network', () => ({ useNetworkState: () => mockNetwork }));
 jest.mock('../../src/sync/eventosSync', () => ({ syncEventos: jest.fn() }));
-jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ estado: mockEstado }) }));
+jest.mock('../../src/sync/pulserasSync', () => ({ syncPulserasPendientes: jest.fn(async () => null) }));
+jest.mock('../../src/sync/leadsSync', () => ({ syncLeadsPendientes: jest.fn(async () => null) }));
+jest.mock('../../src/providers/AuthProvider', () => ({
+  useAuth: () => ({ estado: mockEstado, perfil: mockPerfil }),
+}));
 
 const mockedSync = jest.mocked(syncEventos);
+const mockedPulseras = jest.mocked(syncPulserasPendientes);
+const mockedLeads = jest.mocked(syncLeadsPendientes);
 
 function Consumer() {
   const { requestSync, lastSyncedAt, conflictoEventoActivo } = useSync();
@@ -37,6 +46,7 @@ describe('[US-07.1] [US-07.3] disparadores de la sincronización (SyncProvider)'
     jest.clearAllMocks();
     mockNetwork = { isConnected: true, isInternetReachable: true };
     mockEstado = 'con-sesion';
+    mockPerfil = null;
     mockedSync.mockResolvedValue({ conflictoEventoActivo: false });
   });
 
@@ -107,5 +117,43 @@ describe('[US-07.1] [US-07.3] disparadores de la sincronización (SyncProvider)'
     mockedSync.mockResolvedValue({ conflictoEventoActivo: false });
     await fireEvent.press(screen.getByText('sincronizado'));
     await waitFor(() => expect(screen.queryByText('evento activo en el servidor')).toBeNull());
+  });
+
+  it('[Spec 15] sincroniza pulseras y contactos al montar y al recuperar la conexión', async () => {
+    mockPerfil = { id: 'usuario-1', rol: 'USER', evento: { id: 'evento-1' } };
+    mockNetwork = { isConnected: false, isInternetReachable: false };
+    const view = await render(tree());
+
+    const perfilSync = { id: 'usuario-1', rol: 'USER' as const, eventoId: 'evento-1' };
+    expect(mockedPulseras).toHaveBeenCalledTimes(1);
+    expect(mockedPulseras).toHaveBeenCalledWith(expect.anything(), perfilSync);
+    expect(mockedLeads).toHaveBeenCalledWith(expect.anything(), perfilSync);
+
+    mockNetwork = { isConnected: true, isInternetReachable: true };
+    await view.rerender(tree());
+
+    await waitFor(() => expect(mockedPulseras).toHaveBeenCalledTimes(2));
+    expect(mockedLeads).toHaveBeenCalledTimes(2);
+  });
+
+  it('[Spec 15] sin perfil no sincroniza pulseras ni contactos', async () => {
+    await render(tree());
+
+    expect(mockedSync).toHaveBeenCalledTimes(1);
+    expect(mockedPulseras).not.toHaveBeenCalled();
+    expect(mockedLeads).not.toHaveBeenCalled();
+  });
+
+  it('[Spec 15] un fallo de pulseras o contactos no rompe la app', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockPerfil = { id: 'usuario-1', rol: 'USER', evento: { id: 'evento-1' } };
+    mockedPulseras.mockRejectedValueOnce(new Error('Network request failed'));
+    mockedLeads.mockRejectedValueOnce(new Error('Network request failed'));
+
+    await render(tree());
+
+    await waitFor(() => expect(warn).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('sincronizado')).toBeOnTheScreen();
+    warn.mockRestore();
   });
 });

@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import type { LeadCapturePort, NuevoLead } from '../domain/b2b/leadScan.ts';
 import type {
   ContactoRemoto,
   LeadLocal,
@@ -24,15 +25,120 @@ interface ContactoRow {
   contacto_actualizado_at: string | null;
 }
 
+/** Contacto de la lista de «Contactos»: los datos `contacto_*` llegan con la sincronización. */
+export interface ContactoGuardado {
+  id: string;
+  scannedUserId: string;
+  /** `null` mientras no se haya sincronizado. */
+  nombre: string | null;
+  empresa: string | null;
+  linkedinUrl: string | null;
+  scannedAt: string | null;
+  pendiente: boolean;
+}
+
+interface ContactoGuardadoRow {
+  id: string;
+  scanned_user_id: string;
+  contacto_nombre: string | null;
+  contacto_empresa: string | null;
+  contacto_linkedin_url: string | null;
+  scanned_at: string | null;
+  sync_status: 'pending' | 'synced';
+}
+
 /**
- * Contactos B2B en el `leads` local (Spec 15). Un lead nuevo se guarda aquí como `pending` y
- * `syncLeads` lo sube, baja los del evento y rellena sus datos de contacto.
+ * Contactos B2B en el `leads` local (Spec 15). Un lead nuevo se guarda aquí como `pending`
+ * (`processLeadScan`, US-15.4) y `syncLeads` lo sube, baja los del evento y rellena sus datos de
+ * contacto.
  */
-export class LeadRepository implements LeadSyncLocalPort {
+export class LeadRepository implements LeadSyncLocalPort, LeadCapturePort {
   private readonly database: SQLiteDatabase;
 
   constructor(database: SQLiteDatabase) {
     this.database = database;
+  }
+
+  async existeContacto(eventoId: string, scannerUserId: string, scannedUserId: string): Promise<boolean> {
+    const row = await this.database.getFirstAsync<{ id: string }>(
+      `SELECT id FROM leads
+       WHERE evento_id = ? AND scanner_user_id = ? AND scanned_user_id = ? AND deleted_at IS NULL
+       LIMIT 1`,
+      eventoId,
+      scannerUserId,
+      scannedUserId,
+    );
+    return row !== null;
+  }
+
+  async guardarLeadNuevo(lead: NuevoLead): Promise<boolean> {
+    // Un solo INSERT condicionado: si ya hay un lead activo de la pareja no escribe nada (el
+    // índice `idx_leads_contacto_por_evento` lo garantiza igualmente).
+    const resultado = await this.database.runAsync(
+      `INSERT INTO leads (id, evento_id, scanner_user_id, scanned_user_id, tag_uid, scanned_at, sync_status)
+       SELECT ?, ?, ?, ?, ?, ?, 'pending'
+       WHERE NOT EXISTS (
+         SELECT 1 FROM leads
+         WHERE evento_id = ? AND scanner_user_id = ? AND scanned_user_id = ? AND deleted_at IS NULL
+       )`,
+      lead.id,
+      lead.eventoId,
+      lead.scannerUserId,
+      lead.scannedUserId,
+      normalizeTagUid(lead.tagUid) ?? lead.tagUid,
+      lead.scannedAt,
+      lead.eventoId,
+      lead.scannerUserId,
+      lead.scannedUserId,
+    );
+    return resultado.changes > 0;
+  }
+
+  async nombreConocido(scannerUserId: string, scannedUserId: string): Promise<string | null> {
+    // Primero lo que dio `contactos_de_mis_leads` en un lead propio (de este u otro evento); si
+    // no, el `users` local (el STAFF baja los miembros de su evento). Nunca empresa ni LinkedIn:
+    // esos dependen de `compartir_contacto` y solo los da la RPC.
+    const row = await this.database.getFirstAsync<{ nombre: string }>(
+      `SELECT nombre FROM (
+         SELECT contacto_nombre AS nombre, 0 AS prioridad, contacto_actualizado_at AS fecha
+         FROM leads
+         WHERE scanner_user_id = ? AND scanned_user_id = ? AND contacto_nombre IS NOT NULL
+           AND TRIM(contacto_nombre) != ''
+         UNION ALL
+         SELECT name AS nombre, 1 AS prioridad, NULL AS fecha
+         FROM users
+         WHERE id = ? AND TRIM(name) != ''
+       )
+       ORDER BY prioridad, fecha DESC
+       LIMIT 1`,
+      scannerUserId,
+      scannedUserId,
+      scannedUserId,
+    );
+    return row?.nombre ?? null;
+  }
+
+  /** Leads activos de `scannerUserId` en el evento, del más reciente al más antiguo. */
+  async contactosDelEvento(eventoId: string, scannerUserId: string): Promise<ContactoGuardado[]> {
+    const rows = await this.database.getAllAsync<ContactoGuardadoRow>(
+      `SELECT id, scanned_user_id, contacto_nombre, contacto_empresa, contacto_linkedin_url,
+              scanned_at, sync_status
+       FROM leads
+       WHERE evento_id = ? AND scanner_user_id = ? AND deleted_at IS NULL
+         AND scanned_user_id IS NOT NULL
+       ORDER BY scanned_at DESC, rowid DESC`,
+      eventoId,
+      scannerUserId,
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      scannedUserId: row.scanned_user_id,
+      nombre: row.contacto_nombre,
+      empresa: row.contacto_empresa,
+      linkedinUrl: row.contacto_linkedin_url,
+      scannedAt: row.scanned_at,
+      pendiente: row.sync_status === 'pending',
+    }));
   }
 
   async pendientes(userId: string): Promise<LeadLocal[]> {

@@ -9,8 +9,9 @@ import { useAuth } from '../../providers/AuthProvider';
  * Pestañas según el perfil (Spec 08, US-08.4; Spec 09b). `Tabs.Protected` impide además abrir por
  * URL una ruta de otro perfil: se redirige a la pestaña inicial (Resumen o Pasaporte). Es solo
  * UX; la autorización real es RLS.
- * ADMIN y STAFF del evento: Resumen, Mapa y Puertas. EXHIBITOR: además, Mi stand (Spec 13). ATTENDEE, VIP y EXHIBITOR: Pasaporte,
- * Escáner y Mapa. El orden de declaración es el orden de la barra (ver `pestanasPorPerfil`).
+ * ADMIN y STAFF del evento: Resumen, Mapa y Puertas. ATTENDEE, VIP y EXHIBITOR: Pasaporte, Escáner y
+ * Mapa; el EXHIBITOR además Mi stand (Spec 13). Todos los miembros (no el ADMIN): Contactos (Spec 15).
+ * El orden de declaración es el orden de la barra (ver `pestanasPorPerfil`).
  */
 export default function TabsLayout() {
   const { perfil } = useAuth();
@@ -63,6 +64,13 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="puertas"
           options={{ title: 'Puertas', tabBarLabel: 'Puertas', tabBarIcon: icono({ ios: 'door.left.hand.open', android: 'door_front', web: 'door_front' }) }}
+        />
+      </Tabs.Protected>
+      {/* Spec 15 (US-15.4): cualquier miembro del evento guarda contactos leyendo pulseras. */}
+      <Tabs.Protected guard={pestanas.includes('contactos')} redirectTo="/">
+        <Tabs.Screen
+          name="contactos"
+          options={{ title: 'Contactos', tabBarLabel: 'Contactos', tabBarIcon: icono({ ios: 'person.2.wave.2', android: 'group', web: 'group' }) }}
         />
       </Tabs.Protected>
       {/* Prueba de concepto NFC (Spec 02): solo visible en desarrollo. */}

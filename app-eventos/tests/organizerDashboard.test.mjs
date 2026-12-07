@@ -30,8 +30,8 @@ async function conBase(prueba) {
       INSERT INTO stands (id, name, map_x, map_y, evento_id) VALUES ('${OTRO_STAND}', 'Stand ajeno', 1, 1, '${OTRO_EVENTO}');
       INSERT INTO access_logs (id, zone_id, action, timestamp)
         VALUES ('dddddddd-0000-4000-8000-0000000000aa', '${OTRA_SALA}', 'ENTRY', '2026-12-01T10:00:00Z');
-      INSERT INTO leads (id, scanner_user_id, scanned_user_id)
-        VALUES ('ffffffff-0000-4000-8000-0000000000aa', '${OTRO_USUARIO}', '${OTRO_USUARIO}');
+      INSERT INTO leads (id, evento_id, scanner_user_id, scanned_user_id)
+        VALUES ('ffffffff-0000-4000-8000-0000000000aa', '${OTRO_EVENTO}', '${OTRO_USUARIO}', '${OTRO_USUARIO}');
     `);
     await prueba({ sqlite: temp.sqlite, repository: new OrganizerDashboardRepository(temp.database) });
   } finally {

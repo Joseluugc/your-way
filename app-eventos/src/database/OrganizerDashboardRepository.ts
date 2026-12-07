@@ -65,7 +65,7 @@ const EMPTY_STATS: OrganizerDashboardStats = {
 /**
  * Estadísticas locales del Resumen de un evento. La base local guarda datos de todos los eventos
  * que ha visto el dispositivo, así que todo se filtra por `evento_id` (directo, o con un join con
- * `zones` en los accesos y con `users` en los leads) y sin las filas borradas. Los sellos son los
+ * `zones` en los accesos) y sin las filas borradas. Los sellos son los
  * de `user_stamps` del servidor más los pendientes de este móvil (la tabla antigua `stamps` ya no
  * se escribe). Las valoraciones no se leen aquí:
  * el ranking de stands sale de `IRankingProjectionPort` (Spec 14b, US-14b.6).
@@ -133,10 +133,10 @@ export class OrganizerDashboardRepository {
         eventoId,
       ),
       this.database.getFirstAsync<CountRow>(
+        // Spec 15: el lead lleva su evento (el `users` local no guarda a todos los miembros).
         `SELECT COUNT(*) AS total
          FROM leads
-         JOIN users ON users.id = leads.scanner_user_id
-         WHERE users.evento_id = ? AND leads.deleted_at IS NULL`,
+         WHERE evento_id = ? AND deleted_at IS NULL`,
         eventoId,
       ),
     ]);

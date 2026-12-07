@@ -8,6 +8,8 @@ import {
   calcularEstadoEtiqueta,
   describirAsignacion,
   describirEstadoEtiqueta,
+  guardarEtiquetaEstandNuevo,
+  leerEtiquetaEstandNuevo,
   quitarEtiquetaEstand,
 } from '../src/domain/nfc/etiquetaEstand.ts';
 import { NfcReadError } from '../src/domain/nfc/nfcReader.ts';
@@ -214,6 +216,7 @@ test('estado de la pegatina: sin etiqueta, pendiente, asignada y rechazada', () 
 test('cada resultado tiene texto, vibración y anuncio; solo asignar es éxito', () => {
   const resultados = [
     { resultado: 'ASIGNADA', uid: NUEVA, cambiada: true },
+    { resultado: 'LEIDA', uid: NUEVA },
     { resultado: 'YA_ASIGNADA', uid: NUEVA },
     { resultado: 'PULSERA_DE_PERSONA', uid: NUEVA },
     { resultado: 'ETIQUETA_DE_OTRO_ESTAND', uid: NUEVA, standName: null },
@@ -227,8 +230,63 @@ test('cada resultado tiene texto, vibración y anuncio; solo asignar es éxito',
     const vista = describirAsignacion(resultado);
     assert.ok(vista.titulo && vista.mensaje && vista.icono, resultado.resultado);
     assert.equal(vista.anuncio, `${vista.titulo}. ${vista.mensaje}`);
-    assert.equal(vista.exito, resultado.resultado === 'ASIGNADA' || resultado.resultado === 'YA_ASIGNADA');
+    assert.equal(vista.exito, ['ASIGNADA', 'LEIDA', 'YA_ASIGNADA'].includes(resultado.resultado));
   }
   assert.match(describirAsignacion(resultados[0]).mensaje, /anterior ha dejado de funcionar/);
   assert.equal(describirAsignacion(resultados[0]).haptic, 'success');
+});
+
+// Estand nuevo: la pegatina se lee en el formulario y se asigna al guardar el estand.
+
+const insertarEstand = (sqlite, id) =>
+  sqlite
+    .prepare(
+      `INSERT INTO stands (id, name, map_x, map_y, evento_id, sync_status)
+       VALUES (?, 'Estand nuevo', 10, 10, ?, 'PENDING')`,
+    )
+    .run(id, EVENTO);
+
+test('estand nuevo: leer una pegatina libre no guarda nada; las ocupadas se rechazan', async () => {
+  await conBase(async ({ sqlite, repositorio }) => {
+    const antes = sqlite.prepare('SELECT COUNT(*) AS n FROM nfc_tags').get().n;
+    const leer = (uid, source = 'HARDWARE') =>
+      leerEtiquetaEstandNuevo({ reader: lectorFijo({ uid, source }), repositorio }, EVENTO);
+    assert.deepEqual(await leer(NUEVA), { resultado: 'LEIDA', uid: NUEVA });
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM nfc_tags').get().n, antes);
+    assert.equal((await leer(PEGATINA_TECH.uid)).resultado, 'ETIQUETA_DE_OTRO_ESTAND');
+    assert.equal((await leer(PULSERA.uid)).resultado, 'PULSERA_DE_PERSONA');
+    assert.equal((await leer(PUNTO_SALA.uid)).resultado, 'ETIQUETA_EN_USO');
+    assert.equal((await leer(NUEVA, 'NDEF')).resultado, 'LECTURA_NO_VALIDA');
+  });
+});
+
+test('estand nuevo: al guardarlo se asigna la pegatina leída como pending', async () => {
+  await conBase(async ({ sqlite, repositorio }) => {
+    const standId = 'e1600000-0000-4000-8000-0000000000aa';
+    insertarEstand(sqlite, standId);
+    const resultado = await guardarEtiquetaEstandNuevo(
+      { repositorio, now: () => AHORA, newId: deps(null, repositorio).newId },
+      { eventoId: EVENTO, standId },
+      NUEVA,
+    );
+    assert.deepEqual(resultado, { resultado: 'ASIGNADA', uid: NUEVA, cambiada: false });
+    const filas = pegatinasDe(sqlite, standId);
+    assert.equal(filas.length, 1);
+    assert.equal(filas[0].uid, NUEVA);
+    assert.equal(filas[0].sync_status, 'pending');
+  });
+});
+
+test('estand nuevo: si la pegatina se asignó a otro estand mientras tanto, no se guarda', async () => {
+  await conBase(async ({ sqlite, repositorio }) => {
+    const standId = 'e1600000-0000-4000-8000-0000000000ab';
+    insertarEstand(sqlite, standId);
+    const resultado = await guardarEtiquetaEstandNuevo(
+      { repositorio, now: () => AHORA, newId: deps(null, repositorio).newId },
+      { eventoId: EVENTO, standId },
+      PEGATINA_TECH.uid,
+    );
+    assert.equal(resultado.resultado, 'ETIQUETA_DE_OTRO_ESTAND');
+    assert.deepEqual(pegatinasDe(sqlite, standId), []);
+  });
 });

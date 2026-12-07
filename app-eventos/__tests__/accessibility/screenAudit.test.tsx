@@ -44,6 +44,18 @@ jest.mock('../../src/lib/supabase', () => require('../helpers/fakeSupabase').fak
 jest.mock('../../src/providers/SyncProvider', () => ({
   useSync: () => ({ requestSync: jest.fn(), lastSyncedAt: null }),
 }));
+// Spec 16: el formulario de estand nuevo pinta el bloque de la pegatina NFC con el lector.
+jest.mock('../../src/providers/NfcReaderProvider', () => ({
+  useNfcReader: () => ({
+    reader: {
+      getAvailability: async () => 'READY',
+      readTag: async () => {
+        throw new Error('La auditoría no lee etiquetas.');
+      },
+      cancel: async () => {},
+    },
+  }),
+}));
 jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
 // El Resumen lee el ranking de stands por `GamificationProvider` (Spec 14b, US-14b.6), que esta
 // auditoría no monta: un ranking vacío basta para revisar etiquetas y contraste. Objeto estable

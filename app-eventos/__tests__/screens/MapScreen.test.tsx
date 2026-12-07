@@ -47,8 +47,12 @@ jest.mock('../../src/components/EtiquetaNfcEstand', () => {
   return {
     __esModule: true,
     default: ({ standId }: { standId: string }) => <Text>{`Etiqueta NFC del estand ${standId}`}</Text>,
+    EtiquetaNfcEstandNuevo: () => <Text>Etiqueta NFC del estand nuevo</Text>,
   };
 });
+jest.mock('../../src/providers/SyncProvider', () => ({
+  useSync: () => ({ requestSync: jest.fn() }),
+}));
 jest.mock('../../src/providers/NotificationProvider', () => ({
   useEventNotifications: () => ({
     notifications: [],

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -27,7 +27,15 @@ import { expositoresDelEvento, resumenReto } from '../domain/retos/expositor';
 import { puedeEditarReto, type RetoStand } from '../domain/retos/reto';
 import { RetoRepository } from '../database/RetoRepository';
 import EditorRetoModal from '../components/retos/EditorRetoModal';
-import EtiquetaNfcEstand from '../components/EtiquetaNfcEstand';
+import EtiquetaNfcEstand, { EtiquetaNfcEstandNuevo } from '../components/EtiquetaNfcEstand';
+import { EtiquetaEstandRepository } from '../database/EtiquetaEstandRepository';
+import {
+  comprobarEtiquetaLibre,
+  describirAsignacion,
+  guardarEtiquetaEstandNuevo,
+} from '../domain/nfc/etiquetaEstand';
+import { systemClock } from '../lib/systemAdapters';
+import { useSync } from '../providers/SyncProvider';
 import EditorLogros, { type BorradorLogroUi } from '../components/logros/EditorLogros';
 import { LogroEventoRepository } from '../database/LogroEventoRepository';
 import {
@@ -53,6 +61,8 @@ interface StandDraft {
   map_y: number | null;
   /** Spec 12: logros del stand en edición. */
   logros: BorradorLogroUi[];
+  /** Spec 16: UID de la pegatina leída en un estand nuevo; se asigna al guardarlo. */
+  etiquetaUid?: string | null;
 }
 
 interface ZoneDraft {
@@ -111,6 +121,7 @@ export default function MapScreen() {
   } = useEventNotifications();
   // Solo UX: la autorización real de escritura la impone RLS en Supabase.
   const { perfil } = useAuth();
+  const { requestSync } = useSync();
   const [panning, setPanning] = useState(false);
   const [notificationCenterVisible, setNotificationCenterVisible] = useState(false);
   const [permissionRationaleVisible, setPermissionRationaleVisible] = useState(false);
@@ -197,6 +208,10 @@ export default function MapScreen() {
     setPlacingStandLocation(false);
   };
 
+  const cambiarEtiquetaNueva = useCallback((etiquetaUid: string | null) => {
+    setStandDraft((draft) => (draft ? { ...draft, etiquetaUid } : draft));
+  }, []);
+
   const saveStand = async () => {
     if (!standDraft || !activeEventId) {
       setStandFormError('Selecciona un evento antes de guardar el estand.');
@@ -216,6 +231,13 @@ export default function MapScreen() {
         activeEventId,
         generateUuidV4,
       );
+      // Spec 16: la pegatina leída en un estand nuevo se comprueba antes de crear nada.
+      const etiquetas = new EtiquetaEstandRepository(database);
+      const etiquetaUid = standDraft.id ? null : (standDraft.etiquetaUid ?? null);
+      if (etiquetaUid) {
+        const conflicto = await comprobarEtiquetaLibre(etiquetas, activeEventId, null, etiquetaUid);
+        if (conflicto) throw new Error(describirAsignacion(conflicto).mensaje);
+      }
       const elegido = standDraft.expositorElegido;
       if (elegido && elegido.userId === standDraft.ownerId) {
         if (!elegido.email) {
@@ -241,6 +263,14 @@ export default function MapScreen() {
         repository,
       );
       await new LogroEventoRepository(database).guardarCambios(cambiosLogros);
+      if (etiquetaUid) {
+        const asignacion = await guardarEtiquetaEstandNuevo(
+          { repositorio: etiquetas, now: systemClock.now, newId: generateUuidV4 },
+          { eventoId: activeEventId, standId },
+          etiquetaUid,
+        );
+        if (asignacion.resultado === 'ASIGNADA') requestSync();
+      }
       setLogrosVersion((version) => version + 1);
       setStandDraft(null);
       setPlacingStandLocation(false);
@@ -516,9 +546,18 @@ export default function MapScreen() {
             ) : standDraft.id ? null : (
               <Text style={styles.coordinateLabel}>Guarda el estand para configurar su reto.</Text>
             )}
-            {/* Spec 16: pegatina NFC que leen los asistentes para sellar (solo quien gestiona). */}
-            {standEnFicha && staff && activeEventId ? (
-              <EtiquetaNfcEstand key={standEnFicha.id} eventoId={activeEventId} standId={standEnFicha.id} />
+            {/* Spec 16: pegatina NFC que leen los asistentes para sellar (solo quien gestiona); en un
+                estand nuevo se lee aquí y se asigna al guardarlo. */}
+            {staff && activeEventId ? (
+              standEnFicha ? (
+                <EtiquetaNfcEstand key={standEnFicha.id} eventoId={activeEventId} standId={standEnFicha.id} />
+              ) : standDraft.id ? null : (
+                <EtiquetaNfcEstandNuevo
+                  eventoId={activeEventId}
+                  uid={standDraft.etiquetaUid ?? null}
+                  onCambiar={cambiarEtiquetaNueva}
+                />
+              )
             ) : null}
             <EditorLogros
               logros={standDraft.logros}

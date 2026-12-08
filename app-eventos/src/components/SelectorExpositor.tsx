@@ -114,7 +114,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 12,
-    borderRadius: 8,
+    borderRadius: 2,
     borderWidth: 1,
     borderColor: colores.bordeControl,
   },

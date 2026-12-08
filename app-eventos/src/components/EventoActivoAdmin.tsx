@@ -90,11 +90,11 @@ const styles = StyleSheet.create({
   titulo: { fontSize: 18, fontFamily: fuentes.pixel, color: colores.texto },
   nota: { color: colores.textoSuave, fontSize: 14 },
   qrs: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  botonFinalizar: { backgroundColor: colores.peligro, paddingVertical: 14, borderRadius: 8, alignItems: 'center' },
+  botonFinalizar: { backgroundColor: colores.peligro, paddingVertical: 14, borderRadius: 2, alignItems: 'center' },
   botonFinalizarTexto: { color: colores.sobreNeon, fontSize: 15, fontWeight: '700' },
   preparacion: { gap: 8 },
   avisoPreparacion: { color: colores.aviso, fontSize: 14, fontWeight: '600' },
-  botonAbrir: { backgroundColor: colores.primario, paddingVertical: 14, borderRadius: 8, alignItems: 'center' },
+  botonAbrir: { backgroundColor: colores.primario, paddingVertical: 14, borderRadius: 2, alignItems: 'center' },
   botonAbrirTexto: { color: colores.sobreNeon, fontSize: 15, fontWeight: '700' },
   deshabilitado: { opacity: 0.6 },
 });

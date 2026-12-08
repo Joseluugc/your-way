@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 6,
     marginVertical: 8,
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 2,
     borderWidth: 1,
     borderColor: colores.borde,
     backgroundColor: colores.superficieAlta,
@@ -63,10 +63,10 @@ const styles = StyleSheet.create({
   estrellas: { fontSize: 22, color: colores.aviso },
   boton: {
     minHeight: 44,
-    borderRadius: 8,
+    borderRadius: 2,
     backgroundColor: colores.primario,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  textoBoton: { fontSize: 16, fontWeight: '700', color: colores.sobreNeon },
+  textoBoton: { fontSize: 15, fontFamily: fuentes.pixel, color: colores.sobreNeon },
 });

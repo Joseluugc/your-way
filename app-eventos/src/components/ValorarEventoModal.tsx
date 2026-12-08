@@ -125,14 +125,14 @@ function Formulario({ evento, onCerrar }: { evento: EventoDelPerfil; onCerrar: (
 
 const styles = StyleSheet.create({
   fondo: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'center', padding: 24 },
-  ventana: { backgroundColor: colores.superficie, borderRadius: 12, padding: 20, gap: 10 },
+  ventana: { backgroundColor: colores.superficie, borderRadius: 2, padding: 20, gap: 10 },
   titulo: { fontSize: 20, fontFamily: fuentes.pixel, color: colores.texto, textAlign: 'center' },
   label: { fontSize: 15, fontWeight: '600', color: colores.texto },
   input: {
     minHeight: 96,
     borderWidth: 1,
     borderColor: colores.bordeControl,
-    borderRadius: 8,
+    borderRadius: 2,
     padding: 10,
     fontSize: 15,
     color: colores.texto,
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
   contadorError: { color: colores.peligro, fontWeight: '700' },
   error: { fontSize: 15, color: colores.peligro, textAlign: 'center', fontWeight: '600' },
   botones: { flexDirection: 'row', gap: 12, marginTop: 4 },
-  boton: { flex: 1, minHeight: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  boton: { flex: 1, minHeight: 44, borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
   primario: { backgroundColor: colores.primario },
   secundario: { borderWidth: 1, borderColor: colores.primario },
   desactivado: { backgroundColor: colores.bordeControl },

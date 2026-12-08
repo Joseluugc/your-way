@@ -31,7 +31,7 @@ import { bytesAleatorios } from '../lib/bytesAleatorios';
 import { useAuth } from '../providers/AuthProvider';
 import { useSync } from '../providers/SyncProvider';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 const pad = (n: number) => String(n).padStart(2, '0');
 const formatFecha = (d: Date) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 /** El mismo día que `d`, a la hora en punto indicada. */
@@ -436,13 +436,13 @@ const styles = StyleSheet.create({
   container: { padding: 20, backgroundColor: colores.superficie, flexGrow: 1 },
   sectionHeader: { fontSize: 15, fontWeight: '700', color: colores.texto, marginTop: 6, marginBottom: 14, borderBottomWidth: 1, borderBottomColor: colores.borde, paddingBottom: 6 },
   label: { fontSize: 13, marginBottom: 6, fontWeight: '600', color: colores.textoSuave },
-  input: { borderWidth: 1, borderColor: colores.bordeControl, borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 15, backgroundColor: colores.superficieAlta, color: colores.texto },
+  input: { borderWidth: 1, borderColor: colores.bordeControl, borderRadius: 2, padding: 12, marginBottom: 16, fontSize: 15, backgroundColor: colores.superficieAlta, color: colores.texto },
   inputError: { borderColor: colores.peligro },
   validationError: { color: colores.peligro, fontSize: 12, marginTop: -12, marginBottom: 14 },
-  mapPreview: { width: '100%', height: 180, backgroundColor: colores.superficieAlta, borderRadius: 8, marginBottom: 10 },
-  secondaryButton: { borderWidth: 1, borderColor: colores.primario, paddingVertical: 11, paddingHorizontal: 14, borderRadius: 8, alignItems: 'center', marginBottom: 16 },
-  secondaryButtonText: { color: colores.primario, fontSize: 14, fontWeight: '700' },
+  mapPreview: { width: '100%', height: 180, backgroundColor: colores.superficieAlta, borderRadius: 2, marginBottom: 10 },
+  secondaryButton: { borderWidth: 1, borderColor: colores.primario, paddingVertical: 11, paddingHorizontal: 14, borderRadius: 2, alignItems: 'center', marginBottom: 16 },
+  secondaryButtonText: { color: colores.primario, fontSize: 14, fontFamily: fuentes.pixel },
   textArea: { height: 90, textAlignVertical: 'top' },
-  submitButton: { backgroundColor: colores.primario, paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 12, marginBottom: 20 },
-  submitButtonText: { color: colores.sobreNeon, fontSize: 15, fontWeight: '700' },
+  submitButton: { backgroundColor: colores.primario, paddingVertical: 14, borderRadius: 2, alignItems: 'center', marginTop: 12, marginBottom: 20 },
+  submitButtonText: { color: colores.sobreNeon, fontSize: 15, fontFamily: fuentes.pixel },
 });

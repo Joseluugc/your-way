@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 15, fontWeight: '600', color: COLORS.text },
   option: {
     minHeight: 48,
-    borderRadius: 10,
+    borderRadius: 2,
     borderWidth: 1,
     borderColor: COLORS.border,
     paddingHorizontal: 12,
@@ -185,7 +185,7 @@ const styles = StyleSheet.create({
   optionUid: { fontSize: 12, color: COLORS.muted },
   cancel: {
     minHeight: 48,
-    borderRadius: 10,
+    borderRadius: 2,
     borderWidth: 1,
     borderColor: COLORS.primary,
     alignItems: 'center',

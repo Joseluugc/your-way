@@ -172,9 +172,9 @@ const styles = StyleSheet.create({
   boton: {
     minHeight: 44,
     paddingHorizontal: 16,
-    borderRadius: 8,
+    borderRadius: 2,
     backgroundColor: colores.primario,
     justifyContent: 'center',
   },
-  textoBoton: { fontSize: 16, color: colores.sobreNeon, fontWeight: '700' },
+  textoBoton: { fontSize: 15, color: colores.sobreNeon, fontFamily: fuentes.pixel },
 });

@@ -226,7 +226,7 @@ const styles = StyleSheet.create({
     gap: 6,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 10,
+    borderRadius: 2,
     padding: 12,
     backgroundColor: COLORS.surface,
   },
@@ -237,7 +237,7 @@ const styles = StyleSheet.create({
   botonPrimario: {
     minHeight: 44,
     paddingHorizontal: 14,
-    borderRadius: 8,
+    borderRadius: 2,
     backgroundColor: COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
   botonSecundario: {
     minHeight: 44,
     paddingHorizontal: 14,
-    borderRadius: 8,
+    borderRadius: 2,
     borderWidth: 1,
     borderColor: COLORS.primary,
     alignItems: 'center',
@@ -254,6 +254,6 @@ const styles = StyleSheet.create({
   },
   textoSecundario: { color: COLORS.primary, fontSize: 15, fontWeight: '600' },
   desactivado: { opacity: 0.5 },
-  respuesta: { borderRadius: 8, padding: 10, gap: 2 },
+  respuesta: { borderRadius: 2, padding: 10, gap: 2 },
   respuestaTitulo: { fontSize: 15, fontFamily: fuentes.pixel, color: COLORS.text },
 });

@@ -85,12 +85,12 @@ function FormularioValoracion({ stand, onCerrar }: { stand: StandAValorar; onCer
 
 const styles = StyleSheet.create({
   fondo: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'center', padding: 24 },
-  ventana: { backgroundColor: colores.superficie, borderRadius: 12, padding: 20, gap: 12 },
+  ventana: { backgroundColor: colores.superficie, borderRadius: 2, padding: 20, gap: 12 },
   titulo: { fontSize: 20, fontFamily: fuentes.pixel, color: colores.texto, textAlign: 'center' },
   texto: { fontSize: 15, color: colores.textoSuave, textAlign: 'center' },
   error: { fontSize: 15, color: colores.peligro, textAlign: 'center', fontWeight: '600' },
   botones: { flexDirection: 'row', gap: 12, marginTop: 4 },
-  boton: { flex: 1, minHeight: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  boton: { flex: 1, minHeight: 44, borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
   primario: { backgroundColor: colores.primario },
   secundario: { borderWidth: 1, borderColor: colores.primario },
   desactivado: { backgroundColor: colores.bordeControl },

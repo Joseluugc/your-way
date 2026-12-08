@@ -36,7 +36,7 @@ export default function CodigoEventoQr({ titulo, codigo }: Props) {
 }
 
 const styles = StyleSheet.create({
-  tarjeta: { flex: 1, minWidth: 220, alignItems: 'center', backgroundColor: colores.superficie, borderRadius: 8, padding: 16, borderWidth: 1, borderColor: colores.borde },
+  tarjeta: { flex: 1, minWidth: 220, alignItems: 'center', backgroundColor: colores.superficie, borderRadius: 2, padding: 16, borderWidth: 1, borderColor: colores.borde },
   titulo: { fontSize: 15, fontFamily: fuentes.pixel, color: colores.texto, marginBottom: 12 },
   qr: { padding: 8, backgroundColor: colores.superficie },
   ayuda: { marginTop: 12, fontSize: 13, color: colores.textoSuave, textAlign: 'center' },

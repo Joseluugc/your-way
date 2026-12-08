@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View, type AccessibilityActionEvent } from 'react-native';
 import type { CodigoTecla, ControlMinijuego } from '../../domain/minijuegos/catalogo';
 
-import { colores } from '../../theme';
+import { colores, fuentes } from '../../theme';
 interface ControlesTactilesProps {
   controles: readonly ControlMinijuego[];
   /** `pulsada = true` al apoyar el dedo y `false` al levantarlo: mantener pulsado = `isDown`. */
@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
     minWidth: TAMANO,
     height: TAMANO,
     paddingHorizontal: 8,
-    borderRadius: 12,
+    borderRadius: 2,
     borderWidth: 2,
     borderColor: colores.borde,
     backgroundColor: colores.superficieAlta,
@@ -148,5 +148,5 @@ const styles = StyleSheet.create({
   },
   botonPulsado: { backgroundColor: '#00f5ff33' },
   botonDeshabilitado: { opacity: 0.4 },
-  textoBoton: { color: colores.texto, fontSize: 20, fontWeight: '700' },
+  textoBoton: { color: colores.texto, fontSize: 15, fontFamily: fuentes.pixel },
 });

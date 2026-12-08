@@ -57,7 +57,7 @@ export default function ValoracionEventoResumen({ datos }: { datos: Valoraciones
 const styles = StyleSheet.create({
   superficie: {
     backgroundColor: colores.superficie,
-    borderRadius: 8,
+    borderRadius: 2,
     borderWidth: 1,
     borderColor: colores.borde,
     padding: 14,

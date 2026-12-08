@@ -4,7 +4,7 @@ import type { RolEvento } from '../domain/auth/authTypes';
 import { filtrarMiembros, MENSAJE_SIN_RED_MIEMBROS } from '../domain/eventos/membresia';
 import { useMiembrosEvento } from '../hooks/useMiembrosEvento';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 const ETIQUETAS_ROL: Record<RolEvento, string> = {
   STAFF: 'Staff',
   ATTENDEE: 'Asistente',
@@ -136,18 +136,18 @@ export default function ListaMiembros({
 }
 
 const styles = StyleSheet.create({
-  miembros: { backgroundColor: colores.superficie, borderRadius: 8, padding: 16, borderWidth: 1, borderColor: colores.borde, gap: 12 },
+  miembros: { backgroundColor: colores.superficie, borderRadius: 2, padding: 16, borderWidth: 1, borderColor: colores.borde, gap: 12 },
   recuento: { color: colores.primario, fontSize: 14, fontWeight: '700' },
-  aviso: { color: colores.aviso, backgroundColor: colores.superficieAlta, padding: 12, borderRadius: 8, fontSize: 14 },
+  aviso: { color: colores.aviso, backgroundColor: colores.superficieAlta, padding: 12, borderRadius: 2, fontSize: 14 },
   vacio: { color: colores.textoSuave, fontSize: 14 },
   filaError: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   error: { color: colores.peligro, fontSize: 14 },
-  botonTexto: { paddingVertical: 8, paddingHorizontal: 4 },
+  botonTexto: { paddingVertical: 8, paddingHorizontal: 4, fontFamily: fuentes.pixel },
   enlace: { color: colores.primario, fontWeight: '600', fontSize: 14 },
   buscador: {
     borderWidth: 1,
     borderColor: colores.bordeControl,
-    borderRadius: 8,
+    borderRadius: 2,
     padding: 12,
     fontSize: 15,
     backgroundColor: colores.superficieAlta,
@@ -157,7 +157,7 @@ const styles = StyleSheet.create({
   nombre: { fontSize: 15, color: colores.texto, fontWeight: '600' },
   email: { fontSize: 13, color: colores.textoSuave },
   roles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  rol: { borderWidth: 1, borderColor: colores.primario, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 12, minHeight: 40, justifyContent: 'center' },
+  rol: { borderWidth: 1, borderColor: colores.primario, borderRadius: 2, paddingVertical: 8, paddingHorizontal: 12, minHeight: 40, justifyContent: 'center' },
   rolElegido: { backgroundColor: colores.primario },
   rolTexto: { color: colores.primario, fontSize: 13, fontWeight: '600' },
   rolTextoElegido: { color: colores.sobreNeon },

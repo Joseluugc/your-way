@@ -147,12 +147,12 @@ export const DEMO_RETOS: RetoStand[] = [
 ];
 
 /**
- * Logros de la demo (Spec 12): uno en el estand «Tech Solutions» y otro en la «Zona VIP & Lounge».
- * El Pabellón General y el Backstage son salas informativas, sin logros.
+ * Logros de la demo (Spec 12): uno en el estand «Tech Solutions». El de la «Zona VIP & Lounge» lo
+ * retiró la Spec 17.
+ * Las salas son informativas, sin logros.
  */
 export const DEMO_LOGROS: EventAchievement[] = [
   { id: uuid('d8', 1), evento_id: DEMO_EVENTO.id, stand_id: uuid('d3', 1), zone_id: null, nombre: 'Primer contacto', descripcion: 'Sella el estand de Tech Solutions.' },
-  { id: uuid('d8', 2), evento_id: DEMO_EVENTO.id, stand_id: null, zone_id: uuid('d2', 2), nombre: 'Invitado VIP', descripcion: 'Entra en la Zona VIP & Lounge.' },
 ];
 
 /** Tramos de premio de la demo (Spec 12, TASK-44): 0 %, 50 % y 100 %. */

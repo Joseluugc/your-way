@@ -1132,6 +1132,17 @@ const MIGRATIONS: string[] = [
 
     DELETE FROM local_sync_state WHERE scope LIKE 'nfc_tags:%';
   `,
+  // Spec 17 (`user_version` 29): un reto activo por estand y tipo (quiz y juego a la vez), como
+  // `stand_retos_stand_tipo_key` en remoto (0022), y borrado lógico del logro demo «Invitado VIP».
+  `
+    DROP INDEX IF EXISTS idx_stand_retos_stand_activo;
+    CREATE UNIQUE INDEX idx_stand_retos_stand_tipo
+      ON stand_retos(stand_id, tipo) WHERE deleted_at IS NULL;
+
+    UPDATE event_achievements
+    SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    WHERE id = 'd8000000-0000-4000-8000-000000000002' AND deleted_at IS NULL;
+  `,
 ];
 
 /**

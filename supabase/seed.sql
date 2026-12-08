@@ -64,11 +64,11 @@ INSERT INTO stand_retos (id, evento_id, stand_id, tipo, preguntas_json, aciertos
     ('d7000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000003', 'MINIJUEGO', NULL, NULL, NULL, 'serpentina', 50, 90)
 ON CONFLICT (id) DO NOTHING;
 
--- Spec 12: logros de ejemplo (uno de stand y otro de sala; Pabellón y Backstage sin logros) y
+-- Spec 12: logro de ejemplo (de stand; las salas no tienen logros: el de la Zona VIP lo retiró la
+-- Spec 17) y
 -- tres tramos de premio. Requieren la 0014 y la 0016. evento_id del logro lo fija su trigger.
 INSERT INTO event_achievements (id, evento_id, stand_id, zone_id, nombre, descripcion) VALUES
-    ('d8000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000001', NULL, 'Primer contacto', 'Sella el estand de Tech Solutions.'),
-    ('d8000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001', NULL, 'd2000000-0000-4000-8000-000000000002', 'Invitado VIP', 'Entra en la Zona VIP & Lounge.')
+    ('d8000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000001', NULL, 'Primer contacto', 'Sella el estand de Tech Solutions.')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO prize_tiers (id, evento_id, porcentaje_minimo, premio) VALUES

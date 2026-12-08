@@ -1213,8 +1213,9 @@ CREATE TABLE public.stand_retos (
        AND preguntas_json IS NULL AND aciertos_minimos IS NULL AND segundos_por_pregunta IS NULL)
   )
 );
-CREATE UNIQUE INDEX stand_retos_stand_key
-  ON public.stand_retos (stand_id) WHERE deleted_at IS NULL;
+-- Un reto activo por estand y tipo (Spec 17, 0022).
+CREATE UNIQUE INDEX stand_retos_stand_tipo_key
+  ON public.stand_retos (stand_id, tipo) WHERE deleted_at IS NULL;
 CREATE INDEX idx_stand_retos_evento ON public.stand_retos (evento_id);
 ALTER TABLE public.stand_retos ENABLE ROW LEVEL SECURITY;
 

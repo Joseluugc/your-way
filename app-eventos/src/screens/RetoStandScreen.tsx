@@ -6,7 +6,7 @@ import ValorarStandModal from '../components/ValorarStandModal';
 import MinijuegoReto from '../components/minijuegos/MinijuegoReto';
 import { textoLogrosConseguidos } from '../domain/nfc/stampScan';
 import { condicionReto } from '../domain/retos/condicion';
-import { preguntaActual } from '../domain/retos/partidaCuestionario';
+import { preguntaEnPantalla, ultimaRespondida, type PartidaCuestionario } from '../domain/retos/partidaCuestionario';
 import { MAX_INTENTOS_RETO } from '../domain/retos/reto';
 import { useRetoStand } from '../hooks/useRetoStand';
 
@@ -93,6 +93,7 @@ export default function RetoStandScreen() {
             partida={fase.partida}
             segundos={reto.reto.segundosPorPregunta}
             onResponder={reto.responder}
+            onSiguiente={reto.siguiente}
             onSalir={salir}
           />
         ) : null}
@@ -123,6 +124,11 @@ export default function RetoStandScreen() {
         {fase.fase === 'superado' ? (
           <View style={styles.bloque}>
             <Text style={styles.titulo}>¡Reto superado!</Text>
+            {fase.aciertos !== null && reto.reto?.tipo === 'CUESTIONARIO' ? (
+              <Text style={styles.texto}>
+                Has acertado {fase.aciertos} de {reto.reto.preguntas.length}.
+              </Text>
+            ) : null}
             <Text style={styles.texto}>
               Has conseguido el sello de {fase.stand.name}.
               {textoLogrosConseguidos(fase.logros)}
@@ -136,46 +142,81 @@ export default function RetoStandScreen() {
   );
 }
 
+/** Texto de la revisión de una respuesta (Spec 17, US-17.3). */
+function textoRevision(revision: NonNullable<PartidaCuestionario['revision']>): string {
+  if (revision.acierto) return '¡Correcto!';
+  return revision.opcionElegida === null ? 'Se acabó el tiempo' : 'Incorrecto';
+}
+
 function Pregunta({
   partida,
   segundos,
   onResponder,
+  onSiguiente,
   onSalir,
 }: {
-  partida: Parameters<typeof preguntaActual>[0];
+  partida: PartidaCuestionario;
   segundos: number | null;
   onResponder(opcion: number | null): void;
+  onSiguiente(): void;
   onSalir(): void;
 }) {
-  const actual = preguntaActual(partida);
+  const actual = preguntaEnPantalla(partida);
   if (!actual) return null;
   const { indice, pregunta } = actual;
+  const { revision } = partida;
 
   return (
     <View style={styles.bloque}>
       <Text style={styles.intento}>
         Pregunta {indice + 1} de {partida.preguntas.length}
       </Text>
-      {segundos !== null ? (
-        // `key`: cada pregunta reinicia la cuenta atrás.
+      {segundos !== null && !revision ? (
+        // `key`: cada pregunta reinicia la cuenta atrás. Se para mientras se revisa la respuesta.
         <CuentaAtras key={indice} segundos={segundos} onAgotada={() => onResponder(null)} />
       ) : null}
       <Text style={styles.titulo} accessibilityRole="header">
         {pregunta.enunciado}
       </Text>
-      {pregunta.opciones.map((opcion, o) => (
-        <Pressable
-          key={`${indice}-${o}`}
-          accessibilityRole="button"
-          accessibilityLabel={opcion}
-          accessibilityState={{ selected: false }}
-          onPress={() => onResponder(o)}
-          style={styles.opcion}
-        >
-          <Text style={styles.textoOpcion}>{opcion}</Text>
-        </Pressable>
-      ))}
-      <Boton etiqueta="Salir del reto" accesibilidad="Salir del reto. Gasta el intento" onPress={onSalir} />
+      {pregunta.opciones.map((opcion, o) => {
+        const esCorrecta = revision !== null && o === revision.opcionCorrecta;
+        const esFallada = revision !== null && !revision.acierto && o === revision.opcionElegida;
+        const sufijo = esCorrecta ? ', respuesta correcta' : esFallada ? ', tu respuesta, incorrecta' : '';
+        return (
+          <Pressable
+            key={`${indice}-${o}`}
+            testID={`opcion-${o}`}
+            accessibilityRole="button"
+            accessibilityLabel={`${opcion}${sufijo}`}
+            accessibilityState={{ selected: revision !== null && o === revision.opcionElegida, disabled: revision !== null }}
+            disabled={revision !== null}
+            onPress={() => onResponder(o)}
+            style={[styles.opcion, esCorrecta && styles.opcionCorrecta, esFallada && styles.opcionFallada]}
+          >
+            <Text style={styles.textoOpcion}>
+              {esCorrecta ? '✓ ' : esFallada ? '✗ ' : ''}
+              {opcion}
+            </Text>
+          </Pressable>
+        );
+      })}
+      {revision ? (
+        <>
+          <Text
+            style={[styles.revision, revision.acierto ? styles.revisionAcierto : styles.revisionFallo]}
+            accessibilityLiveRegion="polite"
+          >
+            {textoRevision(revision)}
+          </Text>
+          <Boton
+            etiqueta={ultimaRespondida(partida) ? 'Ver resultado' : 'Siguiente'}
+            principal
+            onPress={onSiguiente}
+          />
+        </>
+      ) : (
+        <Boton etiqueta="Salir del reto" accesibilidad="Salir del reto. Gasta el intento" onPress={onSalir} />
+      )}
     </View>
   );
 }
@@ -250,7 +291,12 @@ const styles = StyleSheet.create({
     borderColor: '#6B7B75',
     backgroundColor: '#FFFFFF',
   },
+  opcionCorrecta: { borderWidth: 2, borderColor: '#1B7A3A', backgroundColor: '#E3F4E8' },
+  opcionFallada: { borderWidth: 2, borderColor: '#A12622', backgroundColor: '#FBE4E3' },
   textoOpcion: { color: '#1F2A27', fontSize: 16 },
+  revision: { fontSize: 18, fontWeight: '700' },
+  revisionAcierto: { color: '#1B7A3A' },
+  revisionFallo: { color: '#A12622' },
   boton: {
     minHeight: 44,
     justifyContent: 'center',

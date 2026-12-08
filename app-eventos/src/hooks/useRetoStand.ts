@@ -14,6 +14,7 @@ import {
   iniciarPartidaCuestionario,
   responder as responderPregunta,
   resultadoCuestionario,
+  siguiente as siguientePregunta,
   type PartidaCuestionario,
 } from '../domain/retos/partidaCuestionario';
 import { MAX_INTENTOS_RETO, type ResultadoIntento, type RetoStand } from '../domain/retos/reto';
@@ -27,6 +28,7 @@ export type FaseReto =
   /** No se puede jugar: sin reto, ya sellado, intentos agotados o estand no disponible. */
   | { fase: 'no_disponible'; titulo: string; mensaje: string }
   | { fase: 'intro'; intento: number }
+  /** Con `partida.revision` se está mostrando si la última respuesta fue correcta (Spec 17). */
   | { fase: 'cuestionario'; partida: PartidaCuestionario }
   /** `partida` cambia en cada intento para montar `MinijuegoReto` de nuevo. */
   | { fase: 'minijuego'; partida: number }
@@ -42,6 +44,8 @@ export type FaseReto =
   | {
       fase: 'superado';
       stand: StampedStand;
+      /** Aciertos del cuestionario; `null` en un minijuego. */
+      aciertos: number | null;
       logros: EventAchievement[];
       /** `false` si el estand ya estaba sellado (carrera): no se ofrece valorarlo otra vez. */
       selloNuevo: boolean;
@@ -182,6 +186,7 @@ export function useRetoStand(standId: string | null) {
           setFase({
             fase: 'superado',
             stand: sellado.stand,
+            aciertos,
             logros,
             selloNuevo: sellado.kind === 'NEW_STAMP',
           });
@@ -221,19 +226,37 @@ export function useRetoStand(standId: string | null) {
     }
   }, [datos, registrarIntento]);
 
+  /** Responde y muestra si se acertó (Spec 17, US-17.3); no avanza hasta `siguiente`. */
   const responder = useCallback(
     (opcion: number | null) => {
       if (fase.fase !== 'cuestionario' || datos?.reto.tipo !== 'CUESTIONARIO') return;
       const partida = responderPregunta(fase.partida, opcion);
-      if (!cuestionarioTerminado(partida)) {
-        setFase({ fase: 'cuestionario', partida });
-        return;
-      }
-      const { resultado, aciertos } = resultadoCuestionario(datos.reto, partida);
-      void terminar(resultado, aciertos, null);
+      if (partida === fase.partida || !partida.revision) return;
+      setFase({ fase: 'cuestionario', partida });
+      const { revision } = partida;
+      const pregunta = partida.preguntas[revision.indice];
+      const correcta = pregunta?.opciones[revision.opcionCorrecta] ?? '';
+      AccessibilityInfo.announceForAccessibility(
+        revision.acierto
+          ? '¡Correcto!'
+          : `${revision.opcionElegida === null ? 'Se acabó el tiempo' : 'Incorrecto'}. La respuesta correcta era ${correcta}.`,
+      );
+      void playHaptic(revision.acierto ? 'success' : 'warning');
     },
-    [datos, fase, terminar],
+    [datos, fase],
   );
+
+  /** Cierra la revisión: pasa a la pregunta siguiente o corrige el cuestionario. */
+  const siguiente = useCallback(() => {
+    if (fase.fase !== 'cuestionario' || datos?.reto.tipo !== 'CUESTIONARIO') return;
+    const partida = siguientePregunta(fase.partida);
+    if (!cuestionarioTerminado(partida)) {
+      setFase({ fase: 'cuestionario', partida });
+      return;
+    }
+    const { resultado, aciertos } = resultadoCuestionario(datos.reto, partida);
+    void terminar(resultado, aciertos, null);
+  }, [datos, fase, terminar]);
 
   const finMinijuego = useCallback(
     (finalScore: number) => {
@@ -258,6 +281,7 @@ export function useRetoStand(standId: string | null) {
     stand: datos?.stand ?? null,
     empezar,
     responder,
+    siguiente,
     /** Para `MinijuegoReto.onListo`: el juego empezó, el intento cuenta. */
     minijuegoListo: registrarIntento,
     finMinijuego,

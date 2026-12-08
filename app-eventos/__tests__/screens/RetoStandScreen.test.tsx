@@ -53,7 +53,7 @@ const mockCerrarIntento = jest.fn(async (id: string, cierre: { resultado: Result
 const mockCompletarReto = jest.fn(async (input: { intentoId: string }) => {
   await mockCerrarIntento(input.intentoId, { resultado: 'SUPERADO' });
   mockSellado = true;
-  return { kind: 'NEW_STAMP', stand: STAND, xp: { final_xp: 100 }, logros: [] };
+  return { kind: 'NEW_STAMP', stand: STAND, logros: [] };
 });
 
 // Objeto estable: uno nuevo en cada render recrearía los repositorios.
@@ -155,9 +155,12 @@ describe('[US-13.3] pantalla del reto del estand', () => {
     expect(screen.getByText('Pregunta 1 de 2')).toBeTruthy();
     expect(mockIntentos).toEqual([{ id: 'intento-1', resultado: 'ABANDONADO', enCurso: true }]);
     await pulsar('4');
+    await pulsar('Siguiente');
     await pulsar('Azul');
+    await pulsar('Ver resultado');
 
     expect(await screen.findByText('¡Reto superado!')).toBeTruthy();
+    expect(screen.getByText('Has acertado 2 de 2.')).toBeTruthy();
     expect(screen.getByText('Has conseguido el sello de Tech Solutions.')).toBeTruthy();
     // El sello se sube en cuanto hay red (Spec 12: el premio de salida lo cuenta en el servidor).
     expect(mockSincronizar).toHaveBeenCalledTimes(1);
@@ -173,7 +176,9 @@ describe('[US-13.3] pantalla del reto del estand', () => {
     await screen.findByRole('button', { name: 'Empezar' });
     await pulsar('Empezar');
     await pulsar('4');
+    await pulsar('Siguiente');
     await pulsar('Azul');
+    await pulsar('Ver resultado');
 
     expect(await screen.findByText('¿Qué te ha parecido este estand?')).toBeTruthy();
     await pulsar('4 estrellas');
@@ -193,7 +198,9 @@ describe('[US-13.3] pantalla del reto del estand', () => {
     await screen.findByRole('button', { name: 'Empezar' });
     await pulsar('Empezar');
     await pulsar('4');
+    await pulsar('Siguiente');
     await pulsar('Azul');
+    await pulsar('Ver resultado');
 
     await screen.findByText('¿Qué te ha parecido este estand?');
     await pulsar('Ahora no');
@@ -205,13 +212,15 @@ describe('[US-13.3] pantalla del reto del estand', () => {
   it('[US-13.7] reto superado con el estand ya sellado (carrera) no anuncia el sello', async () => {
     mockCompletarReto.mockImplementationOnce(async (input: { intentoId: string }) => {
       await mockCerrarIntento(input.intentoId, { resultado: 'SUPERADO' });
-      return { kind: 'ALREADY_STAMPED', stand: STAND, xp: { final_xp: 0 }, logros: [] };
+      return { kind: 'ALREADY_STAMPED', stand: STAND, logros: [] };
     });
     await render(<RetoStandScreen />);
     await screen.findByRole('button', { name: 'Empezar' });
     await pulsar('Empezar');
     await pulsar('4');
+    await pulsar('Siguiente');
     await pulsar('Azul');
+    await pulsar('Ver resultado');
 
     expect(await screen.findByText('¡Reto superado!')).toBeTruthy();
     expect(avisosHapticos()).toEqual([]);
@@ -224,7 +233,9 @@ describe('[US-13.3] pantalla del reto del estand', () => {
     await screen.findByRole('button', { name: 'Empezar' });
     await pulsar('Empezar');
     await pulsar('3');
+    await pulsar('Siguiente');
     await pulsar('Azul');
+    await pulsar('Ver resultado');
 
     expect(await screen.findByText('Reto no superado')).toBeTruthy();
     expect(avisosHapticos()).toEqual([]);
@@ -235,6 +246,28 @@ describe('[US-13.3] pantalla del reto del estand', () => {
 
     await pulsar('Jugar otra vez');
     expect(await screen.findByText('Intento 2 de 3')).toBeTruthy();
+  });
+
+  it('[US-17.3] cada respuesta muestra si es correcta y no avanza hasta «Siguiente»', async () => {
+    await render(<RetoStandScreen />);
+    await screen.findByRole('button', { name: 'Empezar' });
+    await pulsar('Empezar');
+
+    await pulsar('3');
+    expect(screen.getByText('Incorrecto')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '4, respuesta correcta' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '3, tu respuesta, incorrecta' })).toBeTruthy();
+    expect(screen.getByText('Pregunta 1 de 2')).toBeTruthy();
+    // Un segundo toque durante la revisión no cambia la respuesta.
+    await fireEvent.press(screen.getByTestId('opcion-1'));
+    expect(screen.getByText('Incorrecto')).toBeTruthy();
+
+    await pulsar('Siguiente');
+    expect(screen.getByText('Pregunta 2 de 2')).toBeTruthy();
+    await pulsar('Azul');
+    expect(screen.getByText('¡Correcto!')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ver resultado' })).toBeTruthy();
+    expect(mockCompletarReto).not.toHaveBeenCalled();
   });
 
   it('[US-13.4] salir a mitad gasta el intento como ABANDONADO', async () => {
@@ -261,6 +294,10 @@ describe('[US-13.3] pantalla del reto del estand', () => {
       });
     }
 
+    // [US-17.3] El tiempo agotado se revisa antes de ver el resultado.
+    expect(await screen.findByText('Se acabó el tiempo')).toBeTruthy();
+    expect(screen.queryByText(/⏱/)).toBeNull();
+    await pulsar('Ver resultado');
     expect(await screen.findByText('Reto no superado')).toBeTruthy();
     expect(screen.getByText('Has acertado 0 de 1. Necesitabas 1.')).toBeTruthy();
   });

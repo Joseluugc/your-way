@@ -14,7 +14,7 @@ import {
 const FECHA_LOCAL = new Date(2026, 10, 27, 10, 32).toISOString();
 
 function bloqueado(n) {
-  return { estado: 'BLOQUEADO', standId: `stand-${n}` };
+  return { estado: 'BLOQUEADO', standId: `stand-${n}`, standName: 'Estand Café' };
 }
 
 function desbloqueado(n, extra = {}) {
@@ -98,7 +98,7 @@ test('construirPasaporte cuenta los estands de salas, ignora los borrados y une 
   assert.equal('xpTotal' in datos, false);
   assert.deepEqual(datos.sellos, [
     { estado: 'DESBLOQUEADO', standId: 's1', standName: 'Café', scannedAt: FECHA_LOCAL, estrellas: 4 },
-    { estado: 'BLOQUEADO', standId: 's2' },
+    { estado: 'BLOQUEADO', standId: 's2', standName: 'Juegos (en sala)' },
   ]);
   assert.equal(textoProgreso(calcularProgreso(datos.sellos)), '50 % completado (1 de 2 stands)');
 });
@@ -113,10 +113,8 @@ test('formatearEstrellas pinta estrellas llenas y vacías', () => {
   assert.equal(formatearEstrellas(1), '★☆☆☆☆');
 });
 
-test('etiquetaAccesibleSello de una tarjeta bloqueada no revela el estand', () => {
-  const etiqueta = etiquetaAccesibleSello(bloqueado(2), 1, 8);
-  assert.equal(etiqueta, 'Sello 2 de 8, bloqueado');
-  assert.ok(!etiqueta.includes('Estand Café'));
+test('etiquetaAccesibleSello de una tarjeta bloqueada dice qué estand falta (Spec 17)', () => {
+  assert.equal(etiquetaAccesibleSello(bloqueado(2), 1, 8), 'Sello 2 de 8, Estand Café, bloqueado');
 });
 
 test('etiquetaAccesibleSello de una tarjeta desbloqueada', () => {

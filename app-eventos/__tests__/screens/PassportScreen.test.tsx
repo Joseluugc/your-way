@@ -100,7 +100,8 @@ describe('[US-14b.1] pasaporte con datos reales', () => {
     expect(mockLoad).toHaveBeenCalledWith(ANA, EVENTO);
     expect(screen.getByText('Stand 1')).toBeTruthy();
     expect(screen.getByText('Stand 2')).toBeTruthy();
-    expect(screen.queryByText('Stand 3')).toBeNull();
+    // Spec 17: el estand sin sellar también sale, bloqueado y con su nombre.
+    expect(screen.getByLabelText('Sello 3 de 3, Stand 3, bloqueado')).toBeTruthy();
     expect(screen.getByText('Sin valorar')).toBeTruthy();
     expect(screen.queryByLabelText(/^Escenario /)).toBeNull();
     // [US-17.6] La sección de logros está siempre, también sin logros.

@@ -51,7 +51,12 @@ export default function PassportStampCard({ card, indice, total, onPress }: Pass
         {bloqueada ? '🔒' : '🏅'}
       </Text>
       {card.estado === 'BLOQUEADO' ? (
-        <Text style={styles.textoBloqueado}>Bloqueado</Text>
+        <View style={styles.datos}>
+          <Text style={[styles.nombre, styles.nombreBloqueado]} numberOfLines={2}>
+            {card.standName}
+          </Text>
+          <Text style={styles.textoBloqueado}>Bloqueado</Text>
+        </View>
       ) : (
         <View style={styles.datos}>
           <Text style={styles.nombre} numberOfLines={2}>
@@ -85,6 +90,7 @@ const styles = StyleSheet.create({
   textoBloqueado: { fontSize: 13, fontFamily: fuentes.pixel, color: colores.textoSuave },
   datos: { alignItems: 'center' },
   nombre: { fontSize: 15, fontWeight: '700', color: colores.texto, textAlign: 'center', marginBottom: 4 },
+  nombreBloqueado: { color: colores.textoSuave },
   detalle: { fontSize: 13, color: colores.textoSuave },
   estrellas: { fontSize: 16, color: colores.aviso, marginTop: 2 },
   sinValorar: { fontSize: 13, fontStyle: 'italic', color: colores.textoSuave, marginTop: 2 },

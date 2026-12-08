@@ -49,11 +49,11 @@ test('[US-14b.1] una tarjeta por stand activo del evento, con fecha y estrellas 
     assert.deepEqual(data.sinValorar, [{ id: stand(2), name: 'Robótica' }]);
 });
 
-test('[US-14b.1] un stand sin sello sale bloqueado y sin nombre', () => {
+test('[US-14b.1] un stand sin sello sale bloqueado y con su nombre (Spec 17)', () => {
     const data = toPassportViewData(source({ stamps: [], ratings: [] }));
     assert.deepEqual(data.sellos, [
-        { estado: 'BLOQUEADO', standId: stand(1) },
-        { estado: 'BLOQUEADO', standId: stand(2) },
+        { estado: 'BLOQUEADO', standId: stand(1), standName: 'Café' },
+        { estado: 'BLOQUEADO', standId: stand(2), standName: 'Robótica' },
     ]);
     assert.deepEqual(data.sinValorar, []);
 });

@@ -8,9 +8,9 @@ import type { PassportStamp, PrizeTier, StandRating } from './types.ts';
 
 export type EstrellasValoracion = 1 | 2 | 3 | 4 | 5;
 
-/** Una tarjeta por estand del evento. Una tarjeta bloqueada nunca lleva el nombre del estand. */
+/** Una tarjeta por estand del evento, con su nombre también cuando está bloqueada (Spec 17). */
 export type PassportStampCardData =
-  | { estado: 'BLOQUEADO'; standId: string }
+  | { estado: 'BLOQUEADO'; standId: string; standName: string }
   | {
       estado: 'DESBLOQUEADO';
       standId: string;
@@ -102,7 +102,7 @@ export function construirPasaporte(datos: DatosPasaporte): PassportViewData {
     .filter((stand) => stand.deleted_at == null)
     .map((stand): PassportStampCardData => {
       const sello = selloPorStand.get(stand.id);
-      if (!sello) return { estado: 'BLOQUEADO', standId: stand.id };
+      if (!sello) return { estado: 'BLOQUEADO', standId: stand.id, standName: stand.name };
       return {
         estado: 'DESBLOQUEADO',
         standId: stand.id,
@@ -135,7 +135,7 @@ export function formatearEstrellas(estrellas: EstrellasValoracion): string {
 
 /**
  * Etiqueta para el lector de pantalla. `indice` empieza en 0.
- * Bloqueada: «Sello 2 de 8, bloqueado» (sin el nombre del estand).
+ * Bloqueada: «Sello 2 de 8, Estand Café, bloqueado».
  * Desbloqueada: «Sello 1 de 8, Estand Café, conseguido el 27/11 a las 10:32, 4 de 5 estrellas».
  */
 export function etiquetaAccesibleSello(
@@ -144,7 +144,7 @@ export function etiquetaAccesibleSello(
   total: number,
 ): string {
   const posicion = `Sello ${indice + 1} de ${total}`;
-  if (card.estado === 'BLOQUEADO') return `${posicion}, bloqueado`;
+  if (card.estado === 'BLOQUEADO') return `${posicion}, ${card.standName}, bloqueado`;
 
   const [dia, hora] = formatearFechaSello(card.scannedAt).split(' ');
   const valoracion =

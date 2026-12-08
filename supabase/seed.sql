@@ -64,11 +64,16 @@ INSERT INTO stand_retos (id, evento_id, stand_id, tipo, preguntas_json, aciertos
     ('d7000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000003', 'MINIJUEGO', NULL, NULL, NULL, 'serpentina', 50, 90)
 ON CONFLICT (id) DO NOTHING;
 
--- Spec 12: logro de ejemplo (de stand; las salas no tienen logros: el de la Zona VIP lo retiró la
--- Spec 17) y
--- tres tramos de premio. Requieren la 0014 y la 0016. evento_id del logro lo fija su trigger.
+-- Spec 12 y 17: un logro por estand y por sala no VIP, con nombres representativos (la sala VIP no
+-- tiene logros ni pegatina: el «Invitado VIP» lo retiró la Spec 17), y tres tramos de premio.
+-- Requieren la 0014 y la 0016. evento_id del logro lo fija su trigger.
 INSERT INTO event_achievements (id, evento_id, stand_id, zone_id, nombre, descripcion) VALUES
-    ('d8000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000001', NULL, 'Primer contacto', 'Sella el estand de Tech Solutions.')
+    ('d8000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000001', NULL, 'Primer contacto', 'Sella el estand de Tech Solutions.'),
+    ('d8000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000002', NULL, 'Mente artificial', 'Supera el quiz de AI & Data Lab.'),
+    ('d8000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000003', NULL, 'Huella verde', 'Sella el estand de Rincón Sostenible.'),
+    ('d8000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000004', NULL, 'Socio estratégico', 'Sella el estand de Lounge Partners.'),
+    ('d8000000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000001', NULL, 'd2000000-0000-4000-8000-000000000001', 'Explorador del pabellón', 'Escanea la pegatina del Pabellón General.'),
+    ('d8000000-0000-4000-8000-000000000007', '00000000-0000-4000-8000-000000000001', NULL, 'd2000000-0000-4000-8000-000000000003', 'Detrás del telón', 'Escanea la pegatina del Backstage Staff.')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO prize_tiers (id, evento_id, porcentaje_minimo, premio) VALUES
@@ -94,7 +99,6 @@ INSERT INTO nfc_tags (id, uid, type, user_id, stand_id, zone_id, evento_id) VALU
     ('d4000000-0000-4000-8000-000000000103', '04:B1:00:00:00:03', 'STAND_POINT', NULL, 'd3000000-0000-4000-8000-000000000003', NULL, '00000000-0000-4000-8000-000000000001'),
     ('d4000000-0000-4000-8000-000000000104', '04:B1:00:00:00:04', 'STAND_POINT', NULL, 'd3000000-0000-4000-8000-000000000004', NULL, '00000000-0000-4000-8000-000000000001'),
     ('d4000000-0000-4000-8000-000000000201', '04:C1:00:00:00:01', 'ZONE_CHECKPOINT', NULL, NULL, 'd2000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001'),
-    ('d4000000-0000-4000-8000-000000000202', '04:C1:00:00:00:02', 'ZONE_CHECKPOINT', NULL, NULL, 'd2000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001'),
     ('d4000000-0000-4000-8000-000000000203', '04:C1:00:00:00:03', 'ZONE_CHECKPOINT', NULL, NULL, 'd2000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001')
 ON CONFLICT (id) DO NOTHING;
 

@@ -316,14 +316,15 @@ test('[US-06.1] el seed tiene la composición de la demo y UUID v4 válidos', ()
     tagsOfType('STAND_POINT').map((tag) => tag.stand_id),
     DEMO_STANDS.map((stand) => stand.id),
   );
+  // Spec 17: las salas VIP no tienen pegatina.
   assert.deepEqual(
     tagsOfType('ZONE_CHECKPOINT').map((tag) => tag.zone_id),
-    DEMO_ZONES.map((zone) => zone.id),
+    DEMO_ZONES.filter((zone) => zone.required_role !== 'VIP').map((zone) => zone.id),
   );
   assert.equal(tagsOfType('USER_WRISTBAND')[8].uid, '04:A1:00:00:00:0A');
   assert.equal(tagsOfType('USER_WRISTBAND')[7].uid, '04:A1:00:00:00:09');
   assert.equal(tagsOfType('STAND_POINT')[0].uid, '04:B1:00:00:00:01');
-  assert.equal(tagsOfType('ZONE_CHECKPOINT')[2].uid, '04:C1:00:00:00:03');
+  assert.equal(tagsOfType('ZONE_CHECKPOINT')[1].uid, '04:C1:00:00:00:03');
 
   // Spec 13: un cuestionario y un minijuego válidos, en estands distintos y sin reto en Tech Solutions
   // (los tests del escáner lo sellan directamente).
@@ -345,11 +346,22 @@ test('[US-06.1] el seed tiene la composición de la demo y UUID v4 válidos', ()
   for (const stand of DEMO_STANDS) {
     assert.equal(asignarSalaDeStand(stand, salas), stand.zone_id, stand.name);
   }
-  // Un logro de stand y salas sin logros (la Spec 17 retiró «Invitado VIP»); tramos 0, 50 y 100 %.
+  // Spec 17: un logro por estand y por sala no VIP; la VIP sin logros ni pegatina (la Spec 17
+  // retiró «Invitado VIP»); tramos 0, 50 y 100 %.
   for (const logro of DEMO_LOGROS) validarLogro(logro);
-  assert.deepEqual(DEMO_LOGROS.map((logro) => (logro.stand_id ? 'STAND' : 'SALA')), ['STAND']);
+  for (const stand of DEMO_STANDS) {
+    assert.equal(DEMO_LOGROS.filter((logro) => logro.stand_id === stand.id).length, 1, stand.name);
+  }
+  for (const zone of DEMO_ZONES) {
+    const esperado = zone.required_role === 'VIP' ? 0 : 1;
+    assert.equal(DEMO_LOGROS.filter((logro) => logro.zone_id === zone.id).length, esperado, zone.name);
+    assert.equal(
+      DEMO_NFC_TAGS.filter((tag) => tag.type === 'ZONE_CHECKPOINT' && tag.zone_id === zone.id).length,
+      esperado,
+      zone.name,
+    );
+  }
   assert.ok(!DEMO_LOGROS.some((logro) => logro.id === 'd8000000-0000-4000-8000-000000000002'));
-  assert.ok(DEMO_ZONES.some((zone) => !DEMO_LOGROS.some((logro) => logro.zone_id === zone.id)));
   validarTramos(DEMO_TRAMOS.map((t) => ({ porcentaje: String(t.porcentaje_minimo), premio: t.premio })));
   assert.deepEqual(DEMO_TRAMOS.map((t) => t.porcentaje_minimo), [0, 50, 100]);
 

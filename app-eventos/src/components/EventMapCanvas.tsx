@@ -488,8 +488,6 @@ export default function EventMapCanvas({
                     />
                     <SvgText
                       fill={colores.texto}
-                      stroke={colores.fondo}
-                      strokeWidth="1"
                       fontSize="18"
                       fontWeight="700"
                       pointerEvents="none"
@@ -541,8 +539,6 @@ export default function EventMapCanvas({
                     </SvgText>
                     <SvgText
                       fill={colores.texto}
-                      stroke={colores.fondo}
-                      strokeWidth="1"
                       fontSize="17"
                       fontWeight="700"
                       pointerEvents="none"
@@ -554,8 +550,6 @@ export default function EventMapCanvas({
                     </SvgText>
                     <SvgText
                       fill={colores.texto}
-                      stroke={colores.fondo}
-                      strokeWidth="1"
                       fontSize="14"
                       fontWeight="600"
                       pointerEvents="none"
@@ -592,8 +586,6 @@ export default function EventMapCanvas({
                     </SvgText>
                     <SvgText
                       fill={colores.texto}
-                      stroke={colores.fondo}
-                      strokeWidth="1"
                       fontSize="17"
                       fontWeight="700"
                       pointerEvents="none"
@@ -605,8 +597,6 @@ export default function EventMapCanvas({
                     </SvgText>
                     <SvgText
                       fill={colores.texto}
-                      stroke={colores.fondo}
-                      strokeWidth="1"
                       fontSize="14"
                       fontWeight="600"
                       pointerEvents="none"

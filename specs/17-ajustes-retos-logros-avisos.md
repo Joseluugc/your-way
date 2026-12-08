@@ -77,6 +77,26 @@ Los logros de sala se guardan en el móvil del `STAFF` que registra la entrada (
 
 Se retira de los datos demo el logro de sala «Invitado VIP» (`d8000000-0000-4000-8000-000000000002`). Las bases ya creadas lo reciben como borrado lógico. Los logros de sala siguen existiendo como función.
 
+### Salas VIP sin logros
+
+Las salas VIP (`required_role = 'VIP'`) no tienen logros ni pegatina NFC, y los estands situados dentro de ellas tampoco tienen logros. Los que ya existan no se muestran ni se consiguen, aunque se tuvieran.
+
+### Pasaporte coherente con los sellos
+
+- El pasaporte solo muestra logros vigentes: un logro borrado, retirado o VIP deja de verse aunque ya se tuviera. Cambia la regla de la Spec 12 («quitar un logro no retira los conseguidos»).
+- La sincronización baja los sellos propios del servidor, para que «N de M stands» case con los logros de estand conseguidos en otro móvil.
+- Hay una tarjeta de sello por estand del evento; las bloqueadas muestran el nombre del estand.
+
+### Pegatinas NFC de sala
+
+- El `STAFF` y el `ADMIN` organizador asignan, cambian o quitan la pegatina de una sala ya guardada desde su formulario del mapa, sin red, igual que la de un estand (Spec 16). Una pegatina activa por sala.
+- El asistente la escanea con el escáner de sellos y consigue los logros de esa sala, sin sello. Si ya los tenía, o la sala no tiene logros, recibe un aviso informativo.
+- Remoto: `0023_pegatinas_de_sala.sql` (índice `nfc_tags_punto_por_zona`, libera las pegatinas de salas VIP y `borrar_sala` libera la de la sala). Local: migración 31.
+
+### Minijuegos en web
+
+En web el minijuego se ejecuta en un iframe (`LienzoMinijuego.web.tsx`) en lugar de la WebView, sin cambiar el HTML generado.
+
 ## 2. Alcance
 
 **Incluido:**
@@ -176,7 +196,19 @@ export function estadoRetosDelAsistente(
 - [ ] El logro «Invitado VIP» no está en `seed.sql` ni en `demoSeedData.ts`, y las bases existentes lo tienen borrado.
 - [ ] `npm run test:domain`, `npx tsc --noEmit`, `npx expo lint` y `npm test` pasan.
 
+### [US-17.7] Logros de sala con pegatina NFC y sin logros VIP
+**Criterios de Aceptación (Definition of Done):**
+- [x] El `STAFF` y el `ADMIN` organizador asignan la pegatina de una sala no VIP desde su ficha del mapa.
+- [x] Escanear la pegatina de una sala da sus logros una sola vez, sin sello, con aviso flotante.
+- [x] Una sala VIP, o una sala sin logros, da un aviso informativo y no guarda nada.
+- [x] Los logros de una sala VIP o de un estand dentro de ella no se muestran ni se consiguen.
+- [x] La sincronización baja los sellos propios y el pasaporte solo cuenta logros vigentes.
+- [ ] Validado en dispositivo con NFC real y con la `0023` aplicada en remoto.
+
 ## 5. Decisiones Tomadas y Descartadas
+
+- **Sí:** pegatina NFC por sala en lugar de dar los logros de sala solo en Puertas. Los asistentes no podían conseguirlos.
+- **Sí:** ocultar los logros ya conseguidos que dejan de ser vigentes. Así el pasaporte casa con los sellos.
 
 - **Sí:** un reto por tipo y estand. Es lo mínimo para elegir entre quiz y juego.
 - **No:** varios quizzes o varios juegos por estand.

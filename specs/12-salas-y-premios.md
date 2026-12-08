@@ -248,7 +248,7 @@ interface ProgresoPasaporte { sellados: number; total: number; porcentaje: numbe
 **Criterios de Aceptación (Definition of Done):**
 - [x] Al crear o editar un stand o una sala puedo añadir, editar y quitar logros con nombre (1–60 caracteres) y descripción opcional (≤ 200).
 - [x] Puedo guardar un stand o una sala sin logros.
-- [x] Los logros se pueden editar con el evento abierto; quitar uno no retira los ya conseguidos.
+- [x] Los logros se pueden editar con el evento abierto; quitar uno no retira los ya conseguidos. *(Cambiado por la Spec 17: el pasaporte ya no muestra los logros quitados.)*
 - [x] La ficha del stand o la sala en el mapa lista sus logros.
 - [x] Un `ATTENDEE` no puede crear logros: no ve los controles y la RLS rechaza la escritura.
 - [x] Los cambios se guardan en SQLite como `PENDING` y se suben al recuperar la red.

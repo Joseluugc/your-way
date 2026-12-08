@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
-import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import { obtenerMinijuego, type CodigoTecla, type MinijuegoMeta } from '../../domain/minijuegos/catalogo';
 import {
   acabaDeTerminar,
@@ -16,6 +15,7 @@ import {
 } from '../../domain/minijuegos/mensajes';
 import { JUEGOS_HTML } from '../../minijuegos/generado/juegosHtml';
 import ControlesTactiles from './ControlesTactiles';
+import LienzoMinijuego, { type LienzoMinijuegoHandle } from './LienzoMinijuego';
 
 import { colores, fuentes } from '../../theme';
 export interface ConfiguracionMinijuego {
@@ -40,11 +40,6 @@ export interface MinijuegoRetoProps {
 }
 
 const FONDO = '#0a0a0f';
-
-/** Solo se permite la carga inicial del HTML incluido: nunca se navega a otra URL. */
-function esCargaInicial(peticion: WebViewNavigation): boolean {
-  return peticion.url === 'about:blank' || peticion.url.startsWith('data:');
-}
 
 function formatearTiempo(segundos: number): string {
   const minutos = Math.floor(segundos / 60);
@@ -87,7 +82,7 @@ function Partida({ meta, configuracion, onGameOver, onHud, onListo, onSalir, onR
     { juegoDisponible: true, limiteSegundos: configuracion?.limiteSegundos },
     crearEstadoInicial,
   );
-  const webView = useRef<WebView<object>>(null);
+  const lienzo = useRef<LienzoMinijuegoHandle>(null);
   const estadoPrevio = useRef(estado);
   const onGameOverRef = useRef(onGameOver);
   const onHudRef = useRef(onHud);
@@ -99,8 +94,7 @@ function Partida({ meta, configuracion, onGameOver, onHud, onListo, onSalir, onR
   });
 
   const enviar = useCallback((mensaje: MensajeHaciaJuego) => {
-    const datos = JSON.stringify(serializarMensajeHaciaJuego(mensaje));
-    webView.current?.injectJavaScript(`window.__minijuego&&window.__minijuego.recibir(${datos});true;`);
+    lienzo.current?.enviar(serializarMensajeHaciaJuego(mensaje));
   }, []);
 
   // onGameOver: solo en la transición que fija finalScore.
@@ -139,8 +133,8 @@ function Partida({ meta, configuracion, onGameOver, onHud, onListo, onSalir, onR
     return () => suscripcion.remove();
   }, []);
 
-  const alMensaje = useCallback((evento: WebViewMessageEvent) => {
-    const mensaje = parsearMensajeDesdeJuego(evento.nativeEvent.data);
+  const alMensaje = useCallback((texto: string) => {
+    const mensaje = parsearMensajeDesdeJuego(texto);
     if (!mensaje) return;
     if (mensaje.tipo === 'hud') {
       const { score, lives, level } = mensaje;
@@ -181,25 +175,12 @@ function Partida({ meta, configuracion, onGameOver, onHud, onListo, onSalir, onR
       </View>
 
       <View style={styles.juego}>
-        {/* `WebView<object>`: con el `P = undefined` por defecto, `WebViewProps & undefined`
-            es `never` en TypeScript 6 y no admite ninguna prop. */}
-        <WebView<object>
-          ref={webView}
-          source={{ html: JUEGOS_HTML[meta.id] }}
-          // El filtro real es onShouldStartLoadWithRequest. Con una lista más corta, una URL que
-          // no encajara se abriría fuera de la app.
-          originWhitelist={['*']}
-          onShouldStartLoadWithRequest={esCargaInicial}
-          setSupportMultipleWindows={false}
-          allowFileAccess={false}
-          javaScriptEnabled
-          scrollEnabled={false}
-          bounces={false}
-          overScrollMode="never"
-          onMessage={alMensaje}
+        {/* WebView en el móvil; iframe en web (`LienzoMinijuego.web.tsx`). */}
+        <LienzoMinijuego
+          ref={lienzo}
+          html={JUEGOS_HTML[meta.id]}
+          onMensaje={alMensaje}
           onError={() => dispatch({ tipo: 'error_webview' })}
-          onContentProcessDidTerminate={() => dispatch({ tipo: 'error_webview' })}
-          onRenderProcessGone={() => dispatch({ tipo: 'error_webview' })}
           style={styles.webView}
           testID="minijuego-webview"
         />

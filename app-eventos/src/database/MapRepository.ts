@@ -359,6 +359,7 @@ export class MapRepository implements MapSyncRepositoryPort {
     return this.database.getAllAsync<AccessLog>(`
       SELECT id, user_id, zone_id, action, timestamp
       FROM access_logs
+      WHERE deleted_at IS NULL
       ORDER BY timestamp IS NULL, timestamp ASC, id ASC
     `);
   }

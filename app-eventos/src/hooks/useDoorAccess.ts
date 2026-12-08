@@ -1,4 +1,5 @@
 import { addDatabaseChangeListener, useSQLiteContext } from 'expo-sqlite';
+import { useNetworkState } from 'expo-network';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { AccessLogRepository } from '../database/AccessLogRepository';
@@ -19,11 +20,14 @@ import { playHaptic } from '../lib/haptics';
 import { useAuth } from '../providers/AuthProvider';
 import { useGamification } from '../providers/GamificationProvider';
 import { useNfcReader } from '../providers/NfcReaderProvider';
+import { syncAccesosPendientes } from '../sync/accesosSync';
 import { useNfcFeedback } from './useNfcFeedback';
 
 /**
  * Control de accesos en puerta (TASK-25): zonas del evento, lectura de pulseras y aviso
- * del resultado. Todo se lee y se escribe en SQLite, así que funciona sin conexión.
+ * del resultado. Todo se lee y se escribe en SQLite, así que funciona sin conexión. Con red,
+ * al abrir Puertas y tras cada entrada o salida se suben las pendientes y se bajan las de las
+ * demás puertas (`syncAccesosPendientes`).
  */
 export function useDoorAccess() {
     const database = useSQLiteContext();
@@ -108,6 +112,19 @@ export function useDoorAccess() {
 
     const selectedZone = zones.find((zone) => zone.id === selectedZoneId) ?? null;
 
+    const networkState = useNetworkState();
+    const online = networkState.isConnected === true && networkState.isInternetReachable !== false;
+    const sincronizarAccesos = useCallback(() => {
+        if (!canUse || !eventoId || !online) return;
+        syncAccesosPendientes(database, eventoId).catch((syncError: unknown) => {
+            console.warn('No se pudieron sincronizar las entradas y salidas; se reintentará.', syncError);
+        });
+    }, [canUse, eventoId, online, database]);
+
+    useEffect(() => {
+        sincronizarAccesos();
+    }, [sincronizarAccesos]);
+
     const scan = useCallback(
         async (action: AccessAction) => {
             if (!canUse || !selectedZone || scanning) return;
@@ -120,6 +137,9 @@ export function useDoorAccess() {
             dismiss();
             try {
                 const outcome = await processDoorScan(deps, eventoId, selectedZone, action);
+                if (outcome.kind === 'ENTRY_GRANTED' || outcome.kind === 'EXIT_REGISTERED') {
+                    sincronizarAccesos();
+                }
                 const next = describeDoorResult(outcome, selectedZone.name);
                 if (!mounted.current) return;
                 setResult(next);
@@ -138,7 +158,7 @@ export function useDoorAccess() {
                 if (mounted.current) setScanning(false);
             }
         },
-        [canUse, selectedZone, scanning, eventoId, deps, dismiss, present],
+        [canUse, selectedZone, scanning, eventoId, deps, dismiss, present, sincronizarAccesos],
     );
 
     const cancel = useCallback(() => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { addDatabaseChangeListener, useSQLiteContext } from 'expo-sqlite';
 import { useNetworkState } from 'expo-network';
+import { horaAccesoUtc } from '../domain/b2b/accessLog';
 import { getMapSnapshot } from '../domain/map/getMapSnapshot';
 import { syncMapAndOccupancy } from '../domain/map/syncMapAndOccupancy';
 import type { AccessLog, MapSnapshot } from '../domain/map/mapTypes';
@@ -250,7 +251,7 @@ export function useMapData() {
             user_id: null,
             zone_id: typeof row.zone_id === 'string' ? row.zone_id : null,
             action: row.action,
-            timestamp: typeof row.timestamp === 'string' ? row.timestamp : null,
+            timestamp: typeof row.timestamp === 'string' ? horaAccesoUtc(row.timestamp) : null,
           };
           void repository.saveAccessLog(accessLog).then(() => {
             if (active) {
@@ -283,7 +284,7 @@ export function useMapData() {
               user_id: null,
               zone_id: typeof row.zone_id === 'string' ? row.zone_id : null,
               action: row.action,
-              timestamp: typeof row.timestamp === 'string' ? row.timestamp : null,
+              timestamp: typeof row.timestamp === 'string' ? horaAccesoUtc(row.timestamp) : null,
             });
           }
           if (active) {

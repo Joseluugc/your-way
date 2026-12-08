@@ -1,17 +1,13 @@
 import type { AccessLog, OccupancyLevel, Zone, ZoneOccupancy } from './mapTypes';
+import { horaAccesoUtc } from '../b2b/accessLog.ts';
 
-// SQLite CURRENT_TIMESTAMP ("YYYY-MM-DD HH:MM:SS", UTC) and ISO 8601 strings
-// do not sort correctly as text, so compare parsed instants. Missing or invalid
-// timestamps sort last.
+// Como texto no se ordenan bien (SQLite y el servidor guardan la hora en UTC sin zona), así que
+// se comparan instantes. Las horas ausentes o inválidas van al final.
 function timestampValue(timestamp: string | null): number {
   if (!timestamp) {
     return Number.POSITIVE_INFINITY;
   }
-
-  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(timestamp)
-    ? `${timestamp.replace(' ', 'T')}Z`
-    : timestamp;
-  const value = Date.parse(normalized);
+  const value = Date.parse(horaAccesoUtc(timestamp));
   return Number.isNaN(value) ? Number.POSITIVE_INFINITY : value;
 }
 

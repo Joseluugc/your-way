@@ -14,6 +14,7 @@ import { logrosDelPasaporte, reconciliarLogrosDeSellos } from '../src/domain/gam
 import { registerGamificationModule } from '../src/domain/gamification/registerGamificationModule.ts';
 import { stampStand } from '../src/domain/gamification/stamp.ts';
 import { createSyncGamification } from '../src/domain/gamification/syncGamification.ts';
+import { estandEnSalaVip } from '../src/domain/map/salaVip.ts';
 import { describeStampScan } from '../src/domain/nfc/stampScan.ts';
 import { FakeClock, InMemoryRemote, SequentialIds } from './gamificationFakes.mjs';
 import { createTempDatabase } from './sqliteHarness.mjs';
@@ -227,6 +228,39 @@ test('[Spec 17] los logros de una sala VIP no salen ni como conseguidos ni como 
   });
 });
 
+test('[Spec 17] los logros de un estand dentro de una sala VIP tampoco salen ni se consiguen', async () => {
+  await withSeededDatabase(async ({ database, sqlite }) => {
+    const vip = DEMO_ZONES.find((zona) => zona.required_role === 'VIP');
+    const estandVip = DEMO_STANDS.find((estand) => estand.zone_id === vip.id);
+    assert.ok(estandVip);
+    sqlite
+      .prepare(
+        `INSERT INTO event_achievements (id, evento_id, stand_id, zone_id, nombre, descripcion, updated_at)
+         VALUES (?, ?, ?, NULL, 'Lounge A', NULL, ?)`,
+      )
+      .run(logroId(7), EVENTO, estandVip.id, NOW);
+    sqlite
+      .prepare(
+        `INSERT INTO user_achievements (id, user_id, evento_id, code, achievement_id, unlocked_at, synced)
+         VALUES ('a4200000-0000-4000-8000-000000000098', ?, ?, NULL, ?, ?, 1)`,
+      )
+      .run(ANA, EVENTO, logroId(7), NOW);
+
+    const repositorio = new LogroEventoRepository(database);
+    const vista = logrosDelPasaporte(
+      await repositorio.getLogrosDeEvento(EVENTO),
+      await repositorio.getLogrosConseguidos(ANA, EVENTO),
+    );
+    const nombres = [...vista.conseguidos, ...vista.pendientes].map((logro) => logro.nombre);
+    assert.ok(!nombres.includes('Lounge A'));
+    const delEstand = await new GamificationRepository(database).listLogrosActivosDeOrigen({
+      tipo: 'STAND',
+      id: estandVip.id,
+    });
+    assert.deepEqual(delEstand, []);
+  });
+});
+
 test('[US-12.5] sin conexión queda pendiente; al sincronizar hay una sola fila remota por persona y logro', async () => {
   await withSeededDatabase(async ({ database, sqlite }) => {
     const remote = new InMemoryRemote();
@@ -409,4 +443,14 @@ test('[Spec 17] sincronizar baja los sellos propios del servidor sin duplicar lo
     const filas = sqlite.prepare('SELECT stand_id FROM user_stamps WHERE user_id = ? ORDER BY stand_id').all(ANA);
     assert.deepEqual(filas.map((fila) => fila.stand_id).sort(), [OTRO_STAND.id, STAND.id].sort());
   });
+});
+
+test('[Spec 17] estandEnSalaVip calcula la sala del estand por su posición', () => {
+  const salas = DEMO_ZONES.map((zona) => ({ ...zona, evento_id: EVENTO, deleted_at: null }));
+  for (const estand of DEMO_STANDS) {
+    const vip = salas.find((sala) => sala.id === estand.zone_id)?.required_role === 'VIP';
+    assert.equal(estandEnSalaVip(estand, salas), vip, estand.name);
+  }
+  assert.equal(estandEnSalaVip({ map_x: null, map_y: null }, salas), false);
+  assert.equal(estandEnSalaVip({ map_x: 50, map_y: 50 }, []), false);
 });

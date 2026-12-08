@@ -349,8 +349,10 @@ test('[US-06.1] el seed tiene la composición de la demo y UUID v4 válidos', ()
   // Spec 17: un logro por estand y por sala no VIP; la VIP sin logros ni pegatina (la Spec 17
   // retiró «Invitado VIP»); tramos 0, 50 y 100 %.
   for (const logro of DEMO_LOGROS) validarLogro(logro);
+  const salaVip = DEMO_ZONES.find((zone) => zone.required_role === 'VIP').id;
   for (const stand of DEMO_STANDS) {
-    assert.equal(DEMO_LOGROS.filter((logro) => logro.stand_id === stand.id).length, 1, stand.name);
+    const esperado = stand.zone_id === salaVip ? 0 : 1;
+    assert.equal(DEMO_LOGROS.filter((logro) => logro.stand_id === stand.id).length, esperado, stand.name);
   }
   for (const zone of DEMO_ZONES) {
     const esperado = zone.required_role === 'VIP' ? 0 : 1;

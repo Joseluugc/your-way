@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { ESTAND_FUERA_DE_SALA_VIP } from './sqlLogrosVip.ts';
 import { enTransaccion } from './transaccion.ts';
 import type { ClockPort } from '../domain/gamification/ports.ts';
 import {
@@ -22,10 +23,12 @@ const COLUMNAS_SYNC = `${COLUMNAS}, updated_at, deleted_at`;
 const NO_RETIRADO = `a.id NOT IN (${LOGROS_RETIRADOS.map((id) => `'${id}'`).join(', ')})`;
 /**
  * Logro vigente: activo, de un estand o una sala no borrados y fuera de las salas VIP, que no
- * tienen logros (Spec 17). Necesita `LEFT JOIN stands s` y `LEFT JOIN zones z` sobre `a`.
+ * tienen logros (Spec 17): ni los de la sala ni los de un estand situado en ella. Necesita
+ * `LEFT JOIN stands s` y `LEFT JOIN zones z` sobre `a`.
  */
 const LOGRO_VIGENTE = `a.deleted_at IS NULL AND s.deleted_at IS NULL AND z.deleted_at IS NULL
-         AND (z.required_role IS NULL OR z.required_role <> 'VIP') AND ${NO_RETIRADO}`;
+         AND (z.required_role IS NULL OR z.required_role <> 'VIP')
+         AND ${ESTAND_FUERA_DE_SALA_VIP} AND ${NO_RETIRADO}`;
 
 export class LogroEventoRepository {
   private readonly db: SQLiteDatabase;

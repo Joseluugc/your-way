@@ -64,14 +64,14 @@ INSERT INTO stand_retos (id, evento_id, stand_id, tipo, preguntas_json, aciertos
     ('d7000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000003', 'MINIJUEGO', NULL, NULL, NULL, 'serpentina', 50, 90)
 ON CONFLICT (id) DO NOTHING;
 
--- Spec 12 y 17: un logro por estand y por sala no VIP, con nombres representativos (la sala VIP no
--- tiene logros ni pegatina: el «Invitado VIP» lo retiró la Spec 17), y tres tramos de premio.
+-- Spec 12 y 17: un logro por estand y por sala fuera de la sala VIP, con nombres representativos
+-- (la sala VIP y sus estands, como Lounge Partners, no tienen logros; la sala VIP tampoco
+-- pegatina: el «Invitado VIP» lo retiró la Spec 17), y tres tramos de premio.
 -- Requieren la 0014 y la 0016. evento_id del logro lo fija su trigger.
 INSERT INTO event_achievements (id, evento_id, stand_id, zone_id, nombre, descripcion) VALUES
     ('d8000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000001', NULL, 'Primer contacto', 'Sella el estand de Tech Solutions.'),
     ('d8000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000002', NULL, 'Mente artificial', 'Supera el quiz de AI & Data Lab.'),
     ('d8000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000003', NULL, 'Huella verde', 'Sella el estand de Rincón Sostenible.'),
-    ('d8000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000004', NULL, 'Socio estratégico', 'Sella el estand de Lounge Partners.'),
     ('d8000000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000001', NULL, 'd2000000-0000-4000-8000-000000000001', 'Explorador del pabellón', 'Escanea la pegatina del Pabellón General.'),
     ('d8000000-0000-4000-8000-000000000007', '00000000-0000-4000-8000-000000000001', NULL, 'd2000000-0000-4000-8000-000000000003', 'Detrás del telón', 'Escanea la pegatina del Backstage Staff.')
 ON CONFLICT (id) DO NOTHING;

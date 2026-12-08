@@ -17,7 +17,7 @@ import EventMapCanvas, {
 import { MapRepository } from '../database/MapRepository';
 import { createOrUpdateStand, generateUuidV4 } from '../domain/map/manageStand';
 import type { MapAreaPoint, Stand, Zone } from '../domain/map/mapTypes';
-import { salaAdmiteLogrosYPegatina } from '../domain/map/salaVip';
+import { estandEnSalaVip, salaAdmiteLogrosYPegatina } from '../domain/map/salaVip';
 import { createOrUpdateZone, type ZoneManagementActor } from '../domain/map/manageZone';
 import { SupabaseMapDataSource } from '../sync/supabaseMapDataSource';
 import NotificationCenter from '../components/NotificationCenter';
@@ -597,10 +597,15 @@ export default function MapScreen() {
                 />
               )
             ) : null}
-            <EditorLogros
-              logros={standDraft.logros}
-              onCambiar={(logros) => setStandDraft((draft) => (draft ? { ...draft, logros } : draft))}
-            />
+            {/* Spec 17: un estand dentro de una sala VIP no tiene logros. */}
+            {estandEnSalaVip(standDraft, mapZones.map((ocupacion) => ocupacion.zone)) ? (
+              <Text style={styles.coordinateLabel}>Los estands de una sala VIP no tienen logros.</Text>
+            ) : (
+              <EditorLogros
+                logros={standDraft.logros}
+                onCambiar={(logros) => setStandDraft((draft) => (draft ? { ...draft, logros } : draft))}
+              />
+            )}
             <Text style={styles.coordinateLabel}>
               Ubicación:{' '}
               {standDraft.map_x === null || standDraft.map_y === null

@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { ESTAND_FUERA_DE_SALA_VIP } from './sqlLogrosVip.ts';
 import { enTransaccion } from './transaccion.ts';
 import type {
   EventRating,
@@ -373,6 +374,7 @@ export class GamificationRepository implements GamificationRepositoryPort {
         ? `SELECT a.id, a.evento_id, a.stand_id, a.zone_id, a.nombre, a.descripcion
            FROM event_achievements a JOIN stands s ON s.id = a.stand_id
            WHERE a.stand_id = ? AND a.deleted_at IS NULL AND s.deleted_at IS NULL
+             AND ${ESTAND_FUERA_DE_SALA_VIP}
            ORDER BY a.nombre COLLATE NOCASE, a.id`
         : `SELECT a.id, a.evento_id, a.stand_id, a.zone_id, a.nombre, a.descripcion
            FROM event_achievements a JOIN zones z ON z.id = a.zone_id
@@ -391,6 +393,7 @@ export class GamificationRepository implements GamificationRepositoryPort {
        JOIN event_achievements a ON a.stand_id = st.stand_id
        WHERE st.user_id = ? AND a.evento_id = ?
          AND a.deleted_at IS NULL AND s.deleted_at IS NULL
+         AND ${ESTAND_FUERA_DE_SALA_VIP}
          AND NOT EXISTS (
            SELECT 1 FROM user_achievements u WHERE u.user_id = st.user_id AND u.achievement_id = a.id
          )

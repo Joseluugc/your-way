@@ -156,13 +156,13 @@ test('[US-13.3] texto de la condición del reto', () => {
   );
 });
 
-test('[US-13.3] completarReto cierra el intento como SUPERADO y sella con +100 XP a la vez', async () => {
+test('[US-13.3] completarReto cierra el intento como SUPERADO y sella a la vez, sin XP', async () => {
   await conBase({}, async ({ database, sqlite, retos }) => {
     const intentoId = await retos.iniciarIntento({ retoId: RETO.id, standId: STAND.id, eventoId: PLAYER.eventoId, userId: PLAYER.userId });
     const resultado = await new StampRepository(database).completarReto({ ...PLAYER, standId: STAND.id, intentoId, aciertos: 2 });
 
     assert.equal(resultado.kind, 'NEW_STAMP');
-    assert.equal(resultado.xp.final_xp, 100);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM xp_transactions').get().n, 0);
     const fila = sqlite.prepare('SELECT resultado, aciertos, puntuacion, en_curso, synced FROM reto_intentos WHERE id = ?').get(intentoId);
     assert.deepEqual({ ...fila }, { resultado: 'SUPERADO', aciertos: 2, puntuacion: null, en_curso: 0, synced: 0 });
     assert.equal(sellos(sqlite), 1);
@@ -190,8 +190,8 @@ test('[US-13.4] un intento ya cerrado (p. ej. al reabrir la app) no da el sello'
 test('[US-13.3] si sellar falla, el intento no queda SUPERADO (transacción única)', async () => {
   await conBase({}, async ({ database, sqlite, retos }) => {
     const intentoId = await retos.iniciarIntento({ retoId: RETO.id, standId: STAND.id, eventoId: PLAYER.eventoId, userId: PLAYER.userId });
-    // Fuerza un fallo al insertar el sello: la tabla de XP desaparece.
-    sqlite.exec('DROP TABLE xp_transactions');
+    // Fuerza un fallo tras insertar el sello: la tabla de logros desaparece.
+    sqlite.exec('DROP TABLE event_achievements');
 
     await assert.rejects(new StampRepository(database).completarReto({ ...PLAYER, standId: STAND.id, intentoId }));
     const fila = sqlite.prepare('SELECT resultado, en_curso FROM reto_intentos WHERE id = ?').get(intentoId);

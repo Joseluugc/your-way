@@ -6,7 +6,7 @@ import { PrizeTierRepository } from './PrizeTierRepository.ts';
 
 /**
  * Lecturas del pasaporte (Spec 14b, US-14b.1). Solo lee SQLite: funciona en modo avión.
- * Reutiliza `GamificationRepository` (stands, sellos, valoraciones, insignias y XP) y
+ * Reutiliza `GamificationRepository` (stands, sellos, valoraciones e insignias) y
  * `PrizeTierRepository` (tramos de premio, Spec 12).
  */
 export class PassportRepository {
@@ -19,13 +19,11 @@ export class PassportRepository {
     }
 
     async load(userId: UUID, eventoId: UUID): Promise<PassportSource> {
-        const [stands, stamps, ratings, achievements, xpTotal, stampXp, tramos] = await Promise.all([
+        const [stands, stamps, ratings, achievements, tramos] = await Promise.all([
             this.gamification.listStandsDeEvento(eventoId),
             this.gamification.listStamps(userId, eventoId),
             this.gamification.listRatings(userId, eventoId),
             this.gamification.listAchievements(userId, eventoId),
-            this.gamification.sumXp(userId, eventoId),
-            this.gamification.xpDeSellos(userId, eventoId),
             this.premios.getTramos(eventoId),
         ]);
 
@@ -34,8 +32,6 @@ export class PassportRepository {
             stands,
             stamps,
             ratings,
-            stampXp,
-            xpTotal,
             // Solo las insignias fijas (`code`); los logros de stands y salas van en `useLogrosPasaporte`.
             achievementCodes: achievements.flatMap((achievement) => (achievement.code ? [achievement.code] : [])),
             tramos,

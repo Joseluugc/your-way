@@ -44,7 +44,7 @@ export interface StampScanPlayer {
 
 export type StampScanResult =
   /** Sello nuevo guardado, con los puntos ganados. */
-  | { kind: 'NEW_STAMP'; stand: StampedStand; xp: number; logros: EventAchievement[] }
+  | { kind: 'NEW_STAMP'; stand: StampedStand; logros: EventAchievement[] }
   /** Ya tenía el sello: no se escribe nada. */
   | { kind: 'ALREADY_STAMPED'; stand: StampedStand }
   /** El estand tiene un reto sin superar y quedan intentos: hay que jugarlo antes del sello. */
@@ -114,7 +114,7 @@ export async function processStampScan(
   const stamped = await deps.stamps.stampStand(input);
   switch (stamped.kind) {
     case 'NEW_STAMP':
-      return { kind: 'NEW_STAMP', stand: stamped.stand, xp: stamped.xp.final_xp, logros: stamped.logros };
+      return { kind: 'NEW_STAMP', stand: stamped.stand, logros: stamped.logros };
     case 'ALREADY_STAMPED':
       return { kind: 'ALREADY_STAMPED', stand: stamped.stand };
     case 'STAND_UNAVAILABLE':
@@ -167,7 +167,7 @@ export function describeStampScan(result: StampScanResult): StampScanView | null
       return view(
         'success',
         '¡Sello conseguido!',
-        `Has conseguido el sello de ${result.stand.name}. +${result.xp} XP.${textoLogrosConseguidos(result.logros)}`,
+        `Has conseguido el sello de ${result.stand.name}.${textoLogrosConseguidos(result.logros)}`,
       );
     case 'ALREADY_STAMPED':
       return view('info', 'Ya tenías este sello', `Ya conseguiste el sello de ${result.stand.name}. No se suma otra vez.`);

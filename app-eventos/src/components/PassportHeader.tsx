@@ -6,23 +6,19 @@ import {
 } from '../domain/gamification/passportView';
 
 interface PassportHeaderProps {
-  xpTotal: number;
   progreso: ProgresoPasaporte;
 }
 
 /**
- * Cabecera del pasaporte: XP total, porcentaje completado en texto, barra de progreso accesible
+ * Cabecera del pasaporte: porcentaje completado en texto, barra de progreso accesible
  * y el siguiente tramo de premio (Spec 09a y Spec 12, US-12.6).
  */
-export default function PassportHeader({ xpTotal, progreso }: PassportHeaderProps) {
+export default function PassportHeader({ progreso }: PassportHeaderProps) {
   const texto = textoProgreso(progreso);
   const siguienteTramo = textoSiguienteTramo(progreso);
 
   return (
     <View style={styles.cabecera}>
-      <Text style={styles.xp} accessibilityLabel={`${xpTotal} XP en total`}>
-        {xpTotal} XP
-      </Text>
       <Text style={styles.progreso}>{texto}</Text>
       <View
         accessibilityRole="progressbar"
@@ -42,7 +38,6 @@ export default function PassportHeader({ xpTotal, progreso }: PassportHeaderProp
 
 const styles = StyleSheet.create({
   cabecera: { paddingHorizontal: 6, paddingTop: 12, paddingBottom: 8 },
-  xp: { fontSize: 24, fontWeight: '800', color: '#13695F', marginBottom: 4 },
   progreso: { fontSize: 16, fontWeight: '600', color: '#173A35', marginBottom: 8 },
   barra: {
     height: 12,

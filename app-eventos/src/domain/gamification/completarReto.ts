@@ -1,8 +1,8 @@
 /**
  * Reto superado → sello (Spec 13, US-13.3). Lógica pura, sin React Native ni Expo.
  *
- * En una sola transacción cierra el intento en curso como `SUPERADO` y crea el sello con sus
- * +100 XP (`sellarDentroDeTransaccion`, el mismo cuerpo que `stampStand`). Si el intento ya no
+ * En una sola transacción cierra el intento en curso como `SUPERADO` y crea el sello
+ * (`sellarDentroDeTransaccion`, el mismo cuerpo que `stampStand`). Si el intento ya no
  * estaba en curso (p. ej. la app lo cerró como `ABANDONADO` al reabrirse), no se sella nada.
  */
 import type { ResultadoIntento } from '../retos/reto.ts';

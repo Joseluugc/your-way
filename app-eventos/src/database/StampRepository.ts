@@ -46,7 +46,7 @@ export class StampRepository {
   }
 
   /**
-   * Sella el estand con +100 XP. Escanearlo otra vez devuelve `ALREADY_STAMPED` sin escribir:
+   * Sella el estand (sin XP, Spec 17). Escanearlo otra vez devuelve `ALREADY_STAMPED` sin escribir:
    * también si otra lectura lo selló a la vez y salta el `UNIQUE`.
    */
   async stampStand(input: StampStandInput): Promise<StampStandResult> {

@@ -33,7 +33,6 @@ export default function PassportStampDetailModal({ card, onClose }: PassportStam
                 {card.standName}
               </Text>
               <Text style={styles.texto}>Conseguido: {formatearFechaSello(card.scannedAt)}</Text>
-              <Text style={styles.texto}>XP ganada: +{card.xpGanada} XP</Text>
               <Text
                 style={styles.texto}
                 accessibilityLabel={

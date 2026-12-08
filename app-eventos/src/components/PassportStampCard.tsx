@@ -55,7 +55,6 @@ export default function PassportStampCard({ card, indice, total, onPress }: Pass
             {card.standName}
           </Text>
           <Text style={styles.detalle}>{formatearFechaSello(card.scannedAt)}</Text>
-          <Text style={styles.xp}>+{card.xpGanada} XP</Text>
           <Text style={card.estrellas === null ? styles.sinValorar : styles.estrellas}>
             {card.estrellas === null ? 'Sin valorar' : formatearEstrellas(card.estrellas)}
           </Text>
@@ -85,7 +84,6 @@ const styles = StyleSheet.create({
   datos: { alignItems: 'center' },
   nombre: { fontSize: 15, fontWeight: '700', color: '#173A35', textAlign: 'center', marginBottom: 4 },
   detalle: { fontSize: 13, color: '#304A44' },
-  xp: { fontSize: 14, fontWeight: '700', color: '#13695F', marginTop: 2 },
   estrellas: { fontSize: 16, color: '#8A5A00', marginTop: 2 },
   sinValorar: { fontSize: 13, fontStyle: 'italic', color: '#304A44', marginTop: 2 },
 });

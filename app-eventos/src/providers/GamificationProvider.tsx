@@ -39,7 +39,7 @@ import { useAuth } from './AuthProvider';
 /** Casos de uso expuestos a la UI. Cada historia (US1…US5) añade los suyos. */
 export interface GamificationUseCases {
   /**
-   * Valora un stand sellado: valoración, +25 XP e insignia en una transacción (Spec 14b).
+   * Valora un stand sellado: valoración e insignia en una transacción (Spec 14b).
    * Lanza `RatingError` si no se puede valorar. Al terminar pide la sincronización.
    */
   submitStandRating: (input: SubmitStandRatingInput) => Promise<SubmitStandRatingResult>;

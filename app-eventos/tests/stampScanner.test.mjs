@@ -73,7 +73,7 @@ test('[US-13.5] createStamp ya no usa la trivia: siempre SKIPPED y sin multiplic
 
 // --- StampRepository con SQLite real ---------------------------------------------------
 
-test('StampRepository guarda el sello con UUID v4, synced = 0 y +100 XP pendiente de subir', async () => {
+test('StampRepository guarda el sello con UUID v4, synced = 0 y sin XP (Spec 17)', async () => {
   const temp = await createSeededDatabase();
   try {
     const result = await new StampRepository(temp.database).stampStand({ ...PLAYER, standId: STAND.id });
@@ -86,17 +86,13 @@ test('StampRepository guarda el sello con UUID v4, synced = 0 y +100 XP pendient
     assert.equal(row.user_id, PLAYER.userId);
     assert.equal(row.evento_id, PLAYER.eventoId);
 
-    const xp = temp.sqlite.prepare('SELECT * FROM xp_transactions WHERE reference_id = ?').get(result.stamp.id);
-    assert.equal(xp.source_type, 'STAMP');
-    assert.equal(xp.final_xp, 100);
-    assert.equal(xp.synced, 0);
-    assert.match(xp.id, UUID_V4);
+    assert.equal(count(temp.sqlite, 'SELECT COUNT(*) AS n FROM xp_transactions'), 0);
   } finally {
     temp.cleanup();
   }
 });
 
-test('StampRepository no duplica el sello ni los puntos al escanear dos veces', async () => {
+test('StampRepository no duplica el sello al escanear dos veces', async () => {
   const temp = await createSeededDatabase();
   try {
     const repository = new StampRepository(temp.database);
@@ -106,7 +102,7 @@ test('StampRepository no duplica el sello ni los puntos al escanear dos veces', 
     assert.equal(second.kind, 'ALREADY_STAMPED');
     assert.equal(second.stamp.id, first.stamp.id);
     assert.equal(count(temp.sqlite, 'SELECT COUNT(*) AS n FROM user_stamps WHERE user_id = ?', PLAYER.userId), 1);
-    assert.equal(count(temp.sqlite, "SELECT COUNT(*) AS n FROM xp_transactions WHERE user_id = ? AND source_type = 'STAMP'", PLAYER.userId), 1);
+    assert.equal(count(temp.sqlite, 'SELECT COUNT(*) AS n FROM xp_transactions'), 0);
   } finally {
     temp.cleanup();
   }
@@ -134,7 +130,7 @@ test('StampRepository convierte la carrera contra el UNIQUE en ALREADY_STAMPED',
 
     assert.equal(result.kind, 'ALREADY_STAMPED');
     assert.equal(result.stamp.id, winner.stamp.id);
-    assert.equal(count(temp.sqlite, "SELECT COUNT(*) AS n FROM xp_transactions WHERE user_id = ? AND source_type = 'STAMP'", PLAYER.userId), 1);
+    assert.equal(count(temp.sqlite, 'SELECT COUNT(*) AS n FROM xp_transactions'), 0);
   } finally {
     temp.cleanup();
   }
@@ -164,7 +160,7 @@ test('escanear el punto NFC de un estand da el sello y el estand queda sin valor
     const result = await scanWith(temp.database, STAND_TAG);
     // El estand demo tiene un logro configurable (Spec 12): se consigue con el sello.
     const { logros, ...resto } = result;
-    assert.deepEqual(resto, { kind: 'NEW_STAMP', stand: { id: STAND.id, name: STAND.name }, xp: 100 });
+    assert.deepEqual(resto, { kind: 'NEW_STAMP', stand: { id: STAND.id, name: STAND.name } });
     assert.deepEqual(logros.map((logro) => logro.nombre), ['Primer contacto']);
 
     // «Ahora no»: no hay valoración, y el sello permite valorarlo después (Spec 10).
@@ -255,17 +251,17 @@ test('[US-16.4] una pegatina asignada en otro evento no sella en este', async ()
 
 test('describeStampScan: sello nuevo con vibración de éxito; el resto, aviso con texto', () => {
   const stand = { id: 's1', name: 'Tech Solutions' };
-  const nuevo = describeStampScan({ kind: 'NEW_STAMP', stand, xp: 100, logros: [] });
+  const nuevo = describeStampScan({ kind: 'NEW_STAMP', stand, logros: [] });
   assert.deepEqual(
     { tone: nuevo.tone, haptic: nuevo.haptic, title: nuevo.title, message: nuevo.message },
     {
       tone: 'success',
       haptic: 'success',
       title: '¡Sello conseguido!',
-      message: 'Has conseguido el sello de Tech Solutions. +100 XP.',
+      message: 'Has conseguido el sello de Tech Solutions.',
     },
   );
-  assert.equal(nuevo.announcement, '¡Sello conseguido! Has conseguido el sello de Tech Solutions. +100 XP.');
+  assert.equal(nuevo.announcement, '¡Sello conseguido! Has conseguido el sello de Tech Solutions.');
   assert.equal(
     describeStampScan({ kind: 'UNKNOWN_TAG' }).announcement,
     'Etiqueta desconocida. Esta etiqueta no pertenece a ningún estand del evento.',

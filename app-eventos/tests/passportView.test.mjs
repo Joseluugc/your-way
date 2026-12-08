@@ -23,7 +23,6 @@ function desbloqueado(n, extra = {}) {
     standId: `stand-${n}`,
     standName: 'Estand Café',
     scannedAt: FECHA_LOCAL,
-    xpGanada: 100,
     estrellas: 4,
     ...extra,
   };
@@ -80,7 +79,7 @@ test('textoProgreso usa el singular con un solo estand', () => {
   assert.equal(textoProgreso(calcularProgreso([desbloqueado(1)])), '100 % completado (1 de 1 stand)');
 });
 
-test('construirPasaporte cuenta los estands de salas, ignora los borrados y une sello, XP y estrellas', () => {
+test('construirPasaporte cuenta los estands de salas, ignora los borrados y une sello y estrellas', () => {
   const stands = [
     { id: 's1', name: 'Café', evento_id: 'evento-1', deleted_at: null },
     { id: 's2', name: 'Juegos (en sala)', evento_id: 'evento-1', deleted_at: null },
@@ -94,13 +93,11 @@ test('construirPasaporte cuenta los estands de salas, ignora los borrados y une 
     stands,
     sellos: [sello('sello-1', 's1'), sello('sello-3', 's3')],
     valoraciones: [{ id: 'r1', user_id: 'u1', stand_id: 's1', stars: 4, created_at: FECHA_LOCAL }],
-    xpPorSello: new Map([['sello-1', 150]]),
-    xpTotal: 250,
     tramos: [],
   });
-  assert.equal(datos.xpTotal, 250);
+  assert.equal('xpTotal' in datos, false);
   assert.deepEqual(datos.sellos, [
-    { estado: 'DESBLOQUEADO', standId: 's1', standName: 'Café', scannedAt: FECHA_LOCAL, xpGanada: 150, estrellas: 4 },
+    { estado: 'DESBLOQUEADO', standId: 's1', standName: 'Café', scannedAt: FECHA_LOCAL, estrellas: 4 },
     { estado: 'BLOQUEADO', standId: 's2' },
   ]);
   assert.equal(textoProgreso(calcularProgreso(datos.sellos)), '50 % completado (1 de 2 stands)');
@@ -125,10 +122,10 @@ test('etiquetaAccesibleSello de una tarjeta bloqueada no revela el estand', () =
 test('etiquetaAccesibleSello de una tarjeta desbloqueada', () => {
   assert.equal(
     etiquetaAccesibleSello(desbloqueado(1), 0, 8),
-    'Sello 1 de 8, Estand Café, conseguido el 27/11 a las 10:32, 100 XP, 4 de 5 estrellas',
+    'Sello 1 de 8, Estand Café, conseguido el 27/11 a las 10:32, 4 de 5 estrellas',
   );
   assert.equal(
     etiquetaAccesibleSello(desbloqueado(1, { estrellas: null }), 0, 8),
-    'Sello 1 de 8, Estand Café, conseguido el 27/11 a las 10:32, 100 XP, sin valorar',
+    'Sello 1 de 8, Estand Café, conseguido el 27/11 a las 10:32, sin valorar',
   );
 });

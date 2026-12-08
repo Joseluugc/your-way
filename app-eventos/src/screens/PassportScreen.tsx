@@ -48,7 +48,7 @@ export function PassportView({ data, ranking = null, pie, aviso }: PassportViewP
   const cabecera = (
     <View>
       {aviso}
-      <PassportHeader xpTotal={data.xpTotal} progreso={progreso} />
+      <PassportHeader progreso={progreso} />
       {/* Sin stands no hay insignia (Spec 14b). */}
       {!sinEstands ? <InsigniaCriticoStands progreso={data.critico} /> : null}
       {!sinEstands && ranking ? <RankingStands {...ranking} /> : null}

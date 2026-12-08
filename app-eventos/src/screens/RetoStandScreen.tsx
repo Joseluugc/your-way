@@ -124,7 +124,7 @@ export default function RetoStandScreen() {
           <View style={styles.bloque}>
             <Text style={styles.titulo}>¡Reto superado!</Text>
             <Text style={styles.texto}>
-              Has conseguido el sello de {fase.stand.name}.{fase.xp !== null ? ` +${fase.xp} XP.` : ''}
+              Has conseguido el sello de {fase.stand.name}.
               {textoLogrosConseguidos(fase.logros)}
             </Text>
             <ValorarStandModal stand={standParaValorar} onCerrar={() => setValoracionCerrada(true)} />

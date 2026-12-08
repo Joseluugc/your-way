@@ -32,21 +32,19 @@ function source(overrides = {}) {
             { id: 'stamp-2', user_id: USER_ID, stand_id: stand(2), evento_id: EVENTO_ID, scanned_at: '2026-12-05T09:30:00.000Z' },
         ],
         ratings: [{ id: 'r-1', user_id: USER_ID, stand_id: stand(1), stars: 4, created_at: '2026-12-05T10:00:00.000Z' }],
-        stampXp: new Map([['stamp-1', 100], ['stamp-2', 100]]),
-        xpTotal: 225,
         achievementCodes: [],
         tramos: [],
         ...overrides,
     };
 }
 
-test('[US-14b.1] una tarjeta por stand activo del evento, con fecha, XP y estrellas o «sin valorar»', () => {
+test('[US-14b.1] una tarjeta por stand activo del evento, con fecha y estrellas o «sin valorar», sin XP', () => {
     const data = toPassportViewData(source());
 
-    assert.equal(data.xpTotal, 225);
+    assert.equal('xpTotal' in data, false);
     assert.deepEqual(data.sellos, [
-        { estado: 'DESBLOQUEADO', standId: stand(1), standName: 'Café', scannedAt: '2026-12-05T09:00:00.000Z', xpGanada: 100, estrellas: 4 },
-        { estado: 'DESBLOQUEADO', standId: stand(2), standName: 'Robótica', scannedAt: '2026-12-05T09:30:00.000Z', xpGanada: 100, estrellas: null },
+        { estado: 'DESBLOQUEADO', standId: stand(1), standName: 'Café', scannedAt: '2026-12-05T09:00:00.000Z', estrellas: 4 },
+        { estado: 'DESBLOQUEADO', standId: stand(2), standName: 'Robótica', scannedAt: '2026-12-05T09:30:00.000Z', estrellas: null },
     ]);
     assert.deepEqual(data.sinValorar, [{ id: stand(2), name: 'Robótica' }]);
 });
@@ -88,7 +86,7 @@ test('[US-14b.3] texto del bloque de la insignia', () => {
 
 // --- PassportRepository + SQLite real ---
 
-test('[US-14b.1] lee de SQLite sellos, XP del sello, XP total y valoraciones; se actualiza tras valorar', async () => {
+test('[US-14b.1] lee de SQLite sellos y valoraciones; se actualiza tras valorar', async () => {
     const temp = createTempDatabase('your-way-passport-');
     try {
         const wasDev = globalThis.__DEV__;
@@ -111,19 +109,12 @@ test('[US-14b.1] lee de SQLite sellos, XP del sello, XP total y valoraciones; se
          applied_multiplier, trivia_result, trivia_answered_at, synced)
        VALUES ('stamp-1', ?, ?, ?, '2026-12-05T09:00:00.000Z', NULL, 1, 'SKIPPED', NULL, 0)`,
         ).run(USER_ID, stand(1), EVENTO_ID);
-        sqlite.prepare(
-            `INSERT INTO xp_transactions (id, user_id, faction_id, evento_id, source_type, reference_id,
-         base_xp, multiplier, final_xp, created_at, synced)
-       VALUES ('xp-1', ?, NULL, ?, 'STAMP', 'stamp-1', 100, 1, 100, '2026-12-05T09:00:00.000Z', 0)`,
-        ).run(USER_ID, EVENTO_ID);
 
         const repository = new PassportRepository(temp.database);
         const antes = toPassportViewData(await repository.load(USER_ID, EVENTO_ID));
         // Orden por nombre sin distinguir mayúsculas: «café» antes que «Robótica».
         assert.deepEqual(antes.sellos.map((s) => s.estado), ['BLOQUEADO', 'DESBLOQUEADO']);
-        assert.equal(antes.sellos[1].xpGanada, 100);
         assert.equal(antes.sellos[1].estrellas, null);
-        assert.equal(antes.xpTotal, 100);
         assert.deepEqual(antes.sinValorar, [{ id: stand(1), name: 'Robótica' }]);
 
         await submitStandRating(
@@ -133,7 +124,6 @@ test('[US-14b.1] lee de SQLite sellos, XP del sello, XP total y valoraciones; se
 
         const despues = toPassportViewData(await repository.load(USER_ID, EVENTO_ID));
         assert.equal(despues.sellos[1].estrellas, 5);
-        assert.equal(despues.xpTotal, 125);
         assert.deepEqual(despues.sinValorar, []);
         assert.equal(despues.critico.nivelActual, 'PLATA'); // 1 de 2 = 50 %
     } finally {

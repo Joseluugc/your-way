@@ -158,7 +158,7 @@ describe('[US-13.3] pantalla del reto del estand', () => {
     await pulsar('Azul');
 
     expect(await screen.findByText('¡Reto superado!')).toBeTruthy();
-    expect(screen.getByText('Has conseguido el sello de Tech Solutions. +100 XP.')).toBeTruthy();
+    expect(screen.getByText('Has conseguido el sello de Tech Solutions.')).toBeTruthy();
     // El sello se sube en cuanto hay red (Spec 12: el premio de salida lo cuenta en el servidor).
     expect(mockSincronizar).toHaveBeenCalledTimes(1);
     expect(mockCompletarReto).toHaveBeenCalledWith(

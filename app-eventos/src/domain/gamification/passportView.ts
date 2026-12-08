@@ -4,7 +4,7 @@
  * `construirPasaporte` lo rellena con los datos de SQLite (Spec 12, US-12.6).
  */
 import type { GamificationStand } from './ports.ts';
-import type { PassportStamp, PrizeTier, StandRating, UUID } from './types.ts';
+import type { PassportStamp, PrizeTier, StandRating } from './types.ts';
 
 export type EstrellasValoracion = 1 | 2 | 3 | 4 | 5;
 
@@ -16,13 +16,10 @@ export type PassportStampCardData =
       standId: string;
       standName: string;
       scannedAt: string; // ISO 8601
-      xpGanada: number;
       estrellas: EstrellasValoracion | null;
     };
 
 export interface PassportViewData {
-  /** XP total ya calculado (incluye trivia, valoraciones e insignias): la pantalla no lo suma. */
-  xpTotal: number;
   sellos: PassportStampCardData[]; // un elemento por estand del evento
   /** Tramos de premio del evento (Spec 12), en cualquier orden. */
   tramos: PrizeTier[];
@@ -94,9 +91,6 @@ export interface DatosPasaporte {
   /** Sellos del asistente en el evento. */
   sellos: readonly PassportStamp[];
   valoraciones: readonly StandRating[];
-  /** XP final del sello por `user_stamps.id` (transacción `STAMP`). */
-  xpPorSello: ReadonlyMap<UUID, number>;
-  xpTotal: number;
   tramos: readonly PrizeTier[];
 }
 
@@ -114,11 +108,10 @@ export function construirPasaporte(datos: DatosPasaporte): PassportViewData {
         standId: stand.id,
         standName: stand.name,
         scannedAt: sello.scanned_at,
-        xpGanada: datos.xpPorSello.get(sello.id) ?? 0,
         estrellas: estrellasPorStand.get(stand.id) ?? null,
       };
     });
-  return { xpTotal: datos.xpTotal, sellos, tramos: [...datos.tramos] };
+  return { sellos, tramos: [...datos.tramos] };
 }
 
 function dosDigitos(valor: number): string {
@@ -143,7 +136,7 @@ export function formatearEstrellas(estrellas: EstrellasValoracion): string {
 /**
  * Etiqueta para el lector de pantalla. `indice` empieza en 0.
  * Bloqueada: «Sello 2 de 8, bloqueado» (sin el nombre del estand).
- * Desbloqueada: «Sello 1 de 8, Estand Café, conseguido el 27/11 a las 10:32, 100 XP, 4 de 5 estrellas».
+ * Desbloqueada: «Sello 1 de 8, Estand Café, conseguido el 27/11 a las 10:32, 4 de 5 estrellas».
  */
 export function etiquetaAccesibleSello(
   card: PassportStampCardData,
@@ -156,5 +149,5 @@ export function etiquetaAccesibleSello(
   const [dia, hora] = formatearFechaSello(card.scannedAt).split(' ');
   const valoracion =
     card.estrellas === null ? 'sin valorar' : `${card.estrellas} de ${MAX_ESTRELLAS} estrellas`;
-  return `${posicion}, ${card.standName}, conseguido el ${dia} a las ${hora}, ${card.xpGanada} XP, ${valoracion}`;
+  return `${posicion}, ${card.standName}, conseguido el ${dia} a las ${hora}, ${valoracion}`;
 }

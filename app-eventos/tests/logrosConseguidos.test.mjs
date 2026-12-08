@@ -108,11 +108,10 @@ test('[US-12.5] al sellar un stand con dos logros se consiguen los dos, sin XP',
       { achievement_id: logroId(1), code: null, evento_id: EVENTO, synced: 0 },
       { achievement_id: logroId(2), code: null, evento_id: EVENTO, synced: 0 },
     ]);
-    // Solo la transacción STAMP: los logros no dan XP.
-    const xp = sqlite.prepare('SELECT source_type FROM xp_transactions WHERE user_id = ?').all(ANA);
-    assert.deepEqual(xp.map((fila) => fila.source_type), ['STAMP']);
+    // Ni el sello ni los logros dan XP (Spec 17).
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM xp_transactions').get().n, 0);
 
-    const vista = describeStampScan({ kind: 'NEW_STAMP', stand: resultado.stand, xp: 100, logros: resultado.logros });
+    const vista = describeStampScan({ kind: 'NEW_STAMP', stand: resultado.stand, logros: resultado.logros });
     assert.match(vista.message, /Logros conseguidos: Curioso, Visitante\./);
   });
 });

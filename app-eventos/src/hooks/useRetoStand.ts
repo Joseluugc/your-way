@@ -42,7 +42,6 @@ export type FaseReto =
   | {
       fase: 'superado';
       stand: StampedStand;
-      xp: number | null;
       logros: EventAchievement[];
       /** `false` si el estand ya estaba sellado (carrera): no se ofrece valorarlo otra vez. */
       selloNuevo: boolean;
@@ -58,7 +57,7 @@ interface Datos {
  * - El intento se registra al empezar (cuestionario: al mostrar la primera pregunta; minijuego:
  *   con el `listo` del juego) como `ABANDONADO` y en curso. Un error antes no gasta intento.
  * - Al terminar se cierra con su resultado. Si se supera, `completarReto` cierra el intento y
- *   crea el sello (+100 XP) en una sola transacción.
+ *   crea el sello en una sola transacción.
  * - Salir a mitad, o desmontar la pantalla, lo cierra como `ABANDONADO`.
  */
 export function useRetoStand(standId: string | null) {
@@ -183,7 +182,6 @@ export function useRetoStand(standId: string | null) {
           setFase({
             fase: 'superado',
             stand: sellado.stand,
-            xp: sellado.kind === 'NEW_STAMP' ? sellado.xp.final_xp : null,
             logros,
             selloNuevo: sellado.kind === 'NEW_STAMP',
           });

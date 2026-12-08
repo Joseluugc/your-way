@@ -6,6 +6,7 @@ import type {
   GamificationRepositoryPort,
   GamificationStand,
   RemoteStandRankingRow,
+  RemoteUserStamp,
   SyncableGamificationTable,
 } from '../domain/gamification/ports.ts';
 import type { EventAchievement, OrigenLogro } from '../domain/gamification/logrosEvento.ts';
@@ -376,6 +377,7 @@ export class GamificationRepository implements GamificationRepositoryPort {
         : `SELECT a.id, a.evento_id, a.stand_id, a.zone_id, a.nombre, a.descripcion
            FROM event_achievements a JOIN zones z ON z.id = a.zone_id
            WHERE a.zone_id = ? AND a.deleted_at IS NULL AND z.deleted_at IS NULL
+             AND (z.required_role IS NULL OR z.required_role <> 'VIP')
            ORDER BY a.nombre COLLATE NOCASE, a.id`;
     return this.database.getAllAsync<EventAchievement>(sql, origen.id);
   }
@@ -428,6 +430,29 @@ export class GamificationRepository implements GamificationRepositoryPort {
           row.code,
           row.achievement_id,
           row.unlocked_at,
+        );
+      }
+    });
+  }
+
+  async insertDownloadedUserStamps(rows: readonly RemoteUserStamp[]): Promise<void> {
+    if (rows.length === 0) return;
+    await enTransaccion(this.database, async () => {
+      for (const row of rows) {
+        // `stand_id` tiene FK local: un estand que aún no bajó el mapa se omite hasta la próxima.
+        await this.database.runAsync(
+          `INSERT OR IGNORE INTO user_stamps (
+             id, user_id, stand_id, evento_id, scanned_at, zone_level_at_scan,
+             applied_multiplier, trivia_result, trivia_answered_at, synced
+           )
+           SELECT ?, ?, ?, ?, ?, NULL, 1.0, 'SKIPPED', NULL, 1
+           WHERE EXISTS (SELECT 1 FROM stands WHERE id = ?)`,
+          row.id,
+          row.user_id,
+          row.stand_id,
+          row.evento_id,
+          row.scanned_at,
+          row.stand_id,
         );
       }
     });

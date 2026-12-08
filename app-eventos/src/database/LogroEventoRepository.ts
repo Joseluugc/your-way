@@ -20,6 +20,12 @@ const COLUMNAS = 'id, evento_id, stand_id, zone_id, nombre, descripcion';
 const COLUMNAS_SYNC = `${COLUMNAS}, updated_at, deleted_at`;
 /** Condición SQL que excluye los logros retirados (Spec 17). Los ids son constantes, no entrada. */
 const NO_RETIRADO = `a.id NOT IN (${LOGROS_RETIRADOS.map((id) => `'${id}'`).join(', ')})`;
+/**
+ * Logro vigente: activo, de un estand o una sala no borrados y fuera de las salas VIP, que no
+ * tienen logros (Spec 17). Necesita `LEFT JOIN stands s` y `LEFT JOIN zones z` sobre `a`.
+ */
+const LOGRO_VIGENTE = `a.deleted_at IS NULL AND s.deleted_at IS NULL AND z.deleted_at IS NULL
+         AND (z.required_role IS NULL OR z.required_role <> 'VIP') AND ${NO_RETIRADO}`;
 
 export class LogroEventoRepository {
   private readonly db: SQLiteDatabase;
@@ -37,16 +43,16 @@ export class LogroEventoRepository {
        FROM event_achievements a
        LEFT JOIN stands s ON s.id = a.stand_id
        LEFT JOIN zones z ON z.id = a.zone_id
-       WHERE a.evento_id = ? AND a.deleted_at IS NULL
-         AND s.deleted_at IS NULL AND z.deleted_at IS NULL AND ${NO_RETIRADO}
+       WHERE a.evento_id = ? AND ${LOGRO_VIGENTE}
        ORDER BY a.nombre COLLATE NOCASE, a.id`,
       eventoId,
     );
   }
 
   /**
-   * Logros configurables que tiene la persona en el evento (Spec 12, US-12.5), aunque después se
-   * quitaran: quitar un logro no retira los ya conseguidos.
+   * Logros configurables que tiene la persona en el evento (Spec 12, US-12.5). Solo los vigentes
+   * (Spec 17): un logro quitado, o de una sala VIP, deja de verse aunque ya se tuviera, para que el
+   * pasaporte case con los logros y los sellos del evento.
    */
   getLogrosConseguidos(
     userId: UUID,
@@ -56,7 +62,9 @@ export class LogroEventoRepository {
       `SELECT a.id, a.evento_id, a.stand_id, a.zone_id, a.nombre, a.descripcion, u.unlocked_at
        FROM user_achievements u
        JOIN event_achievements a ON a.id = u.achievement_id
-       WHERE u.user_id = ? AND a.evento_id = ? AND ${NO_RETIRADO}
+       LEFT JOIN stands s ON s.id = a.stand_id
+       LEFT JOIN zones z ON z.id = a.zone_id
+       WHERE u.user_id = ? AND a.evento_id = ? AND ${LOGRO_VIGENTE}
        ORDER BY u.unlocked_at DESC, a.id`,
       userId,
       eventoId,

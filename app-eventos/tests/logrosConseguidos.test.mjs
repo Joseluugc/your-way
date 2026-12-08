@@ -181,11 +181,11 @@ test('[US-12.5] los logros de una sala borrada no se consiguen', async () => {
   });
 });
 
-test('[US-12.5] el pasaporte lista los conseguidos (aunque se quiten) y los pendientes', async () => {
+test('[US-12.5] el pasaporte lista los conseguidos vigentes y los pendientes (Spec 17)', async () => {
   await withSeededDatabase(async ({ database, sqlite }) => {
     const sellos = new StampRepository(database, new SequentialIds('a4200000'), new FakeClock(NOW));
     await sellos.stampStand({ userId: ANA, standId: STAND.id, eventoId: EVENTO });
-    // Quitar un logro ya conseguido no lo retira.
+    // Spec 17: un logro quitado deja de verse aunque ya se tuviera.
     sqlite.prepare('UPDATE event_achievements SET deleted_at = ? WHERE id = ?').run(NOW, logroId(2));
 
     const repositorio = new LogroEventoRepository(database);
@@ -193,8 +193,37 @@ test('[US-12.5] el pasaporte lista los conseguidos (aunque se quiten) y los pend
       await repositorio.getLogrosDeEvento(EVENTO),
       await repositorio.getLogrosConseguidos(ANA, EVENTO),
     );
-    assert.deepEqual(vista.conseguidos.map((logro) => logro.nombre).sort(), ['Curioso', 'Visitante']);
+    assert.deepEqual(vista.conseguidos.map((logro) => logro.nombre), ['Visitante']);
     assert.deepEqual(vista.pendientes.map((logro) => logro.nombre).sort(), ['Explorador', 'Sostenible']);
+  });
+});
+
+test('[Spec 17] los logros de una sala VIP no salen ni como conseguidos ni como pendientes', async () => {
+  await withSeededDatabase(async ({ database, sqlite }) => {
+    const vip = DEMO_ZONES.find((zona) => zona.required_role === 'VIP');
+    assert.ok(vip);
+    sqlite
+      .prepare(
+        `INSERT INTO event_achievements (id, evento_id, stand_id, zone_id, nombre, descripcion, updated_at)
+         VALUES (?, ?, NULL, ?, 'Lounge', NULL, ?)`,
+      )
+      .run(logroId(6), EVENTO, vip.id, NOW);
+    sqlite
+      .prepare(
+        `INSERT INTO user_achievements (id, user_id, evento_id, code, achievement_id, unlocked_at, synced)
+         VALUES ('a4200000-0000-4000-8000-000000000099', ?, ?, NULL, ?, ?, 1)`,
+      )
+      .run(ANA, EVENTO, logroId(6), NOW);
+
+    const repositorio = new LogroEventoRepository(database);
+    const vista = logrosDelPasaporte(
+      await repositorio.getLogrosDeEvento(EVENTO),
+      await repositorio.getLogrosConseguidos(ANA, EVENTO),
+    );
+    const nombres = [...vista.conseguidos, ...vista.pendientes].map((logro) => logro.nombre);
+    assert.ok(!nombres.includes('Lounge'));
+    const deSala = await new GamificationRepository(database).listLogrosActivosDeOrigen({ tipo: 'SALA', id: vip.id });
+    assert.deepEqual(deSala, []);
   });
 });
 
@@ -358,5 +387,26 @@ test('[Spec 17] no da logros de los sellos de otra persona', async () => {
   await withSeededDatabase(async ({ database, sqlite }) => {
     sellar(sqlite, STAND.id, DEMO_USERS[1].id);
     assert.deepEqual(await reconciliar(database), []);
+  });
+});
+
+test('[Spec 17] sincronizar baja los sellos propios del servidor sin duplicar los locales', async () => {
+  await withSeededDatabase(async ({ database, sqlite }) => {
+    const remote = new InMemoryRemote();
+    await remote.uploadUserStamps([
+      { id: 'f6000000-0000-4000-8000-000000000001', user_id: ANA, stand_id: STAND.id, evento_id: EVENTO, scanned_at: NOW },
+      { id: 'f6000000-0000-4000-8000-000000000002', user_id: ANA, stand_id: OTRO_STAND.id, evento_id: EVENTO, scanned_at: NOW },
+    ]);
+    // Sello local del mismo estand con otro id: no se duplica.
+    sellar(sqlite, OTRO_STAND.id);
+    const sync = createSyncGamification({
+      repository: new GamificationRepository(database),
+      remote,
+      clock: new FakeClock(NOW),
+      ensureSession: async () => true,
+    });
+    await sync({ eventoId: EVENTO, esOrganizador: false, userId: ANA, rolEvento: 'ATTENDEE' });
+    const filas = sqlite.prepare('SELECT stand_id FROM user_stamps WHERE user_id = ? ORDER BY stand_id').all(ANA);
+    assert.deepEqual(filas.map((fila) => fila.stand_id).sort(), [OTRO_STAND.id, STAND.id].sort());
   });
 });

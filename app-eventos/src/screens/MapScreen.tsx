@@ -17,6 +17,7 @@ import EventMapCanvas, {
 import { MapRepository } from '../database/MapRepository';
 import { createOrUpdateStand, generateUuidV4 } from '../domain/map/manageStand';
 import type { MapAreaPoint, Stand, Zone } from '../domain/map/mapTypes';
+import { salaAdmiteLogrosYPegatina } from '../domain/map/salaVip';
 import { createOrUpdateZone, type ZoneManagementActor } from '../domain/map/manageZone';
 import { SupabaseMapDataSource } from '../sync/supabaseMapDataSource';
 import NotificationCenter from '../components/NotificationCenter';
@@ -371,7 +372,8 @@ export default function MapScreen() {
       const zoneId = zoneDraft.id ?? generateUuidV4();
       const cambiosLogros = calcularCambiosLogros(
         logrosEvento,
-        zoneDraft.logros,
+        // Spec 17: una sala VIP no tiene logros; si pasa a VIP, se quitan los que tuviera.
+        salaAdmiteLogrosYPegatina(zoneDraft.requiredRole) ? zoneDraft.logros : [],
         { tipo: 'SALA', id: zoneId },
         activeEventId,
         generateUuidV4,
@@ -787,10 +789,14 @@ export default function MapScreen() {
                 </Pressable>
               </View>
             ))}
-            <EditorLogros
-              logros={zoneDraft.logros}
-              onCambiar={(logros) => setZoneDraft((draft) => (draft ? { ...draft, logros } : draft))}
-            />
+            {salaAdmiteLogrosYPegatina(zoneDraft.requiredRole) ? (
+              <EditorLogros
+                logros={zoneDraft.logros}
+                onCambiar={(logros) => setZoneDraft((draft) => (draft ? { ...draft, logros } : draft))}
+              />
+            ) : (
+              <Text style={styles.coordinateLabel}>Las salas VIP no tienen logros ni pegatina NFC.</Text>
+            )}
             <View style={styles.standFormActions}>
               <Pressable
                 accessibilityRole="button"

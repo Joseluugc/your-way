@@ -4,6 +4,8 @@
 **Rama:** `Samu`
 **Issue:** TASK-23 (#32) · Prioridad Alta · 3 puntos
 **Estado:** 📝 Implementado
+
+> **Nota (Spec 17, 2026-12-08):** el sello, el reto y las valoraciones ya no dan XP, y la app no muestra XP. Se mantienen el ranking de stands y la insignia «Crítico de stands».
 **Depende de:** TASK-15 (#24, migración nº 8 de SQLite, ya en `main`), TASK-09, Spec 04 (gamificación y pasaporte) y Spec 09a (UI del pasaporte)
 **Desbloquea:** T025 (`submitRating`) y T031 (`usePassport`) de `specs/004-gamification-passport/tasks.md`
 **Fecha:** 2026-12-01

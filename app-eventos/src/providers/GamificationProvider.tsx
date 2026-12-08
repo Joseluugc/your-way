@@ -18,7 +18,7 @@ import {
   anunciarLogrosConseguidos,
   reconciliarLogrosDeSellos,
 } from '../domain/gamification/logrosConseguidos';
-import { anunciarRecompensas, TITULO_RECOMPENSA } from '../domain/gamification/recompensas';
+import { anunciarRecompensas, recompensasDeLogros } from '../domain/gamification/recompensas';
 import type { EventBusPort, EventRating, IRankingProjectionPort } from '../domain/gamification/ports';
 import {
   registerGamificationModule,
@@ -144,11 +144,7 @@ export function GamificationProvider({ children }: PropsWithChildren) {
           );
           if (activo && nuevos.length > 0) {
             anunciarLogrosConseguidos(deps.bus, deps.clock, nuevos);
-            anunciarRecompensas(
-              deps.bus,
-              deps.clock,
-              nuevos.map((logro) => ({ tipo: 'LOGRO', titulo: TITULO_RECOMPENSA.LOGRO, detalle: logro.nombre })),
-            );
+            anunciarRecompensas(deps.bus, deps.clock, recompensasDeLogros(nuevos));
           }
         } while (activo && repetir);
       } catch (error: unknown) {

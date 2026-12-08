@@ -10,6 +10,7 @@ import {
 } from '../domain/gamification/stamp.ts';
 import type { PassportStamp, UUID } from '../domain/gamification/types.ts';
 import { cryptoIds, systemClock } from '../lib/systemAdapters.ts';
+import { visitarSala, type ResultadoVisitaSala } from '../domain/gamification/logrosConseguidos.ts';
 import { GamificationRepository } from './GamificationRepository.ts';
 import { RetoRepository } from './RetoRepository.ts';
 
@@ -43,6 +44,14 @@ export class StampRepository {
     this.retos = new RetoRepository(database, clock, ids);
     this.ids = ids;
     this.clock = clock;
+  }
+
+  /** Spec 17: el asistente escanea la pegatina de una sala y consigue sus logros. */
+  visitarSala(input: { userId: UUID; eventoId: UUID; zoneId: UUID }): Promise<ResultadoVisitaSala> {
+    return visitarSala(
+      { repository: this.gamification, ids: this.ids },
+      { ...input, at: this.clock.now().toISOString() },
+    );
   }
 
   /**

@@ -3,6 +3,7 @@ import {
   describirEstadoEtiqueta,
   type EstadoEtiquetaEstand,
   type RespuestaAsignacion,
+  type TipoPunto,
 } from '../domain/nfc/etiquetaEstand';
 import type { NfcAvailability } from '../domain/nfc/nfcReader';
 import { finalUid } from '../domain/nfc/vincularPulsera';
@@ -40,7 +41,10 @@ function colorEstado(estado: EstadoEtiquetaEstand): string {
 
 interface Props {
   eventoId: string;
+  /** Id del estand o, con `tipo` `SALA`, de la sala. */
   standId: string;
+  /** Spec 17: pegatina de una sala. Por defecto, de un estand. */
+  tipo?: TipoPunto;
 }
 
 /**
@@ -48,10 +52,11 @@ interface Props {
  * asignarla, cambiarla o quitarla, sin red. Solo lo pinta el mapa para quien gestiona el evento
  * (`STAFF` y `ADMIN` organizador); la autorización real es la RLS al sincronizar.
  */
-export default function EtiquetaNfcEstand({ eventoId, standId }: Props) {
-  const etiqueta = useEtiquetaEstand(eventoId, standId);
+export default function EtiquetaNfcEstand({ eventoId, standId, tipo = 'STAND' }: Props) {
+  const etiqueta = useEtiquetaEstand(eventoId, standId, tipo);
   const { estado } = etiqueta;
-  const texto = estado ? describirEstadoEtiqueta(estado) : null;
+  const texto = estado ? describirEstadoEtiqueta(estado, tipo) : null;
+  const sala = tipo === 'SALA';
 
   return (
     <BloqueEtiqueta
@@ -64,7 +69,9 @@ export default function EtiquetaNfcEstand({ eventoId, standId }: Props) {
       onCambiar={() =>
         confirmAction(
           'Cambiar la etiqueta NFC',
-          'La pegatina actual dejará de servir para sellar este estand.',
+          sala
+            ? 'La pegatina actual dejará de servir para los logros de esta sala.'
+            : 'La pegatina actual dejará de servir para sellar este estand.',
           'Cambiar',
           () => void etiqueta.asignar(),
         )
@@ -72,7 +79,9 @@ export default function EtiquetaNfcEstand({ eventoId, standId }: Props) {
       onQuitar={() =>
         confirmAction(
           'Quitar la etiqueta NFC',
-          'Los asistentes no podrán sellar este estand hasta que le asignes otra pegatina.',
+          sala
+            ? 'Los asistentes no podrán conseguir los logros de esta sala hasta que le asignes otra pegatina.'
+            : 'Los asistentes no podrán sellar este estand hasta que le asignes otra pegatina.',
           'Quitar',
           () => void etiqueta.quitar(),
         )

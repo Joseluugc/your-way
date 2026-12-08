@@ -5,7 +5,11 @@ import { NfcTagRepository } from '../database/NfcTagRepository';
 import { RetoRepository } from '../database/RetoRepository';
 import { StampRepository } from '../database/StampRepository';
 import { anunciarLogrosConseguidos } from '../domain/gamification/logrosConseguidos';
-import { anunciarRecompensas, recompensasDeSello } from '../domain/gamification/recompensas';
+import {
+  anunciarRecompensas,
+  recompensasDeLogros,
+  recompensasDeSello,
+} from '../domain/gamification/recompensas';
 import { anunciarSelloConseguido, type StampedStand } from '../domain/gamification/stamp';
 import type { OpcionReto } from '../domain/retos/intentos';
 import {
@@ -107,6 +111,12 @@ export function useStampScanner() {
         anunciarLogrosConseguidos(bus, systemClock, outcome.logros);
         // Aviso flotante del sello y de cada logro (Spec 17, US-17.5).
         anunciarRecompensas(bus, systemClock, recompensasDeSello(outcome.stand, outcome.logros));
+      }
+      // Spec 17: logros de una sala escaneada. Se suben con la sincronización de gamificación.
+      if (outcome.kind === 'ZONE_VISITED' && outcome.logros.length > 0) {
+        sincronizar();
+        anunciarLogrosConseguidos(bus, systemClock, outcome.logros);
+        anunciarRecompensas(bus, systemClock, recompensasDeLogros(outcome.logros));
       }
     } catch {
       if (mounted.current) setError('No se pudo guardar el sello. Inténtalo de nuevo.');

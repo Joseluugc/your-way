@@ -790,10 +790,22 @@ export default function MapScreen() {
               </View>
             ))}
             {salaAdmiteLogrosYPegatina(zoneDraft.requiredRole) ? (
-              <EditorLogros
-                logros={zoneDraft.logros}
-                onCambiar={(logros) => setZoneDraft((draft) => (draft ? { ...draft, logros } : draft))}
-              />
+              <>
+                {/* Spec 17: pegatina NFC de la sala; el asistente la escanea para sus logros. Solo
+                    en una sala ya guardada (la FK local de `nfc_tags.zone_id` exige que exista). */}
+                {staff && activeEventId && zoneDraft.id ? (
+                  <EtiquetaNfcEstand
+                    key={zoneDraft.id}
+                    eventoId={activeEventId}
+                    standId={zoneDraft.id}
+                    tipo="SALA"
+                  />
+                ) : null}
+                <EditorLogros
+                  logros={zoneDraft.logros}
+                  onCambiar={(logros) => setZoneDraft((draft) => (draft ? { ...draft, logros } : draft))}
+                />
+              </>
             ) : (
               <Text style={styles.coordinateLabel}>Las salas VIP no tienen logros ni pegatina NFC.</Text>
             )}

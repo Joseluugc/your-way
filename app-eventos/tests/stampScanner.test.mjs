@@ -4,7 +4,7 @@ import { NfcTagRepository } from '../src/database/NfcTagRepository.ts';
 import { RatingRepository } from '../src/database/RatingRepository.ts';
 import { RetoRepository } from '../src/database/RetoRepository.ts';
 import { StampRepository } from '../src/database/StampRepository.ts';
-import { DEMO_EVENTO, DEMO_NFC_TAGS, DEMO_STANDS, DEMO_USERS } from '../src/database/demoSeedData.ts';
+import { DEMO_EVENTO, DEMO_NFC_TAGS, DEMO_STANDS, DEMO_USERS, DEMO_ZONES } from '../src/database/demoSeedData.ts';
 import { initializeAppDatabase } from '../src/database/initializeDatabase.ts';
 import { createEventBus } from '../src/domain/events/eventBus.ts';
 import { anunciarSelloConseguido, createStamp, decideStamp } from '../src/domain/gamification/stamp.ts';
@@ -19,7 +19,11 @@ const STAND = DEMO_STANDS[0];
 const tagOf = (predicate) => DEMO_NFC_TAGS.find(predicate).uid;
 const STAND_TAG = tagOf((tag) => tag.stand_id === STAND.id);
 const WRISTBAND_TAG = tagOf((tag) => tag.type === 'USER_WRISTBAND');
-const DOOR_TAG = tagOf((tag) => tag.type === 'ZONE_CHECKPOINT');
+const SALA = DEMO_ZONES.find((zona) => zona.required_role !== 'VIP');
+const SALA_VIP = DEMO_ZONES.find((zona) => zona.required_role === 'VIP');
+const DOOR_TAG = tagOf((tag) => tag.type === 'ZONE_CHECKPOINT' && tag.zone_id === SALA.id);
+/** La sala VIP no tiene pegatina en el seed (Spec 17): el test le pone una para comprobarlo. */
+const VIP_TAG = '04:C1:00:00:00:99';
 
 async function createSeededDatabase() {
   const temp = createTempDatabase('your-way-stamps-');
@@ -186,17 +190,81 @@ test('reescanear el mismo estand muestra «Ya tenías este sello» sin error', a
   }
 });
 
-test('una pulsera o una puerta no son un estand y no crean sellos', async () => {
+test('una pulsera no es un estand y no crea sellos', async () => {
   const temp = await createSeededDatabase();
   try {
     const wristband = await scanWith(temp.database, WRISTBAND_TAG);
-    const door = await scanWith(temp.database, DOOR_TAG);
     assert.deepEqual(wristband, { kind: 'NOT_A_STAND', tagType: 'USER_WRISTBAND' });
-    assert.deepEqual(door, { kind: 'NOT_A_STAND', tagType: 'ZONE_CHECKPOINT' });
     assert.match(describeStampScan(wristband).message, /Has escaneado una pulsera/);
-    assert.match(describeStampScan(door).message, /control de una puerta/);
-    assert.equal(describeStampScan(door).title, 'No es un estand');
     assert.equal(count(temp.sqlite, 'SELECT COUNT(*) AS n FROM user_stamps WHERE user_id = ?', PLAYER.userId), 0);
+  } finally {
+    temp.cleanup();
+  }
+});
+
+// --- Spec 17: pegatinas de sala ---------------------------------------------------------
+
+const logrosDe = (sqlite) =>
+  sqlite
+    .prepare(
+      `SELECT a.nombre FROM user_achievements u JOIN event_achievements a ON a.id = u.achievement_id
+       WHERE u.user_id = ? ORDER BY a.nombre`,
+    )
+    .all(PLAYER.userId)
+    .map((fila) => fila.nombre);
+
+test('[Spec 17] la pegatina de una sala da sus logros una vez, sin sello', async () => {
+  const temp = await createSeededDatabase();
+  try {
+    temp.sqlite.exec('DELETE FROM user_achievements; DELETE FROM event_achievements;');
+    temp.sqlite
+      .prepare(
+        `INSERT INTO event_achievements (id, evento_id, stand_id, zone_id, nombre, descripcion, updated_at)
+         VALUES ('e5000000-0000-4000-8000-000000000001', ?, NULL, ?, 'Explorador', NULL, 't')`,
+      )
+      .run(DEMO_EVENTO.id, SALA.id);
+
+    const primera = await scanWith(temp.database, DOOR_TAG);
+    assert.equal(primera.kind, 'ZONE_VISITED');
+    assert.deepEqual(primera.logros.map((logro) => logro.nombre), ['Explorador']);
+    assert.equal(describeStampScan(primera).title, '¡Logro de sala!');
+    assert.match(describeStampScan(primera).message, /Logro conseguido: Explorador/);
+    assert.deepEqual(logrosDe(temp.sqlite), ['Explorador']);
+
+    const segunda = await scanWith(temp.database, DOOR_TAG);
+    assert.deepEqual(segunda.logros, []);
+    assert.equal(describeStampScan(segunda).title, 'Ya tienes los logros de esta sala');
+    assert.equal(count(temp.sqlite, 'SELECT COUNT(*) AS n FROM user_stamps WHERE user_id = ?', PLAYER.userId), 0);
+  } finally {
+    temp.cleanup();
+  }
+});
+
+test('[Spec 17] una sala sin logros, o VIP, no da nada', async () => {
+  const temp = await createSeededDatabase();
+  try {
+    temp.sqlite.exec('DELETE FROM user_achievements; DELETE FROM event_achievements;');
+    temp.sqlite
+      .prepare(
+        `INSERT INTO event_achievements (id, evento_id, stand_id, zone_id, nombre, descripcion, updated_at)
+         VALUES ('e5000000-0000-4000-8000-000000000002', ?, NULL, ?, 'Lounge', NULL, 't')`,
+      )
+      .run(DEMO_EVENTO.id, SALA_VIP.id);
+    temp.sqlite
+      .prepare(
+        `INSERT INTO nfc_tags (id, uid, type, user_id, stand_id, zone_id, evento_id)
+         VALUES ('e5000000-0000-4000-8000-000000000099', ?, 'ZONE_CHECKPOINT', NULL, NULL, ?, ?)`,
+      )
+      .run(VIP_TAG, SALA_VIP.id, DEMO_EVENTO.id);
+
+    const sinLogros = await scanWith(temp.database, DOOR_TAG);
+    assert.equal(sinLogros.kind, 'ZONE_WITHOUT_ACHIEVEMENTS');
+    assert.equal(describeStampScan(sinLogros).title, 'Esta sala no tiene logros');
+
+    const vip = await scanWith(temp.database, VIP_TAG);
+    assert.equal(vip.kind, 'ZONE_WITHOUT_ACHIEVEMENTS');
+    assert.match(describeStampScan(vip).message, /sala VIP/);
+    assert.deepEqual(logrosDe(temp.sqlite), []);
   } finally {
     temp.cleanup();
   }

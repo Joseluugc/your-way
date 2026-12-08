@@ -16,8 +16,10 @@ export const supabaseEtiquetasEstandRemote: EtiquetaEstandRemotePort = {
       {
         id: etiqueta.id,
         uid: etiqueta.uid,
-        type: 'STAND_POINT',
-        stand_id: etiqueta.standId,
+        // Spec 17: también las pegatinas de sala (`ZONE_CHECKPOINT`, con `zone_id`).
+        ...(etiqueta.tipo === 'SALA'
+          ? { type: 'ZONE_CHECKPOINT', zone_id: etiqueta.standId }
+          : { type: 'STAND_POINT', stand_id: etiqueta.standId }),
       },
       { onConflict: 'id', ignoreDuplicates: true },
     );

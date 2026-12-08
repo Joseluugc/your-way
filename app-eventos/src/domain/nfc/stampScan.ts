@@ -9,6 +9,7 @@
  * `CHALLENGE_EXHAUSTED` (gastó los intentos del tipo elegido). El sello tras superar el reto lo
  * crea `completarReto`.
  */
+import type { ResultadoVisitaSala, SalaVisitada } from '../gamification/logrosConseguidos.ts';
 import type { EventAchievement } from '../gamification/logrosEvento.ts';
 import type { StampedStand, StampPreview, StampStandInput, StampStandResult } from '../gamification/stamp.ts';
 import { condicionReto } from '../retos/condicion.ts';
@@ -22,6 +23,8 @@ import { classifyTagRow, normalizeTagUid, type NfcTagEventLookupPort } from './n
 export interface StampWriterPort {
   stampStand(input: StampStandInput): Promise<StampStandResult>;
   previewStamp(input: StampStandInput): Promise<StampPreview>;
+  /** Spec 17: logros de la sala cuya pegatina se escanea. Sin él, una sala no es un estand. */
+  visitarSala?(input: { userId: string; eventoId: string; zoneId: string }): Promise<ResultadoVisitaSala>;
 }
 
 /** Retos del estand e intentos del asistente (Spec 13 y 17). Lo implementa `RetoRepository`. */
@@ -55,6 +58,10 @@ export type StampScanResult =
   | { kind: 'CHALLENGE_REQUIRED'; stand: StampedStand; opciones: OpcionReto[] }
   /** Gastó los intentos del tipo elegido sin superarlo: no hay sello (definitivo). */
   | { kind: 'CHALLENGE_EXHAUSTED'; stand: StampedStand; maxIntentos: number }
+  /** Spec 17: pegatina de una sala; `logros`, los conseguidos ahora (vacío si ya los tenía). */
+  | { kind: 'ZONE_VISITED'; sala: SalaVisitada; logros: EventAchievement[] }
+  /** La sala no tiene logros (o es VIP). */
+  | { kind: 'ZONE_WITHOUT_ACHIEVEMENTS'; sala: SalaVisitada }
   /** Es una pulsera o el control de una puerta, no un estand. */
   | { kind: 'NOT_A_STAND'; tagType: 'USER_WRISTBAND' | 'ZONE_CHECKPOINT' }
   /** La etiqueta no está en `nfc_tags` (o su uid no es válido). */
@@ -89,6 +96,16 @@ export async function processStampScan(
   const resolution = classifyTagRow(uid, await deps.tags.findByUidInEvent(player.eventoId, uid));
   if (!resolution.ok) {
     return { kind: 'UNKNOWN_TAG' };
+  }
+  if (resolution.tag.type === 'ZONE_CHECKPOINT' && deps.stamps.visitarSala) {
+    const visita = await deps.stamps.visitarSala({
+      userId: player.userId,
+      eventoId: player.eventoId,
+      zoneId: resolution.tag.zoneId,
+    });
+    if (visita.kind === 'SALA_NO_DISPONIBLE') return { kind: 'STAND_UNAVAILABLE' };
+    if (visita.kind === 'SALA_SIN_LOGROS') return { kind: 'ZONE_WITHOUT_ACHIEVEMENTS', sala: visita.sala };
+    return { kind: 'ZONE_VISITED', sala: visita.sala, logros: visita.nuevos };
   }
   if (resolution.tag.type !== 'STAND_POINT') {
     return { kind: 'NOT_A_STAND', tagType: resolution.tag.type };
@@ -212,6 +229,22 @@ export function describeStampScan(result: StampScanResult): StampScanView | null
         'warning',
         'Reto agotado',
         `${textoAgotado(result.maxIntentos)} No puedes conseguir el sello de ${result.stand.name}.`,
+      );
+    case 'ZONE_VISITED':
+      return result.logros.length > 0
+        ? view(
+            'success',
+            '¡Logro de sala!',
+            `Has entrado en ${result.sala.name}.${textoLogrosConseguidos(result.logros)}`,
+          )
+        : view('info', 'Ya tienes los logros de esta sala', `Ya conseguiste los logros de ${result.sala.name}.`);
+    case 'ZONE_WITHOUT_ACHIEVEMENTS':
+      return view(
+        'info',
+        'Esta sala no tiene logros',
+        result.sala.vip
+          ? `${result.sala.name} es una sala VIP: no tiene logros.`
+          : `${result.sala.name} no tiene logros. Busca los puntos NFC de los estands para conseguir sellos.`,
       );
     case 'NOT_A_STAND':
       return result.tagType === 'USER_WRISTBAND'

@@ -400,6 +400,20 @@ export class GamificationRepository implements GamificationRepositoryPort {
     );
   }
 
+  /** Spec 17: sala activa del evento para la visita del asistente (`visitarSala`). */
+  async getSalaDelEvento(
+    zoneId: UUID,
+    eventoId: UUID,
+  ): Promise<{ id: UUID; name: string; vip: boolean } | null> {
+    const row = await this.database.getFirstAsync<{ id: string; name: string; required_role: string | null }>(
+      `SELECT id, name, required_role FROM zones
+       WHERE id = ? AND evento_id = ? AND deleted_at IS NULL`,
+      zoneId,
+      eventoId,
+    );
+    return row ? { id: row.id, name: row.name, vip: row.required_role === 'VIP' } : null;
+  }
+
   /** `INSERT OR IGNORE`: el índice único `(user_id, achievement_id)` evita el duplicado. */
   async insertUserAchievement(row: UserAchievement): Promise<boolean> {
     const result = await this.database.runAsync(

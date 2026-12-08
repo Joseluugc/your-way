@@ -20,6 +20,11 @@ export const TITULO_RECOMPENSA: Readonly<Record<TipoRecompensa, string>> = {
   INSIGNIA: 'Insignia mejorada',
 };
 
+/** Un aviso por logro, en orden (logros de sala o reconciliados, sin sello). */
+export function recompensasDeLogros(logros: readonly Pick<EventAchievement, 'nombre'>[]): Recompensa[] {
+  return logros.map((logro): Recompensa => ({ tipo: 'LOGRO', titulo: TITULO_RECOMPENSA.LOGRO, detalle: logro.nombre }));
+}
+
 /** Sello nuevo de un estand y, después, los logros conseguidos con él, en orden. */
 export function recompensasDeSello(
   stand: { name: string },

@@ -1150,6 +1150,61 @@ const MIGRATIONS: string[] = [
     SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
     WHERE id = 'd8000000-0000-4000-8000-000000000002' AND deleted_at IS NULL;
   `,
+  // Spec 17 (`user_version` 31): pegatinas NFC de las salas asignadas desde la app. `rechazo`
+  // admite `SALA_CON_OTRA_ETIQUETA` (se reconstruye la tabla, SQLite no cambia un CHECK); una
+  // pegatina activa por sala, como `nfc_tags_punto_por_zona` en remoto (0023; si había varias, se
+  // conserva la más antigua). Se borran los cursores `nfc_tags:%` para bajar también las de sala.
+  `
+    CREATE TABLE nfc_tags_v31 (
+      id TEXT PRIMARY KEY NOT NULL DEFAULT (${SQLITE_UUID_V4}),
+      uid TEXT NOT NULL,
+      type TEXT NOT NULL CHECK (type IN ('USER_WRISTBAND', 'STAND_POINT', 'ZONE_CHECKPOINT')),
+      user_id TEXT,
+      stand_id TEXT REFERENCES stands(id) ON DELETE CASCADE,
+      zone_id TEXT REFERENCES zones(id) ON DELETE CASCADE,
+      evento_id TEXT,
+      created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      updated_at TEXT,
+      deleted_at TEXT,
+      sync_status TEXT NOT NULL DEFAULT 'synced' CHECK (sync_status IN ('pending', 'synced')),
+      rechazo TEXT CHECK (rechazo IS NULL OR rechazo IN (
+        'PULSERA_DE_OTRO', 'OTRA_PULSERA_ACTIVA', 'NO_PERMITIDA',
+        'ETIQUETA_EN_USO', 'ESTAND_CON_OTRA_ETIQUETA', 'SALA_CON_OTRA_ETIQUETA'
+      ))
+    );
+
+    INSERT INTO nfc_tags_v31 (
+      id, uid, type, user_id, stand_id, zone_id, evento_id, created_at, updated_at, deleted_at,
+      sync_status, rechazo
+    )
+    SELECT id, uid, type, user_id, stand_id, zone_id, evento_id, created_at, updated_at, deleted_at,
+           sync_status, rechazo
+    FROM nfc_tags;
+
+    UPDATE nfc_tags_v31 SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    WHERE type = 'ZONE_CHECKPOINT' AND deleted_at IS NULL AND EXISTS (
+      SELECT 1 FROM nfc_tags_v31 AS o
+      WHERE o.type = 'ZONE_CHECKPOINT' AND o.deleted_at IS NULL AND o.zone_id = nfc_tags_v31.zone_id
+        AND o.rowid < nfc_tags_v31.rowid
+    );
+
+    DROP TABLE nfc_tags;
+    ALTER TABLE nfc_tags_v31 RENAME TO nfc_tags;
+    CREATE INDEX idx_nfc_tags_user_id ON nfc_tags(user_id);
+    CREATE INDEX idx_nfc_tags_evento_id ON nfc_tags(evento_id);
+    CREATE INDEX idx_nfc_tags_sync_status ON nfc_tags(sync_status);
+    CREATE UNIQUE INDEX idx_nfc_tags_uid_por_evento
+      ON nfc_tags (COALESCE(evento_id, ''), ${normalizedUidSql('uid')})
+      WHERE deleted_at IS NULL;
+    CREATE UNIQUE INDEX idx_nfc_tags_punto_por_stand
+      ON nfc_tags (stand_id)
+      WHERE type = 'STAND_POINT' AND deleted_at IS NULL;
+    CREATE UNIQUE INDEX idx_nfc_tags_punto_por_zona
+      ON nfc_tags (zone_id)
+      WHERE type = 'ZONE_CHECKPOINT' AND deleted_at IS NULL;
+
+    DELETE FROM local_sync_state WHERE scope LIKE 'nfc_tags:%';
+  `,
 ];
 
 /**

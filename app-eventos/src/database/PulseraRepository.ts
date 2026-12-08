@@ -193,6 +193,10 @@ export class PulseraRepository
           if (fila.deletedAt !== null) continue;
           throw new Error(`La pegatina ${fila.id} es de un estand que aún no está en el móvil.`);
         }
+        if (fila.type === 'ZONE_CHECKPOINT' && !local && !(await this.existeSala(fila.zoneId))) {
+          if (fila.deletedAt !== null) continue;
+          throw new Error(`La pegatina ${fila.id} es de una sala que aún no está en el móvil.`);
+        }
         if (fila.deletedAt === null) {
           anuladas.push(...(await this.anularContradicciones(fila, ahora)));
         }
@@ -200,13 +204,13 @@ export class PulseraRepository
           `INSERT INTO nfc_tags (
              id, uid, type, user_id, stand_id, zone_id, evento_id, created_at, updated_at,
              deleted_at, sync_status, rechazo
-           ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'synced', NULL)
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', NULL)
            ON CONFLICT(id) DO UPDATE SET
              uid = excluded.uid,
              type = excluded.type,
              user_id = excluded.user_id,
              stand_id = excluded.stand_id,
-             zone_id = NULL,
+             zone_id = excluded.zone_id,
              evento_id = excluded.evento_id,
              created_at = excluded.created_at,
              updated_at = excluded.updated_at,
@@ -217,6 +221,7 @@ export class PulseraRepository
           fila.type,
           fila.userId,
           fila.standId,
+          fila.zoneId ?? null,
           fila.eventoId,
           fila.createdAt,
           fila.updatedAt,
@@ -226,6 +231,11 @@ export class PulseraRepository
       await guardarCursor(this.database, scope, cursor);
     });
     return anuladas;
+  }
+
+  private async existeSala(zoneId: string): Promise<boolean> {
+    const row = await this.database.getFirstAsync<{ id: string }>('SELECT id FROM zones WHERE id = ?', zoneId);
+    return row !== null;
   }
 
   private async existeEstand(standId: string): Promise<boolean> {
@@ -249,20 +259,23 @@ export class PulseraRepository
       type: EtiquetaActiva['type'];
       user_id: string | null;
       stand_id: string | null;
+      zone_id: string | null;
       sync_status: 'pending' | 'synced';
     }>(
-      `SELECT id, type, user_id, stand_id, sync_status FROM nfc_tags
+      `SELECT id, type, user_id, stand_id, zone_id, sync_status FROM nfc_tags
        WHERE evento_id = ? AND id != ? AND deleted_at IS NULL
          AND (
            ${UID_NORMALIZADO} = ?
            OR (type = 'USER_WRISTBAND' AND user_id = ? AND sync_status = 'synced')
            OR (type = 'STAND_POINT' AND stand_id = ?)
+           OR (type = 'ZONE_CHECKPOINT' AND zone_id = ?)
          )`,
       fila.eventoId,
       fila.id,
       normalizeTagUid(fila.uid) ?? fila.uid,
       fila.userId,
       fila.standId,
+      fila.zoneId ?? null,
     );
     const anuladas: PulseraAnulada[] = [];
     for (const choque of choques) {
@@ -276,6 +289,14 @@ export class PulseraRepository
           const motivo: MotivoRechazoEtiquetaEstand =
             fila.type === 'STAND_POINT' && choque.stand_id === fila.standId
               ? 'ESTAND_CON_OTRA_ETIQUETA'
+              : 'ETIQUETA_EN_USO';
+          await this.rechazar(choque.id, motivo, ahora);
+          continue;
+        }
+        if (choque.type === 'ZONE_CHECKPOINT') {
+          const motivo: MotivoRechazoEtiquetaEstand =
+            fila.type === 'ZONE_CHECKPOINT' && choque.zone_id === fila.zoneId
+              ? 'SALA_CON_OTRA_ETIQUETA'
               : 'ETIQUETA_EN_USO';
           await this.rechazar(choque.id, motivo, ahora);
           continue;

@@ -83,6 +83,49 @@ export async function reconciliarLogrosDeSellos(
   return nuevos;
 }
 
+/** Sala escaneada por el asistente (Spec 17). */
+export interface SalaVisitada {
+  id: UUID;
+  name: string;
+  /** Las salas VIP no tienen logros ni pegatina. */
+  vip: boolean;
+}
+
+/** Persistencia de la visita a una sala. La implementa `GamificationRepository`. */
+export interface VisitaSalaPort extends LogrosConseguidosPort {
+  /** Sala activa del evento, o `null` si no está en el móvil, se borró o es de otro evento. */
+  getSalaDelEvento(zoneId: UUID, eventoId: UUID): Promise<SalaVisitada | null>;
+  withTransaction<T>(operation: () => Promise<T>): Promise<T>;
+}
+
+export type ResultadoVisitaSala =
+  | { kind: 'SALA_NO_DISPONIBLE' }
+  /** La sala no tiene logros (o es VIP): no se guarda nada. */
+  | { kind: 'SALA_SIN_LOGROS'; sala: SalaVisitada }
+  /** `nuevos`: los conseguidos ahora; vacío si ya los tenía todos. */
+  | { kind: 'SALA_VISITADA'; sala: SalaVisitada; nuevos: EventAchievement[] };
+
+/**
+ * El asistente escanea la pegatina de una sala (Spec 17): consigue en una transacción los logros
+ * de la sala que aún no tenía. Sin sello y sin red; se suben con `syncGamification`.
+ */
+export async function visitarSala(
+  deps: { repository: VisitaSalaPort; ids: IdGeneratorPort },
+  input: { userId: UUID; eventoId: UUID; zoneId: UUID; at: IsoDateTime },
+): Promise<ResultadoVisitaSala> {
+  const sala = await deps.repository.getSalaDelEvento(input.zoneId, input.eventoId);
+  if (!sala) return { kind: 'SALA_NO_DISPONIBLE' };
+  if (sala.vip) return { kind: 'SALA_SIN_LOGROS', sala };
+  const origen = { tipo: 'SALA' as const, id: sala.id };
+  if ((await deps.repository.listLogrosActivosDeOrigen(origen)).length === 0) {
+    return { kind: 'SALA_SIN_LOGROS', sala };
+  }
+  const nuevos = await deps.repository.withTransaction(() =>
+    desbloquearLogros(deps, { userId: input.userId, origen, unlockedAt: input.at }),
+  );
+  return { kind: 'SALA_VISITADA', sala, nuevos };
+}
+
 /** Avisa (vibración) de que se ha conseguido al menos un logro. */
 export function anunciarLogrosConseguidos(
   bus: Pick<EventBusPort, 'publish'>,

@@ -44,9 +44,9 @@ export const supabasePulserasRemote: PulseraRemotePort & PulseraBajadaRemotePort
   async paginaDelEvento(eventoId, desde, limite) {
     let query = supabase
       .from('nfc_tags')
-      .select('id, uid, type, user_id, stand_id, evento_id, created_at, updated_at, deleted_at')
+      .select('id, uid, type, user_id, stand_id, zone_id, evento_id, created_at, updated_at, deleted_at')
       .eq('evento_id', eventoId)
-      .in('type', ['USER_WRISTBAND', 'STAND_POINT'])
+      .in('type', ['USER_WRISTBAND', 'STAND_POINT', 'ZONE_CHECKPOINT'])
       .order('updated_at', { ascending: true })
       .order('id', { ascending: true })
       .limit(limite);
@@ -92,6 +92,9 @@ function aEtiquetaRemota(value: unknown): EtiquetaRemota | null {
   }
   if (row.type === 'STAND_POINT' && typeof row.stand_id === 'string') {
     return { ...comun, type: 'STAND_POINT', userId: null, standId: row.stand_id };
+  }
+  if (row.type === 'ZONE_CHECKPOINT' && typeof row.zone_id === 'string') {
+    return { ...comun, type: 'ZONE_CHECKPOINT', userId: null, standId: null, zoneId: row.zone_id };
   }
   return null;
 }

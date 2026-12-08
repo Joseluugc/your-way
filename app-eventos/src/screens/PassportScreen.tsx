@@ -16,7 +16,7 @@ import { usePassport } from '../hooks/usePassport';
 import { useStandRanking, type RankingStandsData } from '../hooks/useStandRanking';
 import { useAuth } from '../providers/AuthProvider';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 interface PassportViewProps {
   data: PassportScreenData;
   /** «Stands mejor valorados» (Spec 14b, US-14b.4); `null` mientras carga. */
@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
   contenedor: { flex: 1, backgroundColor: colores.superficie },
   lista: { padding: 10 },
   bienvenida: { paddingHorizontal: 6, paddingTop: 8, paddingBottom: 4 },
-  saludo: { fontSize: 22, fontWeight: '800', color: colores.texto },
+  saludo: { fontSize: 22, fontFamily: fuentes.pixel, color: colores.texto },
   evento: { fontSize: 15, color: colores.textoSuave, marginTop: 2 },
   aviso: { fontSize: 15, color: colores.textoSuave, textAlign: 'center', marginHorizontal: 6, marginVertical: 8 },
   vacio: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },

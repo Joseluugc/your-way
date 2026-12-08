@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { describirEstadoPulsera, type EstadoPulsera } from '../domain/nfc/vincularPulsera';
 import { useEstadoPulsera } from '../hooks/useMiPulsera';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 /** Sin pulsera activa se invita a vincularla; con ella, se muestra su estado. */
 function necesitaVincular(estado: EstadoPulsera): boolean {
   return estado.estado === 'SIN_VINCULAR' || estado.estado === 'RECHAZADA';
@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
   tarjetaAviso: { backgroundColor: colores.superficieAlta, borderColor: colores.aviso },
   tarjetaOk: { backgroundColor: colores.superficie, borderColor: colores.borde },
   textos: { flex: 1, gap: 4 },
-  titulo: { fontSize: 16, fontWeight: '700', color: colores.texto },
+  titulo: { fontSize: 16, fontFamily: fuentes.pixel, color: colores.texto },
   detalle: { fontSize: 14, color: colores.textoSuave },
   flecha: { fontSize: 26, color: colores.primario },
 });

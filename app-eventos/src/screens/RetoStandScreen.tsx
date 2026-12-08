@@ -10,7 +10,7 @@ import { preguntaEnPantalla, ultimaRespondida, type PartidaCuestionario } from '
 import { MAX_INTENTOS_POR_TIPO, type TipoReto } from '../domain/retos/reto';
 import { useRetoStand } from '../hooks/useRetoStand';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 /** Segundos restantes a partir de los que se anuncia la cuenta atrás al lector de pantalla. */
 const AVISO_SEGUNDOS = 5;
 
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
   centrado: { paddingVertical: 32, alignItems: 'center' },
   bloque: { gap: 12 },
   estand: { color: colores.texto, fontSize: 20, fontWeight: '700' },
-  titulo: { color: colores.texto, fontSize: 18, fontWeight: '700' },
+  titulo: { color: colores.texto, fontSize: 18, fontFamily: fuentes.pixel },
   texto: { color: colores.texto, fontSize: 16 },
   intento: { color: colores.primario, fontSize: 16, fontWeight: '600' },
   nota: { color: colores.textoSuave, fontSize: 14 },

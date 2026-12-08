@@ -9,7 +9,7 @@ import { finalUid } from '../domain/nfc/vincularPulsera';
 import { useEtiquetaEstand, useEtiquetaEstandNuevo } from '../hooks/useEtiquetaEstand';
 import { confirmAction } from '../utils/dialogs';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 const COLORS = {
   primary: colores.primario,
   text: colores.texto,
@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
     padding: 12,
     backgroundColor: COLORS.surface,
   },
-  titulo: { fontSize: 15, fontWeight: '700', color: COLORS.text },
+  titulo: { fontSize: 15, fontFamily: fuentes.pixel, color: COLORS.text },
   estado: { fontSize: 15, fontWeight: '600' },
   detalle: { fontSize: 14, color: COLORS.muted },
   acciones: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
@@ -255,5 +255,5 @@ const styles = StyleSheet.create({
   textoSecundario: { color: COLORS.primary, fontSize: 15, fontWeight: '600' },
   desactivado: { opacity: 0.5 },
   respuesta: { borderRadius: 8, padding: 10, gap: 2 },
-  respuestaTitulo: { fontSize: 15, fontWeight: '700', color: COLORS.text },
+  respuestaTitulo: { fontSize: 15, fontFamily: fuentes.pixel, color: COLORS.text },
 });

@@ -17,7 +17,7 @@ import {
 import type { Zone } from '../domain/map/mapTypes';
 import type { NotificationPermissionState } from '../providers/NotificationProvider';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 interface NotificationCenterProps {
   visible: boolean;
   notifications: readonly EventNotification[];
@@ -271,7 +271,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   eyebrow: { color: colores.textoSuave, fontSize: 10, fontWeight: '700', letterSpacing: 0.7 },
-  title: { color: colores.texto, fontSize: 22, fontWeight: '700', marginTop: 3 },
+  title: { color: colores.texto, fontSize: 22, fontFamily: fuentes.pixel, marginTop: 3 },
   subtitle: { color: colores.textoSuave, fontSize: 12, marginTop: 3 },
   closeButton: { paddingHorizontal: 10, paddingVertical: 5 },
   closeText: { color: colores.texto, fontSize: 28, lineHeight: 30 },

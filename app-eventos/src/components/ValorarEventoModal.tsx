@@ -6,7 +6,7 @@ import type { EstrellasValoracion } from '../domain/gamification/passportView';
 import { useEnviarValoracionEvento } from '../hooks/useValoracionEvento';
 import SelectorEstrellas from './SelectorEstrellas';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 interface ValorarEventoModalProps {
   /** Evento que se valora y el rol que tenía la persona en él; `null` cierra el modal. */
   evento: EventoDelPerfil | null;
@@ -126,7 +126,7 @@ function Formulario({ evento, onCerrar }: { evento: EventoDelPerfil; onCerrar: (
 const styles = StyleSheet.create({
   fondo: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'center', padding: 24 },
   ventana: { backgroundColor: colores.superficie, borderRadius: 12, padding: 20, gap: 10 },
-  titulo: { fontSize: 20, fontWeight: '800', color: colores.texto, textAlign: 'center' },
+  titulo: { fontSize: 20, fontFamily: fuentes.pixel, color: colores.texto, textAlign: 'center' },
   label: { fontSize: 15, fontWeight: '600', color: colores.texto },
   input: {
     minHeight: 96,

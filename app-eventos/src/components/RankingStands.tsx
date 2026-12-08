@@ -10,7 +10,7 @@ import {
 } from '../domain/gamification/rankingView';
 import type { RankingStandsData } from '../hooks/useStandRanking';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 /** Una fila del ranking: posición, nombre, media («—» sin valoraciones) y valoraciones. */
 function FilaRanking({ entrada }: { entrada: StandRankingEntry }) {
   return (
@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
     backgroundColor: colores.superficieAlta,
     gap: 6,
   },
-  titulo: { fontSize: 16, fontWeight: '700', color: colores.texto },
+  titulo: { fontSize: 16, fontFamily: fuentes.pixel, color: colores.texto },
   fila: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 },
   posicion: { fontSize: 15, fontWeight: '700', color: colores.primario, width: 24 },
   nombre: { flex: 1, fontSize: 15, color: colores.texto },

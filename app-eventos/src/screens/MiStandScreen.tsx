@@ -15,7 +15,7 @@ import { standsDelExpositor } from '../domain/retos/expositor';
 import { puedeEditarReto, type RetoStand, type TipoReto } from '../domain/retos/reto';
 import { useAuth } from '../providers/AuthProvider';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 interface StandConRetos {
   stand: Stand;
   /** Quiz y juego del stand (Spec 17): como mucho uno de cada. */
@@ -156,7 +156,7 @@ const styles = StyleSheet.create({
     backgroundColor: colores.primario,
   },
   textoBoton: { color: colores.sobreNeon, fontSize: 15, fontWeight: '600' },
-  titulo: { color: colores.texto, fontSize: 17, fontWeight: '700' },
+  titulo: { color: colores.texto, fontSize: 17, fontFamily: fuentes.pixel },
   reto: { color: colores.textoSuave, fontSize: 15 },
   aviso: { color: colores.textoSuave, fontSize: 15 },
   error: { color: colores.peligro, fontSize: 15 },

@@ -4,7 +4,7 @@ import type { DoorResultTone } from '../domain/b2b/doorAccess';
 import type { UserRole } from '../domain/map/mapTypes';
 import { useDoorAccess } from '../hooks/useDoorAccess';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 const ROLE_LABELS: Record<UserRole, string> = {
     ATTENDEE: 'Asistente',
     EXHIBITOR: 'Expositor',
@@ -167,7 +167,7 @@ export default function DoorAccessScreen() {
 const styles = StyleSheet.create({
     container: { padding: 20, gap: 16, backgroundColor: colores.superficie, flexGrow: 1 },
     centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colores.superficie },
-    heading: { fontSize: 22, fontWeight: '700', color: colores.texto },
+    heading: { fontSize: 22, fontFamily: fuentes.pixel, color: colores.texto },
     label: { fontSize: 15, fontWeight: '600', color: colores.texto },
     text: { fontSize: 15, color: colores.textoSuave, textAlign: 'center' },
     zones: { gap: 8 },
@@ -195,7 +195,7 @@ const styles = StyleSheet.create({
     result: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 32 },
     resultCopy: { alignItems: 'center', gap: 12 },
     resultIcon: { fontSize: 96, fontWeight: '800', color: colores.sobreNeon },
-    resultTitle: { fontSize: 32, fontWeight: '800', color: colores.sobreNeon, textAlign: 'center' },
+    resultTitle: { fontSize: 22, fontFamily: fuentes.pixel, color: colores.sobreNeon, textAlign: 'center' },
     resultMessage: { fontSize: 20, color: colores.sobreNeon, textAlign: 'center' },
     resultButton: { backgroundColor: colores.superficie, borderRadius: 12, paddingVertical: 16, paddingHorizontal: 28 },
     resultButtonText: { fontSize: 18, fontWeight: '700' },

@@ -50,7 +50,7 @@ import {
   textoValoraciones,
 } from '../domain/gamification/rankingView';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 const ROLE_LABELS: Record<UserRole, string> = {
   ATTENDEE: 'Asistentes',
   VIP: 'VIP',
@@ -547,7 +547,7 @@ const styles = StyleSheet.create({
     marginBottom: 10, // Un poco menos de margen para acoplar el botón
   },
   eyebrow: { color: colores.textoSuave, fontSize: 11, fontWeight: '700', letterSpacing: 0.7 },
-  title: { color: colores.texto, fontSize: 25, fontWeight: '700', marginTop: 5 },
+  title: { color: colores.texto, fontSize: 22, fontFamily: fuentes.pixel, marginTop: 5 },
   localBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -569,7 +569,7 @@ const styles = StyleSheet.create({
   buttonText: { color: colores.sobreNeon, fontSize: 16, fontWeight: '700' },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, backgroundColor: colores.superficie, borderBottomWidth: 1, borderBottomColor: colores.borde },
   closeText: { color: colores.primario, fontSize: 16, fontWeight: '600' },
-  modalTitle: { fontSize: 18, fontWeight: 'bold', color: colores.texto },
+  modalTitle: { fontSize: 18, fontFamily: fuentes.pixel, color: colores.texto },
   
   errorBanner: {
     backgroundColor: colores.superficieAlta,
@@ -600,7 +600,7 @@ const styles = StyleSheet.create({
   metricLabel: { color: colores.textoSuave, fontSize: 10, fontWeight: '700', letterSpacing: 0.6 },
   metricValue: { color: colores.texto, fontSize: 27, fontWeight: '700', marginTop: 9 },
   sectionHeading: { marginTop: 20, marginBottom: 12 },
-  sectionTitle: { color: colores.texto, fontSize: 18, fontWeight: '700' },
+  sectionTitle: { color: colores.texto, fontSize: 18, fontFamily: fuentes.pixel },
   sectionDetail: { color: colores.textoSuave, fontSize: 12, marginTop: 3 },
   roleList: { paddingHorizontal: 2 },
   roleRow: { marginBottom: 12 },

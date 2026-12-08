@@ -6,7 +6,7 @@ import {
 } from '../domain/gamification/criticoStands';
 import { textoProgresoCritico } from '../domain/gamification/passportData';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 interface InsigniaCriticoStandsProps {
   /** Resultado de `progresoCritico`, ya calculado por `toPassportViewData`. */
   progreso: ProgresoCritico;
@@ -52,6 +52,6 @@ const styles = StyleSheet.create({
     borderLeftWidth: 6,
     backgroundColor: colores.superficieAlta,
   },
-  titulo: { fontSize: 16, fontWeight: '700', color: colores.texto, marginBottom: 4 },
+  titulo: { fontSize: 16, fontFamily: fuentes.pixel, color: colores.texto, marginBottom: 4 },
   progreso: { fontSize: 15, color: colores.textoSuave },
 });

@@ -7,7 +7,7 @@ import { MENSAJE_SIN_PERMISO_CAMARA } from '../domain/eventos/membresia';
 import { useMembresia } from '../hooks/useMembresia';
 import { showMessage } from '../utils/dialogs';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 /**
  * Escáner del QR del evento (Spec 09b, US-09b.2, TASK-32). Lee `your-way://unirse?codigo=…` y se
  * une con `useMembresia`. Solo se procesa el primer QR leído: mientras se une o se muestra un
@@ -110,7 +110,7 @@ export default function EscanearQrEventoScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colores.superficie, padding: 24 },
-  titulo: { fontSize: 22, fontWeight: '800', color: colores.primario, textAlign: 'center', marginBottom: 16 },
+  titulo: { fontSize: 22, fontFamily: fuentes.pixel, color: colores.primario, textAlign: 'center', marginBottom: 16 },
   visor: { flex: 1, borderRadius: 12, overflow: 'hidden', backgroundColor: colores.primario, alignItems: 'center', justifyContent: 'center' },
   capa: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(23, 58, 53, 0.6)', alignItems: 'center', justifyContent: 'center' },
   ayuda: { fontSize: 15, color: colores.textoSuave, textAlign: 'center', marginTop: 16 },

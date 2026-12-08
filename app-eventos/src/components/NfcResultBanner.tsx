@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NfcFeedback, NfcReadResult } from '../domain/nfc/nfcFeedback';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 interface NfcResultBannerProps {
   feedback: NfcFeedback | null;
   onDismiss?: () => void;
@@ -74,7 +74,7 @@ const styles = StyleSheet.create({
   content: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   icon: { fontSize: 26, fontWeight: '800', width: 28, textAlign: 'center' },
   copy: { flex: 1 },
-  title: { fontSize: 16, fontWeight: '700' },
+  title: { fontSize: 16, fontFamily: fuentes.pixel },
   message: { fontSize: 14, marginTop: 2 },
   close: { paddingVertical: 6, paddingHorizontal: 8 },
   closeText: { fontSize: 14, fontWeight: '700' },

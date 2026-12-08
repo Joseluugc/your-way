@@ -26,7 +26,7 @@ import { ensureSession } from '../../lib/supabase';
 import { SupabaseMapDataSource } from '../../sync/supabaseMapDataSource';
 import { useAuth } from '../../providers/AuthProvider';
 
-import { colores } from '../../theme';
+import { colores, fuentes } from '../../theme';
 interface BorradorTramoUi extends BorradorTramo {
   clave: string;
 }
@@ -211,7 +211,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   enlace: { color: colores.primario, fontSize: 16, fontWeight: '600' },
-  titulo: { color: colores.texto, fontSize: 18, fontWeight: '700' },
+  titulo: { color: colores.texto, fontSize: 18, fontFamily: fuentes.pixel },
   hueco: { width: 70 },
   contenido: { gap: 12, padding: 20 },
   ayuda: { color: colores.textoSuave, fontSize: 14 },

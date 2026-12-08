@@ -4,7 +4,7 @@ import { describirEstadoPulsera, type EstadoPulsera } from '../domain/nfc/vincul
 import { useMiPulsera } from '../hooks/useMiPulsera';
 import { confirmAction } from '../utils/dialogs';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 const COLORS = {
   primary: colores.primario,
   text: colores.texto,
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
   content: { padding: 16, gap: 14 },
   intro: { fontSize: 15, color: COLORS.text, lineHeight: 21 },
   aviso: { borderRadius: 12, padding: 14, gap: 6 },
-  avisoTitulo: { fontSize: 16, fontWeight: '700' },
+  avisoTitulo: { fontSize: 16, fontFamily: fuentes.pixel },
   avisoTexto: { fontSize: 14, color: COLORS.text },
   tarjeta: {
     backgroundColor: COLORS.surface,
@@ -173,7 +173,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   etiqueta: { fontSize: 13, color: COLORS.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
-  estadoTitulo: { fontSize: 19, fontWeight: '700' },
+  estadoTitulo: { fontSize: 19, fontFamily: fuentes.pixel },
   estadoDetalle: { fontSize: 14, color: COLORS.text },
   botonPrimario: {
     backgroundColor: COLORS.primary,
@@ -198,6 +198,6 @@ const styles = StyleSheet.create({
   respuesta: { flexDirection: 'row', gap: 12, borderRadius: 12, padding: 14, alignItems: 'center' },
   respuestaIcono: { fontSize: 28, fontWeight: '700', color: COLORS.text, width: 32, textAlign: 'center' },
   respuestaTextos: { flex: 1, gap: 4 },
-  respuestaTitulo: { fontSize: 17, fontWeight: '700', color: COLORS.text },
+  respuestaTitulo: { fontSize: 17, fontFamily: fuentes.pixel, color: COLORS.text },
   respuestaMensaje: { fontSize: 15, color: COLORS.text },
 });

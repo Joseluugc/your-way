@@ -6,7 +6,7 @@ import type { NfcWriteFailureReason } from '../domain/nfc/nfcReader';
 import { buscarRegistroPulsera } from '../domain/nfc/pulseraNdef';
 import { useNfcPoc, type NfcPocWriteOutcome } from '../hooks/useNfcPoc';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 const COLORS = {
   primary: colores.primario,
   text: colores.texto,
@@ -255,7 +255,7 @@ export default function NfcPocScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: COLORS.background },
   content: { padding: 16, gap: 12 },
-  title: { fontSize: 24, fontWeight: '700', color: COLORS.text },
+  title: { fontSize: 22, fontFamily: fuentes.pixel, color: COLORS.text },
   subtitle: { fontSize: 15, color: COLORS.muted },
   card: {
     backgroundColor: COLORS.surface,

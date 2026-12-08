@@ -26,7 +26,7 @@ import { useAuth } from '../providers/AuthProvider';
 import { useSync } from '../providers/SyncProvider';
 import { showMessage } from '../utils/dialogs';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 interface Props {
   evento: Evento;
   onClose: () => void;
@@ -249,7 +249,7 @@ export default function EditEventScreen({ evento, onClose }: Props) {
 
 const styles = StyleSheet.create({
   content: { padding: 20, gap: 10 },
-  eventTitle: { color: colores.texto, fontSize: 18, fontWeight: '700', marginBottom: 8 },
+  eventTitle: { color: colores.texto, fontSize: 18, fontFamily: fuentes.pixel, marginBottom: 8 },
   label: { color: colores.texto, fontSize: 14, fontWeight: '700', marginTop: 8 },
   input: {
     borderWidth: 1,

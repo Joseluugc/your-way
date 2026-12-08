@@ -4,7 +4,7 @@ import type { EstrellasValoracion } from '../domain/gamification/passportView';
 import { useValorarStand } from '../hooks/useValorarStand';
 import SelectorEstrellas from './SelectorEstrellas';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 /** Stand que se valora: mismo contenido que `StampedStand` (escáner) y `StandSinValorar` (pasaporte). */
 export interface StandAValorar {
   id: string;
@@ -86,7 +86,7 @@ function FormularioValoracion({ stand, onCerrar }: { stand: StandAValorar; onCer
 const styles = StyleSheet.create({
   fondo: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'center', padding: 24 },
   ventana: { backgroundColor: colores.superficie, borderRadius: 12, padding: 20, gap: 12 },
-  titulo: { fontSize: 20, fontWeight: '800', color: colores.texto, textAlign: 'center' },
+  titulo: { fontSize: 20, fontFamily: fuentes.pixel, color: colores.texto, textAlign: 'center' },
   texto: { fontSize: 15, color: colores.textoSuave, textAlign: 'center' },
   error: { fontSize: 15, color: colores.peligro, textAlign: 'center', fontWeight: '600' },
   botones: { flexDirection: 'row', gap: 12, marginTop: 4 },

@@ -17,7 +17,7 @@ import {
 import { JUEGOS_HTML } from '../../minijuegos/generado/juegosHtml';
 import ControlesTactiles from './ControlesTactiles';
 
-import { colores } from '../../theme';
+import { colores, fuentes } from '../../theme';
 export interface ConfiguracionMinijuego {
   /** Entero mayor que 0. Sin valor = sin límite. */
   limiteSegundos?: number;
@@ -263,12 +263,12 @@ const styles = StyleSheet.create({
   contenedor: { flex: 1, backgroundColor: FONDO },
   centrado: { alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   cabecera: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 8 },
-  tituloCabecera: { flex: 1, color: colores.texto, fontSize: 18, fontWeight: '700' },
+  tituloCabecera: { flex: 1, color: colores.texto, fontSize: 18, fontFamily: fuentes.pixel },
   dato: { color: colores.texto, fontSize: 16, fontVariant: ['tabular-nums'] },
   juego: { flex: 1 },
   webView: { flex: 1, backgroundColor: FONDO },
   capa: { backgroundColor: 'rgba(10, 10, 15, 0.85)' },
-  titulo: { color: colores.texto, fontSize: 22, fontWeight: '700', textAlign: 'center' },
+  titulo: { color: colores.texto, fontSize: 22, fontFamily: fuentes.pixel, textAlign: 'center' },
   texto: { color: colores.texto, fontSize: 16, textAlign: 'center' },
   boton: {
     minHeight: 48,

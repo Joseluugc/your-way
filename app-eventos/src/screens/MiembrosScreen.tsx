@@ -5,7 +5,7 @@ import { useEventos } from '../hooks/useEventos';
 import { useAuth } from '../providers/AuthProvider';
 import { useSync } from '../providers/SyncProvider';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 /**
  * «Miembros» del ADMIN organizador: los miembros de su evento activo con un buscador y el rol de
  * cada uno (Spec 09b, US-09b.4). La lista requiere red.
@@ -53,6 +53,6 @@ const styles = StyleSheet.create({
   pantalla: { flex: 1, backgroundColor: colores.superficieAlta },
   contenido: { padding: 16, gap: 16 },
   centrado: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12, backgroundColor: colores.superficieAlta },
-  titulo: { fontSize: 20, fontWeight: '700', color: colores.texto },
+  titulo: { fontSize: 20, fontFamily: fuentes.pixel, color: colores.texto },
   texto: { fontSize: 15, color: colores.textoSuave, textAlign: 'center' },
 });

@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { TonoPremio, VistaPremio } from '../domain/gamification/premios';
 import { useSalidaPremio } from '../hooks/useSalidaPremio';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 /** Icono y borde por tono: el resultado nunca depende solo del color (también hay texto). */
 const TONO: Record<TonoPremio, { icono: string; color: string }> = {
   ok: { icono: '✓', color: colores.textoSuave },
@@ -152,7 +152,7 @@ const styles = StyleSheet.create({
   cabecera: { paddingHorizontal: 20, paddingTop: 8 },
   enlace: { color: colores.primario, fontSize: 16, fontWeight: '600' },
   contenido: { gap: 16, padding: 20 },
-  titulo: { color: colores.texto, fontSize: 22, fontWeight: '700' },
+  titulo: { color: colores.texto, fontSize: 22, fontFamily: fuentes.pixel },
   texto: { color: colores.textoSuave, fontSize: 15 },
   sinRed: { backgroundColor: colores.superficieAlta, borderRadius: 8, color: colores.aviso, fontSize: 14, padding: 10 },
   leyendo: { alignItems: 'center', gap: 12 },
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
   resultado: { alignItems: 'center', borderRadius: 10, borderWidth: 2, flexDirection: 'row', gap: 12, padding: 12 },
   icono: { fontSize: 32, fontWeight: '800' },
   resultadoTexto: { flex: 1, gap: 4 },
-  resultadoTitulo: { fontSize: 18, fontWeight: '800' },
+  resultadoTitulo: { fontSize: 18, fontFamily: fuentes.pixel },
   aviso: { color: colores.peligro, fontSize: 15 },
   botonPrincipal: { alignItems: 'center', backgroundColor: colores.primario, borderRadius: 10, paddingVertical: 16 },
   botonPrincipalTexto: { color: colores.sobreNeon, fontSize: 17, fontWeight: '700' },

@@ -38,7 +38,7 @@ import type {
   ZoneOccupancy,
 } from '../domain/map/mapTypes';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 const BASE_VIEW_HEIGHT = 800;
 const ZONES_TOP = 650;
 const ZONE_ROW_HEIGHT = 110;
@@ -1022,7 +1022,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   headingCopy: { flex: 1, paddingRight: 8 },
-  title: { color: colores.texto, fontSize: 17, fontWeight: '700' },
+  title: { color: colores.texto, fontSize: 17, fontFamily: fuentes.pixel },
   subtitle: { color: colores.textoSuave, fontSize: 11, marginTop: 3 },
   zoomControls: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   zoomButton: {
@@ -1108,7 +1108,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   sheetEyebrow: { color: colores.primario, fontSize: 10, fontWeight: '700', letterSpacing: 0.8 },
-  sheetTitle: { color: colores.texto, fontSize: 22, fontWeight: '700', marginTop: 5 },
+  sheetTitle: { color: colores.texto, fontSize: 22, fontFamily: fuentes.pixel, marginTop: 5 },
   sheetLogros: { marginTop: 10 },
   sheetLogrosTitle: { color: colores.texto, fontSize: 13, fontWeight: '700' },
   sheetDetail: { color: colores.textoSuave, fontSize: 13, lineHeight: 20, marginTop: 8 },

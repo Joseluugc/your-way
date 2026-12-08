@@ -6,7 +6,7 @@ import { vistaContacto, type VistaContacto } from '../domain/b2b/contacto';
 import type { LeadScanTone } from '../domain/b2b/leadScan';
 import { useContactos } from '../hooks/useContactos';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 const COLORS = {
   primary: colores.primario,
   text: colores.texto,
@@ -291,7 +291,7 @@ const styles = StyleSheet.create({
     gap: 12,
     backgroundColor: COLORS.background,
   },
-  heading: { fontSize: 24, fontWeight: '700', color: COLORS.text },
+  heading: { fontSize: 22, fontFamily: fuentes.pixel, color: COLORS.text },
   subheading: { fontSize: 18, fontWeight: '700', color: COLORS.text, marginTop: 8 },
   text: { fontSize: 16, color: COLORS.muted, lineHeight: 22 },
   primaryButton: {
@@ -319,7 +319,7 @@ const styles = StyleSheet.create({
   result: { borderWidth: 2, borderRadius: 14, padding: 16, gap: 16 },
   resultCopy: { alignItems: 'center', gap: 6 },
   resultIcon: { fontSize: 40, fontWeight: '700' },
-  resultTitle: { fontSize: 22, fontWeight: '700', textAlign: 'center' },
+  resultTitle: { fontSize: 22, fontFamily: fuentes.pixel, textAlign: 'center' },
   resultMessage: { fontSize: 16, textAlign: 'center', lineHeight: 22 },
   error: { color: COLORS.danger, fontSize: 15 },
   contacto: {

@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 /** Pantalla provisional para las pestañas sin terminar (Spec 08, US-08.4). */
 export default function ProximamenteScreen() {
   return (
@@ -15,6 +15,6 @@ export default function ProximamenteScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colores.superficie },
-  titulo: { fontSize: 22, fontWeight: '700', color: colores.texto, marginBottom: 8 },
+  titulo: { fontSize: 22, fontFamily: fuentes.pixel, color: colores.texto, marginBottom: 8 },
   texto: { fontSize: 15, color: colores.textoSuave, textAlign: 'center' },
 });

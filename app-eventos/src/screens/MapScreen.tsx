@@ -51,7 +51,7 @@ import { useMapData } from '../hooks/useMapData';
 import { useAuth } from '../providers/AuthProvider';
 import { useEventNotifications } from '../providers/NotificationProvider';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 interface StandDraft {
   id?: string;
   name: string;
@@ -1211,7 +1211,7 @@ const styles = StyleSheet.create({
   cancelStandText: { color: colores.textoSuave, fontSize: 10, fontWeight: '700' },
   standFormError: { color: colores.peligro, fontSize: 11, lineHeight: 16, marginTop: 8 },
   eyebrow: { color: colores.textoSuave, fontSize: 10, fontWeight: '700', letterSpacing: 0.7 },
-  title: { color: colores.texto, fontSize: 25, fontWeight: '700', marginTop: 4 },
+  title: { color: colores.texto, fontSize: 22, fontFamily: fuentes.pixel, marginTop: 4 },
   bellButton: {
     alignItems: 'center',
     backgroundColor: colores.superficie,
@@ -1260,7 +1260,7 @@ const styles = StyleSheet.create({
   },
   disabledSyncButton: { backgroundColor: colores.bordeControl },
   syncButtonText: { color: colores.sobreNeon, fontSize: 11, fontWeight: '700' },
-  sectionTitle: { color: colores.texto, fontSize: 17, fontWeight: '700' },
+  sectionTitle: { color: colores.texto, fontSize: 17, fontFamily: fuentes.pixel },
   sectionSubtitle: { color: colores.textoSuave, fontSize: 11, marginTop: 3 },
   errorCard: {
     borderLeftWidth: 3,
@@ -1324,7 +1324,7 @@ const styles = StyleSheet.create({
     padding: 22,
   },
   rationaleCard: { backgroundColor: colores.superficie, borderRadius: 16, padding: 18 },
-  rationaleTitle: { color: colores.texto, fontSize: 18, fontWeight: '700' },
+  rationaleTitle: { color: colores.texto, fontSize: 18, fontFamily: fuentes.pixel },
   rationaleText: { color: colores.textoSuave, fontSize: 13, lineHeight: 20, marginTop: 9 },
   rationaleActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 9, marginTop: 18 },
   cancelButton: { borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9 },

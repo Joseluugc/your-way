@@ -13,7 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../providers/AuthProvider';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 type Modo = 'entrar' | 'registro';
 
 /**
@@ -193,7 +193,7 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colores.superficie },
   flex: { flex: 1 },
   container: { padding: 24, flexGrow: 1, justifyContent: 'center' },
-  titulo: { fontSize: 28, fontWeight: '800', color: colores.primario, textAlign: 'center' },
+  titulo: { fontSize: 22, fontFamily: fuentes.pixel, color: colores.primario, textAlign: 'center' },
   subtitulo: { fontSize: 17, color: colores.textoSuave, textAlign: 'center', marginTop: 4, marginBottom: 24 },
   aviso: { backgroundColor: colores.superficieAlta, color: colores.aviso, padding: 12, borderRadius: 8, marginBottom: 16, fontSize: 14 },
   label: { fontSize: 13, marginBottom: 6, fontWeight: '600', color: colores.textoSuave },

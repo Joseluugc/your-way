@@ -1,7 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import CodigoEventoQr from './CodigoEventoQr';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 /** Lo que necesita el bloque del evento activo. */
 export interface EventoConCodigos {
   id: string;
@@ -87,7 +87,7 @@ export default function EventoActivoAdmin({
 
 const styles = StyleSheet.create({
   bloque: { marginBottom: 24, gap: 16 },
-  titulo: { fontSize: 18, fontWeight: '700', color: colores.texto },
+  titulo: { fontSize: 18, fontFamily: fuentes.pixel, color: colores.texto },
   nota: { color: colores.textoSuave, fontSize: 14 },
   qrs: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   botonFinalizar: { backgroundColor: colores.peligro, paddingVertical: 14, borderRadius: 8, alignItems: 'center' },

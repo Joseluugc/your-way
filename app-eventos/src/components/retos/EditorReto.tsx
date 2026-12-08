@@ -16,7 +16,7 @@ import type { UUID } from '../../domain/map/mapTypes';
 import { MINIJUEGOS } from '../../domain/minijuegos/catalogo';
 import { cryptoIds } from '../../lib/systemAdapters';
 
-import { colores } from '../../theme';
+import { colores, fuentes } from '../../theme';
 interface EditorRetoProps {
   standId: UUID;
   /** Tipo del reto (Spec 17): cada estand tiene como mucho un quiz y un juego. */
@@ -324,7 +324,7 @@ function Boton({
 
 const styles = StyleSheet.create({
   editor: { gap: 12 },
-  titulo: { color: colores.texto, fontSize: 18, fontWeight: '700' },
+  titulo: { color: colores.texto, fontSize: 18, fontFamily: fuentes.pixel },
   subtitulo: { color: colores.texto, fontSize: 16, fontWeight: '600' },
   seccion: { gap: 8 },
   pregunta: {

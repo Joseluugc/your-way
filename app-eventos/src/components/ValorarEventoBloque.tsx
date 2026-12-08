@@ -5,7 +5,7 @@ import { formatearEstrellas } from '../domain/gamification/passportView';
 import { useValoracionEvento } from '../hooks/useValoracionEvento';
 import ValorarEventoModal from './ValorarEventoModal';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 /**
  * Bloque «Valora el evento» del pasaporte (Spec 14b, US-14b.5). Sin valorar ofrece hacerlo; ya
  * valorado muestra las estrellas y el comentario enviados y no deja repetir. No se pinta para el
@@ -58,7 +58,7 @@ const styles = StyleSheet.create({
     backgroundColor: colores.superficieAlta,
     gap: 6,
   },
-  titulo: { fontSize: 16, fontWeight: '700', color: colores.texto },
+  titulo: { fontSize: 16, fontFamily: fuentes.pixel, color: colores.texto },
   texto: { fontSize: 15, color: colores.textoSuave },
   estrellas: { fontSize: 22, color: colores.aviso },
   boton: {

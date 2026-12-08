@@ -19,7 +19,7 @@ import { CLAVE_VALORAR_EVENTO, parsearAviso } from '../domain/gamification/valor
 import { useMembresia } from '../hooks/useMembresia';
 import { useAuth } from '../providers/AuthProvider';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 /**
  * Única pantalla de un USER sin evento (Spec 09b, US-09b.2): escribir el código del evento o
  * escanear su QR. El rol en el evento lo decide el código (asistentes o staff).
@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colores.superficie },
   flex: { flex: 1 },
   container: { padding: 24, flexGrow: 1, justifyContent: 'center' },
-  titulo: { fontSize: 26, fontWeight: '800', color: colores.primario, textAlign: 'center', marginBottom: 8 },
+  titulo: { fontSize: 22, fontFamily: fuentes.pixel, color: colores.primario, textAlign: 'center', marginBottom: 8 },
   texto: { fontSize: 15, color: colores.textoSuave, textAlign: 'center', marginBottom: 24 },
   label: { fontSize: 13, marginBottom: 6, fontWeight: '600', color: colores.textoSuave },
   input: { borderWidth: 1, borderColor: colores.bordeControl, borderRadius: 8, padding: 12, marginBottom: 12, fontSize: 20, letterSpacing: 3, backgroundColor: colores.superficieAlta, color: colores.texto },
@@ -196,6 +196,6 @@ const styles = StyleSheet.create({
   organizar: { borderTopWidth: 1, borderColor: colores.borde, marginTop: 20, paddingTop: 12, alignItems: 'center' },
   organizarTexto: { fontSize: 14, color: colores.textoSuave },
   aviso: { borderWidth: 1, borderColor: colores.borde, backgroundColor: colores.superficieAlta, borderRadius: 8, padding: 16, marginBottom: 24 },
-  avisoTitulo: { fontSize: 17, fontWeight: '700', color: colores.texto, marginBottom: 4 },
+  avisoTitulo: { fontSize: 17, fontFamily: fuentes.pixel, color: colores.texto, marginBottom: 4 },
   avisoTexto: { fontSize: 15, color: colores.textoSuave, marginBottom: 8 },
 });

@@ -5,8 +5,9 @@ import {
   formatearFechaSello,
   type PassportStampCardData,
 } from '../domain/gamification/passportView';
+import { bordePixel, colores, fuentes } from '../theme';
+import EntradaAnimada from './ui/EntradaAnimada';
 
-import { colores } from '../theme';
 interface PassportStampCardProps {
   card: PassportStampCardData;
   indice: number;
@@ -23,6 +24,7 @@ export default function PassportStampCard({ card, indice, total, onPress }: Pass
   const bloqueada = card.estado === 'BLOQUEADO';
 
   return (
+    <EntradaAnimada indice={indice} style={styles.celda}>
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={etiquetaAccesibleSello(card, indice, total)}
@@ -62,26 +64,25 @@ export default function PassportStampCard({ card, indice, total, onPress }: Pass
         </View>
       )}
     </Pressable>
+    </EntradaAnimada>
   );
 }
 
 const styles = StyleSheet.create({
+  celda: { flex: 1, margin: 6 },
   tarjeta: {
     flex: 1,
     minHeight: 160,
     minWidth: 44,
-    margin: 6,
     padding: 12,
-    borderRadius: 12,
-    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tarjetaBloqueada: { backgroundColor: colores.superficieAlta, borderColor: colores.bordeControl, borderStyle: 'dashed' },
-  tarjetaDesbloqueada: { backgroundColor: colores.superficieAlta, borderColor: colores.primario, borderStyle: 'solid' },
-  pulsada: { opacity: 0.75 },
+  tarjetaBloqueada: { backgroundColor: colores.superficie, ...bordePixel(colores.bordeControl), borderStyle: 'dashed' },
+  tarjetaDesbloqueada: { backgroundColor: colores.superficieAlta, ...bordePixel(colores.primario) },
+  pulsada: { opacity: 0.75, transform: [{ scale: 0.97 }] },
   icono: { fontSize: 32, marginBottom: 6 },
-  textoBloqueado: { fontSize: 15, fontWeight: '600', color: colores.textoSuave },
+  textoBloqueado: { fontSize: 13, fontFamily: fuentes.pixel, color: colores.textoSuave },
   datos: { alignItems: 'center' },
   nombre: { fontSize: 15, fontWeight: '700', color: colores.texto, textAlign: 'center', marginBottom: 4 },
   detalle: { fontSize: 13, color: colores.textoSuave },

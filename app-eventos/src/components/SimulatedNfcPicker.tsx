@@ -6,7 +6,7 @@ import type { NfcTagType } from '../domain/nfc/nfcTag';
 import { codificarRegistroPulsera, esUuidV4 } from '../domain/nfc/pulseraNdef';
 import type { SimulatedNfcReader } from '../nfc/SimulatedNfcReader';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 /** UID que no está en `nfc_tags`, para probar el caso de etiqueta desconocida. */
 const UNKNOWN_UID = '04:FF:FF:FF:FF:FF';
 
@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 8,
   },
-  title: { fontSize: 20, fontWeight: '700', color: COLORS.text },
+  title: { fontSize: 20, fontFamily: fuentes.pixel, color: COLORS.text },
   caption: { fontSize: 14, color: COLORS.muted },
   list: { gap: 12, paddingVertical: 8 },
   section: { gap: 6 },

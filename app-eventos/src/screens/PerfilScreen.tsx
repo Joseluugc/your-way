@@ -15,7 +15,7 @@ import { nombreCompleto, type MiPerfil } from '../domain/auth/perfilUsuario';
 import { MENSAJE_SIN_RED_PERFIL, useMiPerfil } from '../hooks/useMiPerfil';
 import { useAuth } from '../providers/AuthProvider';
 
-import { colores } from '../theme';
+import { colores, fuentes } from '../theme';
 const COLORS = {
   primary: colores.primario,
   text: colores.texto,
@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
   nombre: { fontSize: 22, fontWeight: '700', color: COLORS.text },
   texto: { fontSize: 15, color: COLORS.muted },
   desplegable: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
-  desplegableTitulo: { fontSize: 17, fontWeight: '700', color: COLORS.text },
+  desplegableTitulo: { fontSize: 17, fontFamily: fuentes.pixel, color: COLORS.text },
   desplegableIcono: { fontSize: 14, color: COLORS.primary },
   formulario: { marginTop: 8 },
   label: { fontSize: 13, marginBottom: 6, fontWeight: '600', color: colores.textoSuave },

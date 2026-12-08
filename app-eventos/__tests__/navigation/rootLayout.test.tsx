@@ -26,6 +26,9 @@ jest.mock('../../src/providers/SyncProvider', () => ({
 jest.mock('../../src/providers/GamificationProvider', () => ({
   GamificationProvider: ({ children }: PropsWithChildren) => children,
 }));
+jest.mock('../../src/providers/AvisosRecompensaProvider', () => ({
+  AvisosRecompensaProvider: ({ children }: PropsWithChildren) => children,
+}));
 jest.mock('../../src/providers/NotificationProvider', () => ({
   NotificationProvider: ({ children }: PropsWithChildren) => children,
 }));

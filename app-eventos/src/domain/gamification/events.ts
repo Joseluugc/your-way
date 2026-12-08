@@ -51,6 +51,23 @@ export interface HapticFeedbackRequested {
   requestedAt: string;
 }
 
+export type TipoRecompensa = 'SELLO' | 'LOGRO' | 'INSIGNIA';
+
+/**
+ * Consumidor: el aviso flotante (`AvisosRecompensaProvider`, Spec 17, US-17.5). Se publica en el
+ * móvil de quien consigue el sello, el logro o el nivel de la insignia, tras guardarlo en SQLite.
+ * Los logros de sala se guardan en el móvil del STAFF y no lo publican.
+ */
+export interface RecompensaConseguida {
+  v: 1;
+  tipo: TipoRecompensa;
+  /** «Sello conseguido», «Logro desbloqueado» o «Insignia mejorada». */
+  titulo: string;
+  /** Nombre del estand, del logro o del nivel. */
+  detalle: string;
+  at: string;
+}
+
 export type StarRating = 1 | 2 | 3 | 4 | 5;
 
 /** Consumidor: Dashboard (Joselu). Se publica tras persistir en local. */
@@ -70,6 +87,7 @@ export interface GamificationEventMap {
   StandNfcScanned: StandNfcScanned;
   ZoneEntryRegistered: ZoneEntryRegistered;
   HapticFeedbackRequested: HapticFeedbackRequested;
+  RecompensaConseguida: RecompensaConseguida;
   StandRatingSubmitted: StandRatingSubmitted;
 }
 

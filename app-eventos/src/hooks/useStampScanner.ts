@@ -5,6 +5,7 @@ import { NfcTagRepository } from '../database/NfcTagRepository';
 import { RetoRepository } from '../database/RetoRepository';
 import { StampRepository } from '../database/StampRepository';
 import { anunciarLogrosConseguidos } from '../domain/gamification/logrosConseguidos';
+import { anunciarRecompensas, recompensasDeSello } from '../domain/gamification/recompensas';
 import { anunciarSelloConseguido, type StampedStand } from '../domain/gamification/stamp';
 import type { OpcionReto } from '../domain/retos/intentos';
 import {
@@ -104,6 +105,8 @@ export function useStampScanner() {
       if (outcome.kind === 'NEW_STAMP') {
         anunciarSelloConseguido(bus, systemClock);
         anunciarLogrosConseguidos(bus, systemClock, outcome.logros);
+        // Aviso flotante del sello y de cada logro (Spec 17, US-17.5).
+        anunciarRecompensas(bus, systemClock, recompensasDeSello(outcome.stand, outcome.logros));
       }
     } catch {
       if (mounted.current) setError('No se pudo guardar el sello. Inténtalo de nuevo.');

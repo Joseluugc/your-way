@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { initializeAppDatabase } from '../database/initializeDatabase';
 import { pestanasPorPerfil, puedeVincularPulsera } from '../domain/auth/roles';
 import { AuthProvider, useAuth } from '../providers/AuthProvider';
+import { AvisosRecompensaProvider } from '../providers/AvisosRecompensaProvider';
 import { GamificationProvider } from '../providers/GamificationProvider';
 import { NfcReaderProvider } from '../providers/NfcReaderProvider';
 import { NotificationProvider } from '../providers/NotificationProvider';
@@ -19,12 +20,15 @@ export default function RootLayout() {
       <AuthProvider>
         <SyncProvider>
           <GamificationProvider>
-            <NotificationProvider>
-              <NfcReaderProvider>
-                <StatusBar style="auto" />
-                <RootNavigator />
-              </NfcReaderProvider>
-            </NotificationProvider>
+            {/* Spec 17: aviso flotante de sellos, logros e insignias, encima de toda la app. */}
+            <AvisosRecompensaProvider>
+              <NotificationProvider>
+                <NfcReaderProvider>
+                  <StatusBar style="auto" />
+                  <RootNavigator />
+                </NfcReaderProvider>
+              </NotificationProvider>
+            </AvisosRecompensaProvider>
           </GamificationProvider>
         </SyncProvider>
       </AuthProvider>

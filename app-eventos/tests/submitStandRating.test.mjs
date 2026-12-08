@@ -110,6 +110,12 @@ test('[US-14b.3] con 8 stands: bronce en la 2.ª, plata en la 4.ª y oro en la 8
         assert.deepEqual(codes, ['CRITICO_BRONCE:0', 'CRITICO_ORO:0', 'CRITICO_PLATA:0']);
         assert.equal(count(sqlite, "SELECT COUNT(*) AS n FROM xp_transactions"), 0);
         assert.equal(bus.payloadsOf('HapticFeedbackRequested').filter((p) => p.kind === 'ACHIEVEMENT_UNLOCKED').length, 3);
+        // [US-17.5] Un aviso flotante por nivel nuevo.
+        assert.deepEqual(bus.payloadsOf('RecompensaConseguida').map((p) => p.detalle), [
+            'Crítico de stands: Bronce',
+            'Crítico de stands: Plata',
+            'Crítico de stands: Oro',
+        ]);
     });
 });
 

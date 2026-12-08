@@ -181,6 +181,9 @@ describe('[US-13.3] pantalla del reto del estand', () => {
     );
     // [US-13.7] Un solo aviso de sello nuevo.
     expect(avisosHapticos()).toEqual([expect.objectContaining({ v: 1, kind: 'STAMP_SUCCESS' })]);
+    // [US-17.5] Y su aviso flotante.
+    const recompensas = mockPublish.mock.calls.filter(([nombre]) => nombre === 'RecompensaConseguida').map(([, p]) => p);
+    expect(recompensas).toEqual([expect.objectContaining({ tipo: 'SELLO', detalle: 'Tech Solutions' })]);
   });
 
   it('[US-14b.2] tras «¡Reto superado!» ofrece valorar el estand y sincroniza al valorar', async () => {

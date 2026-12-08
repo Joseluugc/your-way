@@ -4,6 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { RetoRepository } from '../database/RetoRepository';
 import { StampRepository } from '../database/StampRepository';
 import { anunciarLogrosConseguidos } from '../domain/gamification/logrosConseguidos';
+import { anunciarRecompensas, recompensasDeSello } from '../domain/gamification/recompensas';
 import type { EventAchievement } from '../domain/gamification/logrosEvento';
 import { anunciarSelloConseguido, type StampedStand } from '../domain/gamification/stamp';
 import { textoAgotado, textoLogrosConseguidos } from '../domain/nfc/stampScan';
@@ -221,6 +222,8 @@ export function useRetoStand(standId: string | null, tipo: TipoReto | null = nul
           // Solo un sello nuevo (Spec 13, US-13.7): si ya estaba sellado no se anuncia.
           if (sellado.kind === 'NEW_STAMP') anunciarSelloConseguido(bus, systemClock);
           anunciarLogrosConseguidos(bus, systemClock, logros);
+          // Aviso flotante del sello y de cada logro (Spec 17, US-17.5).
+          if (sellado.kind === 'NEW_STAMP') anunciarRecompensas(bus, systemClock, recompensasDeSello(sellado.stand, logros));
           return;
         }
         await retos.cerrarIntento(intentoId, { resultado, aciertos, puntuacion });

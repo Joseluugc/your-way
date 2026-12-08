@@ -2,7 +2,8 @@
  * Valorar un stand sellado (Spec 14b, US-14b.2 y US-14b.3). Lógica pura, sin React Native ni Expo.
  *
  * En una sola transacción guarda la valoración (reglas de la Spec 10) y registra los niveles nuevos de «Crítico de stands». Si algo falla, no queda nada guardado.
- * Después publica `StandRatingSubmitted` y un `HapticFeedbackRequested` por nivel nuevo.
+ * Después publica `StandRatingSubmitted` y, por nivel nuevo, un `HapticFeedbackRequested` y un
+ * `RecompensaConseguida` (aviso flotante, Spec 17).
  * La sincronización la pide quien lo llama (`GamificationProvider`).
  */
 import {
@@ -13,6 +14,7 @@ import {
 } from './criticoStands.ts';
 import type { ClockPort, EventBusPort, GamificationRepositoryPort, IdGeneratorPort } from './ports.ts';
 import { RatingError, assertCanRate } from './rating.ts';
+import { anunciarRecompensas, recompensaDeNivelCritico } from './recompensas.ts';
 import type { StandRating, UUID } from './types.ts';
 
 export interface SubmitStandRatingDependencies {
@@ -109,6 +111,7 @@ export async function submitStandRating(
             requestedAt: result.rating.created_at,
         });
     }
+    anunciarRecompensas(deps.bus, deps.clock, result.nivelesNuevos.map(recompensaDeNivelCritico));
 
     return result;
 }

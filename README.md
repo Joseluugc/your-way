@@ -337,14 +337,14 @@ erDiagram
     }
 ```
 
-`xp_transactions` es un libro mayor append-only (sin `UPDATE` ni `DELETE`). Las valoraciones (`stand_ratings`, `event_ratings`) también son inmutables. Los logros configurables de stands y salas (`event_achievements`, Spec 12) los editan el `STAFF` y el `ADMIN` organizador (`puede_gestionar_evento`) y los leen los miembros; no dan XP, y cada fila de `user_achievements` es una insignia fija (`code`) o un logro configurable (`achievement_id`), nunca las dos. Un logro de stand se consigue al sellarlo y uno de sala al registrar una entrada válida en la puerta; la persona lee y sube los suyos, y el `STAFF` o el `ADMIN` organizador pueden subir los de sala de un miembro (`puede_dar_logro`, Spec 12, US-12.5). Solo valora un `ATTENDEE`, `VIP` o `EXHIBITOR` del evento abierto (`puede_valorar_evento`); cada uno lee solo sus valoraciones, el organizador lee las `event_ratings` de su evento y la media de cada stand se obtiene con la RPC `ranking_stands`, sin exponer quién votó qué (Spec 14a). Los tramos de premio (`prize_tiers`, Spec 12) los configuran el `STAFF` y el `ADMIN` organizador y los leen los miembros; a la salida, la RPC `entregar_premio` recalcula el porcentaje de stands sellados en el servidor y guarda en `prize_deliveries` un solo premio por persona y evento, el del tramo más alto alcanzado (sin escritura directa desde el cliente; `consultar_premio` lo muestra antes de entregar).
+`xp_transactions` es un libro mayor append-only (sin `UPDATE` ni `DELETE`); desde la Spec 17 la app ya no da XP y la tabla queda sin uso. Las valoraciones (`stand_ratings`, `event_ratings`) también son inmutables. Los logros configurables de stands y salas (`event_achievements`, Spec 12) los editan el `STAFF` y el `ADMIN` organizador (`puede_gestionar_evento`) y los leen los miembros; no dan XP, y cada fila de `user_achievements` es una insignia fija (`code`) o un logro configurable (`achievement_id`), nunca las dos. Un logro de stand se consigue al sellarlo y uno de sala al registrar una entrada válida en la puerta; la persona lee y sube los suyos, y el `STAFF` o el `ADMIN` organizador pueden subir los de sala de un miembro (`puede_dar_logro`, Spec 12, US-12.5). Solo valora un `ATTENDEE`, `VIP` o `EXHIBITOR` del evento abierto (`puede_valorar_evento`); cada uno lee solo sus valoraciones, el organizador lee las `event_ratings` de su evento y la media de cada stand se obtiene con la RPC `ranking_stands`, sin exponer quién votó qué (Spec 14a). Los tramos de premio (`prize_tiers`, Spec 12) los configuran el `STAFF` y el `ADMIN` organizador y los leen los miembros; a la salida, la RPC `entregar_premio` recalcula el porcentaje de stands sellados en el servidor y guarda en `prize_deliveries` un solo premio por persona y evento, el del tramo más alto alcanzado (sin escritura directa desde el cliente; `consultar_premio` lo muestra antes de entregar).
 
 ### Retos de los stands (Spec 13)
 
 ```mermaid
 erDiagram
     users |o--o{ stands : "expositor (owner_id)"
-    stands ||--o| stand_retos : "reto activo"
+    stands ||--o{ stand_retos : "un reto activo por tipo"
     eventos ||--o{ stand_retos : ""
     stand_retos ||--o{ reto_intentos : "intentos"
     stands ||--o{ reto_intentos : ""
@@ -354,7 +354,7 @@ erDiagram
     stand_retos {
         uuid id PK
         uuid evento_id FK "trigger, del stand"
-        uuid stand_id FK "UK parcial: un reto activo"
+        uuid stand_id FK "UK parcial (stand_id, tipo) activo"
         enum tipo "CUESTIONARIO | MINIJUEGO"
         json preguntas_json "1-10 preguntas, 2-4 opciones"
         int aciertos_minimos
@@ -377,7 +377,7 @@ erDiagram
     }
 ```
 
-El expositor de un stand es `stands.owner_id`. Editan el reto el `STAFF` del evento, el `ADMIN` organizador y el `EXHIBITOR` dueño del stand (`puede_editar_reto`); lo leen el organizador y los miembros. `reto_intentos` es append-only: cada asistente inserta solo los suyos y los lee él o quien gestiona el evento. Superar el reto lo decide el móvil, sin red: el sello (+100 XP) se crea en la misma transacción que el intento `SUPERADO`. Hay como mucho 3 intentos por persona y stand. El reto sustituye a la Micro-Trivia: `stand_trivia` sigue en el esquema, pero ya no se usa.
+El expositor de un stand es `stands.owner_id`. Editan el reto el `STAFF` del evento, el `ADMIN` organizador y el `EXHIBITOR` dueño del stand (`puede_editar_reto`); lo leen el organizador y los miembros. `reto_intentos` es append-only: cada asistente inserta solo los suyos y los lee él o quien gestiona el evento. Superar el reto lo decide el móvil, sin red: el sello se crea en la misma transacción que el intento `SUPERADO`. Un stand puede tener un quiz y un juego a la vez (Spec 17): el asistente elige uno al sellar y el primer intento bloquea el otro; el quiz tiene 1 intento y el juego 3. El reto sustituye a la Micro-Trivia: `stand_trivia` sigue en el esquema, pero ya no se usa.
 ### Solo en local (SQLite, `your-way-v2.db`)
 
 - `sync_status` en `eventos` (`'pending' | 'synced'`), `stands`, `stand_retos`, `event_achievements` y `prize_tiers` (`'PENDING' | 'SYNCED'`); `prize_deliveries` no se guarda en local; `synced` en las tablas de gamificación y en `reto_intentos` (cola de subida).

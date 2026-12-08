@@ -20,8 +20,8 @@ interface PassportViewProps {
   data: PassportScreenData;
   /** «Stands mejor valorados» (Spec 14b, US-14b.4); `null` mientras carga. */
   ranking?: RankingStandsData | null;
-  /** Contenido tras los sellos (los logros del evento, Spec 12). */
-  pie?: ReactNode;
+  /** Logros del evento, tras el progreso (Spec 12; arriba desde la Spec 17, US-17.6). */
+  logros?: ReactNode;
   /** Contenido al principio de la cabecera (el acceso a «Mi pulsera», Spec 15). */
   aviso?: ReactNode;
 }
@@ -30,7 +30,7 @@ interface PassportViewProps {
  * Vista presentacional del pasaporte (Spec 09a). Recibe sus datos por props desde
  * `usePassport` (Spec 14b), lo que permite probarla con datos de prueba.
  */
-export function PassportView({ data, ranking = null, pie, aviso }: PassportViewProps) {
+export function PassportView({ data, ranking = null, logros, aviso }: PassportViewProps) {
   const [seleccionado, setSeleccionado] = useState<PassportStampCardData | null>(null);
   const [paraValorar, setParaValorar] = useState<StandAValorar | null>(null);
   const progreso = calcularProgreso(data.sellos, data.tramos);
@@ -49,6 +49,7 @@ export function PassportView({ data, ranking = null, pie, aviso }: PassportViewP
     <View>
       {aviso}
       <PassportHeader progreso={progreso} />
+      {logros}
       {/* Sin stands no hay insignia (Spec 14b). */}
       {!sinEstands ? <InsigniaCriticoStands progreso={data.critico} /> : null}
       {!sinEstands && ranking ? <RankingStands {...ranking} /> : null}
@@ -66,7 +67,6 @@ export function PassportView({ data, ranking = null, pie, aviso }: PassportViewP
         <View style={styles.vacio}>
           <Text style={styles.textoVacio}>Aún no hay stands</Text>
         </View>
-        {pie ? <View style={styles.lista}>{pie}</View> : null}
       </View>
     );
   }
@@ -78,7 +78,6 @@ export function PassportView({ data, ranking = null, pie, aviso }: PassportViewP
         keyExtractor={(sello) => sello.standId}
         numColumns={2}
         ListHeaderComponent={cabecera}
-        ListFooterComponent={pie ? <>{pie}</> : undefined}
         contentContainerStyle={styles.lista}
         renderItem={({ item, index }) => (
           <PassportStampCard
@@ -97,7 +96,7 @@ export function PassportView({ data, ranking = null, pie, aviso }: PassportViewP
 
 /**
  * Contenedor de la pestaña Pasaporte: lee SQLite con `usePassport` (Spec 14b, US-14b.1) y
- * muestra los logros del evento al pie (Spec 12, US-12.5).
+ * muestra los logros del evento arriba, tras el progreso (Spec 12, US-12.5; Spec 17, US-17.6).
  */
 export default function PassportScreen() {
   const { perfil } = useAuth();
@@ -155,7 +154,7 @@ export default function PassportScreen() {
           <TarjetaMiPulsera />
         </>
       }
-      pie={<PassportLogros logros={logros} />}
+      logros={<PassportLogros logros={logros} />}
     />
   );
 }

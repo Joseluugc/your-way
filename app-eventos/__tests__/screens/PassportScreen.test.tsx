@@ -37,7 +37,7 @@ jest.mock('../../src/components/TarjetaMiPulsera', () => () => null);
 jest.mock('../../src/database/PassportRepository', () => ({
   PassportRepository: jest.fn().mockImplementation(() => ({ load: mockLoad })),
 }));
-// Los logros del pie (Spec 12) tienen sus propios tests: aquí, sin logros.
+// La cuadrícula de logros (Spec 17, US-17.6) tiene sus propios tests: aquí, sin logros.
 jest.mock('../../src/hooks/useLogrosPasaporte', () => ({
   useLogrosPasaporte: () => ({ conseguidos: [], pendientes: [] }),
 }));
@@ -103,6 +103,8 @@ describe('[US-14b.1] pasaporte con datos reales', () => {
     expect(screen.queryByText('Stand 3')).toBeNull();
     expect(screen.getByText('Sin valorar')).toBeTruthy();
     expect(screen.queryByLabelText(/^Escenario /)).toBeNull();
+    // [US-17.6] La sección de logros está siempre, también sin logros.
+    expect(screen.getByText('Este evento aún no tiene logros')).toBeTruthy();
   });
 
   it('[US-14b.3] sin valoraciones la insignia está «Sin nivel»', async () => {

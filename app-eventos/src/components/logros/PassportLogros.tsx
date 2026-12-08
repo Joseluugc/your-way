@@ -7,65 +7,77 @@ interface Props {
 }
 
 /**
- * Logros del evento en el pasaporte (Spec 12, US-12.5): los conseguidos y los que faltan, todos
- * visibles desde el principio. El estado se dice con texto e icono, no solo con color.
+ * Logros del evento en el pasaporte (Spec 12, US-12.5; Spec 17, US-17.6): una cuadrícula arriba
+ * del pasaporte con todos los logros desde el principio. Los conseguidos van en color con ✓; los
+ * bloqueados, en gris con 🔒 y la pista para conseguirlos. El estado se dice con texto e icono, no
+ * solo con color.
  */
 export default function PassportLogros({ logros }: Props) {
   const { conseguidos, pendientes } = logros;
-  if (conseguidos.length === 0 && pendientes.length === 0) return null;
   const total = conseguidos.length + pendientes.length;
 
   return (
     <View style={styles.contenedor}>
       <Text style={styles.titulo} accessibilityRole="header">
-        Logros ({conseguidos.length} de {total})
+        {total === 0 ? 'Logros' : `Logros ${conseguidos.length} de ${total}`}
       </Text>
-      {conseguidos.map((logro) => (
-        <FilaLogro key={logro.id} logro={logro} conseguido />
-      ))}
-      {pendientes.map((logro) => (
-        <FilaLogro key={logro.id} logro={logro} conseguido={false} />
-      ))}
+      {total === 0 ? (
+        <Text style={styles.vacio}>Este evento aún no tiene logros</Text>
+      ) : (
+        <View style={styles.cuadricula}>
+          {conseguidos.map((logro) => (
+            <CasillaLogro key={logro.id} logro={logro} conseguido />
+          ))}
+          {pendientes.map((logro) => (
+            <CasillaLogro key={logro.id} logro={logro} conseguido={false} />
+          ))}
+        </View>
+      )}
     </View>
   );
 }
 
-function FilaLogro({ logro, conseguido }: { logro: EventAchievement; conseguido: boolean }) {
-  const estado = conseguido ? 'Conseguido' : 'Por conseguir';
-  const origen = logro.stand_id ? 'Sella su stand' : 'Entra en la sala';
+function CasillaLogro({ logro, conseguido }: { logro: EventAchievement; conseguido: boolean }) {
+  const estado = conseguido ? 'Conseguido' : 'Bloqueado';
+  const pista = logro.stand_id ? 'Sella su stand' : 'Entra en la sala';
+  const descripcion = logro.descripcion ? ` ${logro.descripcion}.` : '';
   return (
     <View
-      style={[styles.fila, conseguido && styles.filaConseguida]}
+      testID={conseguido ? 'logro-conseguido' : 'logro-bloqueado'}
+      style={[styles.casilla, conseguido ? styles.casillaConseguida : styles.casillaBloqueada]}
       accessible
-      accessibilityLabel={`${logro.nombre}, ${estado.toLowerCase()}.${logro.descripcion ? ` ${logro.descripcion}.` : ''}${conseguido ? '' : ` ${origen}.`}`}
+      accessibilityLabel={`${logro.nombre}, ${estado.toLowerCase()}.${descripcion}${conseguido ? '' : ` ${pista}.`}`}
     >
-      <Text style={[styles.icono, conseguido && styles.iconoConseguido]}>{conseguido ? '✓' : '○'}</Text>
-      <View style={styles.textos}>
-        <Text style={styles.nombre}>{logro.nombre}</Text>
-        {logro.descripcion ? <Text style={styles.descripcion}>{logro.descripcion}</Text> : null}
-        <Text style={styles.estado}>{conseguido ? estado : `${estado} · ${origen}`}</Text>
-      </View>
+      <Text style={styles.icono}>{conseguido ? '✓' : '🔒'}</Text>
+      <Text style={[styles.nombre, !conseguido && styles.nombreBloqueado]} numberOfLines={2}>
+        {logro.nombre}
+      </Text>
+      <Text style={[styles.estado, conseguido && styles.estadoConseguido]}>{conseguido ? estado : pista}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  contenedor: { marginTop: 16, marginHorizontal: 6, gap: 8 },
+  contenedor: { marginTop: 12, marginBottom: 4, marginHorizontal: 6, gap: 8 },
   titulo: { fontSize: 18, fontWeight: '700', color: '#17332D' },
-  fila: {
-    flexDirection: 'row',
-    gap: 10,
-    padding: 12,
+  vacio: { fontSize: 15, color: '#304A44' },
+  cuadricula: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  casilla: {
+    width: '31%',
+    minWidth: 96,
+    flexGrow: 1,
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#DCE5E2',
-    backgroundColor: '#FFFFFF',
   },
-  filaConseguida: { borderColor: '#13695F', backgroundColor: '#EEF7F4' },
-  icono: { fontSize: 20, width: 24, textAlign: 'center', color: '#5B6F6A' },
-  iconoConseguido: { color: '#13695F', fontWeight: '700' },
-  textos: { flex: 1, gap: 2 },
-  nombre: { fontSize: 16, fontWeight: '600', color: '#17332D' },
-  descripcion: { fontSize: 14, color: '#304A44' },
-  estado: { fontSize: 13, color: '#304A44' },
+  casillaConseguida: { borderColor: '#13695F', backgroundColor: '#EEF7F4' },
+  casillaBloqueada: { borderColor: '#C9D1CF', backgroundColor: '#F1F3F3' },
+  icono: { fontSize: 24, color: '#13695F' },
+  nombre: { fontSize: 14, fontWeight: '600', color: '#17332D', textAlign: 'center' },
+  nombreBloqueado: { color: '#4A5653' },
+  estado: { fontSize: 12, color: '#4A5653', textAlign: 'center' },
+  estadoConseguido: { color: '#13695F', fontWeight: '700' },
 });

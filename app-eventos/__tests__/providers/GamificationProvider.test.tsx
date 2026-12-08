@@ -21,13 +21,19 @@ const mockEventos = [
 
 // Misma base en cada render, como el SQLiteProvider real.
 const mockDatabase = {};
-jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDatabase }));
+jest.mock('expo-sqlite', () => ({
+  useSQLiteContext: () => mockDatabase,
+  addDatabaseChangeListener: () => ({ remove: () => {} }),
+}));
 jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
 jest.mock('../../src/hooks/useConexion', () => ({ useConexion: () => mockOnline }));
 jest.mock('../../src/lib/supabase', () => ({ ensureSession: async () => true }));
 jest.mock('../../src/sync/supabaseGamificationRemote', () => ({ supabaseRatingsRemote: {} }));
 jest.mock('../../src/database/GamificationRepository', () => ({
-  GamificationRepository: function GamificationRepository() {},
+  GamificationRepository: function GamificationRepository(this: Record<string, unknown>) {
+    // Spec 17: la reconciliación de logros de los sellos no encuentra nada que dar.
+    this.listLogrosDeEstandsSellados = async () => [];
+  },
 }));
 jest.mock('../../src/database/eventQueries', () => ({ getEventos: async () => mockEventos }));
 jest.mock('../../src/domain/gamification/registerGamificationModule', () => ({

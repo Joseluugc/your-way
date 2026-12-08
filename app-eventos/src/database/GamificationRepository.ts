@@ -380,6 +380,24 @@ export class GamificationRepository implements GamificationRepositoryPort {
     return this.database.getAllAsync<EventAchievement>(sql, origen.id);
   }
 
+  /** Spec 17: logros de estands sellados que la persona aún no tiene (`reconciliarLogrosDeSellos`). */
+  listLogrosDeEstandsSellados(userId: UUID, eventoId: UUID): Promise<EventAchievement[]> {
+    return this.database.getAllAsync<EventAchievement>(
+      `SELECT a.id, a.evento_id, a.stand_id, a.zone_id, a.nombre, a.descripcion
+       FROM user_stamps st
+       JOIN stands s ON s.id = st.stand_id
+       JOIN event_achievements a ON a.stand_id = st.stand_id
+       WHERE st.user_id = ? AND a.evento_id = ?
+         AND a.deleted_at IS NULL AND s.deleted_at IS NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM user_achievements u WHERE u.user_id = st.user_id AND u.achievement_id = a.id
+         )
+       ORDER BY st.scanned_at, a.nombre COLLATE NOCASE, a.id`,
+      userId,
+      eventoId,
+    );
+  }
+
   /** `INSERT OR IGNORE`: el índice único `(user_id, achievement_id)` evita el duplicado. */
   async insertUserAchievement(row: UserAchievement): Promise<boolean> {
     const result = await this.database.runAsync(

@@ -10,7 +10,7 @@ import {
   runMigrations,
 } from '../src/database/initializeDatabase.ts';
 import { createEventBus } from '../src/domain/events/eventBus.ts';
-import { logrosDelPasaporte } from '../src/domain/gamification/logrosConseguidos.ts';
+import { logrosDelPasaporte, reconciliarLogrosDeSellos } from '../src/domain/gamification/logrosConseguidos.ts';
 import { registerGamificationModule } from '../src/domain/gamification/registerGamificationModule.ts';
 import { stampStand } from '../src/domain/gamification/stamp.ts';
 import { createSyncGamification } from '../src/domain/gamification/syncGamification.ts';
@@ -302,4 +302,61 @@ test('[US-12.5] la migración nº 21 conserva las insignias y admite logros conf
   } finally {
     temp.cleanup();
   }
+});
+
+// Spec 17: logros de estand que faltan a partir de los sellos ya guardados.
+
+let selloN = 0;
+const sellar = (sqlite, standId, userId = ANA) =>
+  sqlite
+    .prepare(
+      `INSERT INTO user_stamps (id, user_id, stand_id, evento_id, scanned_at, applied_multiplier, trivia_result, synced)
+       VALUES (?, ?, ?, ?, ?, 1.0, 'SKIPPED', 1)`,
+    )
+    .run(`f7000000-0000-4000-8000-${String(++selloN).padStart(12, '0')}`, userId, standId, EVENTO, NOW);
+
+const reconciliar = (database, ids = new SequentialIds('f8000000')) =>
+  reconciliarLogrosDeSellos(
+    { repository: new GamificationRepository(database), ids },
+    { userId: ANA, eventoId: EVENTO, ahora: NOW },
+  );
+
+test('[Spec 17] un logro creado después del sello se consigue al reconciliar', async () => {
+  await withSeededDatabase(async ({ database, sqlite }) => {
+    sellar(sqlite, STAND.id);
+    const nuevos = await reconciliar(database);
+    assert.deepEqual(nuevos.map((logro) => logro.nombre).sort(), ['Curioso', 'Visitante']);
+    assert.deepEqual(
+      conseguidos(sqlite).map((fila) => fila.achievement_id),
+      [logroId(1), logroId(2)],
+    );
+  });
+});
+
+test('[Spec 17] reconciliar dos veces no repite logros', async () => {
+  await withSeededDatabase(async ({ database, sqlite }) => {
+    sellar(sqlite, STAND.id);
+    await reconciliar(database);
+    const segunda = await reconciliar(database, new SequentialIds('f9000000'));
+    assert.deepEqual(segunda, []);
+    assert.equal(conseguidos(sqlite).length, 2);
+  });
+});
+
+test('[Spec 17] no da logros borrados, de salas ni de estands sin sellar', async () => {
+  await withSeededDatabase(async ({ database, sqlite }) => {
+    sellar(sqlite, STAND.id);
+    const nuevos = await reconciliar(database);
+    const ids = nuevos.map((logro) => logro.id);
+    assert.ok(!ids.includes(logroId(3)), 'logro borrado');
+    assert.ok(!ids.includes(logroId(4)), 'logro de sala');
+    assert.ok(!ids.includes(logroId(5)), 'estand sin sellar');
+  });
+});
+
+test('[Spec 17] no da logros de los sellos de otra persona', async () => {
+  await withSeededDatabase(async ({ database, sqlite }) => {
+    sellar(sqlite, STAND.id, DEMO_USERS[1].id);
+    assert.deepEqual(await reconciliar(database), []);
+  });
 });

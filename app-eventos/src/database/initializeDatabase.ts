@@ -1133,7 +1133,7 @@ const MIGRATIONS: string[] = [
     DELETE FROM local_sync_state WHERE scope LIKE 'nfc_tags:%';
   `,
   // Spec 17 (`user_version` 29): un reto activo por estand y tipo (quiz y juego a la vez), como
-  // `stand_retos_stand_tipo_key` en remoto (0022), y borrado lógico del logro demo «Invitado VIP».
+  // `stand_retos_stand_tipo_key` en remoto (0023), y borrado lógico del logro demo «Invitado VIP».
   `
     DROP INDEX IF EXISTS idx_stand_retos_stand_activo;
     CREATE UNIQUE INDEX idx_stand_retos_stand_tipo
@@ -1144,7 +1144,7 @@ const MIGRATIONS: string[] = [
     WHERE id = 'd8000000-0000-4000-8000-000000000002' AND deleted_at IS NULL;
   `,
   // Spec 17 (`user_version` 30): la bajada del mapa volvía a activar «Invitado VIP» mientras el
-  // servidor no tenga la 0022. Se borra otra vez; `aplicarRemotos` ya no lo vuelve a bajar.
+  // servidor no tenga la 0023. Se borra otra vez; `aplicarRemotos` ya no lo vuelve a bajar.
   `
     UPDATE event_achievements
     SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
@@ -1152,7 +1152,7 @@ const MIGRATIONS: string[] = [
   `,
   // Spec 17 (`user_version` 31): pegatinas NFC de las salas asignadas desde la app. `rechazo`
   // admite `SALA_CON_OTRA_ETIQUETA` (se reconstruye la tabla, SQLite no cambia un CHECK); una
-  // pegatina activa por sala, como `nfc_tags_punto_por_zona` en remoto (0023; si había varias, se
+  // pegatina activa por sala, como `nfc_tags_punto_por_zona` en remoto (0024; si había varias, se
   // conserva la más antigua). Se borran los cursores `nfc_tags:%` para bajar también las de sala.
   `
     CREATE TABLE nfc_tags_v31 (

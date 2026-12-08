@@ -1,4 +1,4 @@
--- Verificación de la Spec 17 (pegatinas NFC de las salas). Ejecutar después de migrations/0023 y
+-- Verificación de la Spec 17 (pegatinas NFC de las salas). Ejecutar después de migrations/0024 y
 -- seed.sql. Simula a Ana (ATTENDEE), Diego (STAFF) y Elena (ADMIN organizadora) del evento demo.
 -- Todos los cambios se deshacen al terminar. Resultado: una fila por caso; `ok` debe ser true en
 -- todas. `obtenido` es OK, el código de error de PostgreSQL (42501 RLS, 23505 duplicado) o una
@@ -115,9 +115,9 @@ BEGIN
       WHERE t.type = 'ZONE_CHECKPOINT' AND t.deleted_at IS NULL AND z.required_role = 'VIP';
     n := n + 1; res := res || jsonb_build_object('n', n, 'caso', 'Las salas VIP no tienen pegatina', 'esperado', 'OK', 'obtenido', v);
 
-    RAISE EXCEPTION 'fin_verificacion_18_pegatinas_sala';
+    RAISE EXCEPTION 'fin_verificacion_19_pegatinas_sala';
   EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM <> 'fin_verificacion_18_pegatinas_sala' THEN
+    IF SQLERRM <> 'fin_verificacion_19_pegatinas_sala' THEN
       n := n + 1;
       res := res || jsonb_build_object('n', n, 'caso', 'Error inesperado: ' || SQLERRM,
                                        'esperado', '-', 'obtenido', SQLSTATE);

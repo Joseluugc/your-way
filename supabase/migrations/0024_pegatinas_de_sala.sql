@@ -9,7 +9,7 @@
 --   · Las salas VIP no tienen pegatina: se liberan las que tuvieran.
 --   · borrar_sala (0011/0014) libera también la pegatina de la sala borrada.
 --
--- Aplicar después de la 0022. Verificación: verificacion/18_pegatinas_de_sala.sql.
+-- Aplicar después de la 0023. Verificación: verificacion/19_pegatinas_de_sala.sql.
 
 BEGIN;
 

@@ -45,7 +45,7 @@ test('«Invitado VIP» no vuelve con la bajada del mapa ni se ve como conseguido
     const eventoId = DEMO_EVENTO.id;
     const zoneId = DEMO_ZONES[0].id;
     const repositorio = new LogroEventoRepository(temp.database);
-    // El servidor sin la 0022 aún lo devuelve activo.
+    // El servidor sin la 0023 aún lo devuelve activo.
     await repositorio.aplicarRemotos([
       {
         id: VIP,

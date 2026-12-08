@@ -1,5 +1,5 @@
 -- Limpieza de los datos de prueba del evento demo (Spec 17). De un solo uso: lo ejecutan los
--- organizadores desde el SQL Editor, después de la 0022, la 0023 y seed.sql. Es idempotente y va
+-- organizadores desde el SQL Editor, después de la 0023, la 0024 y seed.sql. Es idempotente y va
 -- en una transacción: si algo falla no cambia nada.
 --
 --   · Borrado lógico de los logros de prueba («Prueba TASK-42 …», «Cago en dio») y de cualquier

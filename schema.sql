@@ -782,6 +782,78 @@ REVOKE SELECT ON TABLE public.access_logs FROM PUBLIC, anon, authenticated;
 GRANT SELECT (id, zone_id, action, "timestamp", created_at, updated_at, deleted_at)
   ON TABLE public.access_logs TO authenticated;
 
+-- Entradas y salidas de las puertas (0022): solo las registra quien controla las puertas del
+-- evento de la sala (ADMIN organizador o STAFF activo, también con el evento finalizado) y solo
+-- para un miembro activo; inmutables (sin UPDATE ni DELETE). `user_id` solo se baja con la RPC
+-- `accesos_de_evento`, que responde solo a quien controla las puertas.
+CREATE FUNCTION controla_puertas(p_evento_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM eventos e
+    WHERE e.id = p_evento_id
+      AND e.deleted_at IS NULL
+      AND (
+        (is_admin() AND e.organizador_id = auth.uid())
+        OR EXISTS (
+          SELECT 1 FROM evento_miembros m
+          WHERE m.evento_id = e.id AND m.user_id = auth.uid()
+            AND m.rol = 'STAFF' AND m.deleted_at IS NULL
+        )
+      )
+  )
+$$;
+
+CREATE FUNCTION acceso_registrable(p_zone_id uuid, p_user_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM zones z
+    WHERE z.id = p_zone_id
+      AND z.evento_id IS NOT NULL
+      AND controla_puertas(z.evento_id)
+      AND EXISTS (
+        SELECT 1 FROM evento_miembros m
+        WHERE m.evento_id = z.evento_id AND m.user_id = p_user_id AND m.deleted_at IS NULL
+      )
+  )
+$$;
+
+CREATE POLICY access_logs_insert ON access_logs FOR INSERT TO authenticated
+  WITH CHECK (
+    user_id IS NOT NULL
+    AND deleted_at IS NULL
+    AND acceso_registrable(zone_id, user_id)
+  );
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.access_logs FROM PUBLIC, anon, authenticated;
+GRANT INSERT (id, user_id, zone_id, action, "timestamp") ON public.access_logs TO authenticated;
+
+CREATE FUNCTION accesos_de_evento(
+  p_evento_id uuid,
+  p_desde_updated_at timestamptz DEFAULT NULL,
+  p_desde_id uuid DEFAULT NULL,
+  p_limite integer DEFAULT 500
+) RETURNS TABLE (
+  id uuid, user_id uuid, zone_id uuid, action text, "timestamp" text, updated_at timestamptz
+)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT a.id, a.user_id, a.zone_id, a.action::text,
+         to_char(a."timestamp", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), a.updated_at
+  FROM access_logs a
+  JOIN zones z ON z.id = a.zone_id
+  WHERE z.evento_id = p_evento_id
+    AND a.deleted_at IS NULL
+    AND controla_puertas(p_evento_id)
+    AND (
+      p_desde_updated_at IS NULL
+      OR a.updated_at > p_desde_updated_at
+      OR (a.updated_at = p_desde_updated_at AND a.id > p_desde_id)
+    )
+  ORDER BY a.updated_at, a.id
+  LIMIT LEAST(GREATEST(COALESCE(p_limite, 500), 1), 1000)
+$$;
+CREATE INDEX idx_access_logs_updated_id ON access_logs (updated_at, id);
+
 CREATE TRIGGER trg_notifications_updated_at
 BEFORE INSERT OR UPDATE ON notifications
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
@@ -1056,7 +1128,7 @@ BEGIN
   v_deleted_at := now();
   UPDATE zones SET deleted_at = v_deleted_at WHERE id = p_zone_id;
   UPDATE stands SET zone_id = NULL WHERE zone_id = p_zone_id AND deleted_at IS NULL;
-  -- Spec 17 (0023): libera la pegatina NFC de la sala.
+  -- Spec 17 (0024): libera la pegatina NFC de la sala.
   UPDATE nfc_tags SET deleted_at = v_deleted_at
   WHERE type = 'ZONE_CHECKPOINT' AND zone_id = p_zone_id AND deleted_at IS NULL;
   IF to_regclass('public.event_achievements') IS NOT NULL THEN
@@ -1216,7 +1288,7 @@ CREATE TABLE public.stand_retos (
        AND preguntas_json IS NULL AND aciertos_minimos IS NULL AND segundos_por_pregunta IS NULL)
   )
 );
--- Un reto activo por estand y tipo (Spec 17, 0022).
+-- Un reto activo por estand y tipo (Spec 17, 0023).
 CREATE UNIQUE INDEX stand_retos_stand_tipo_key
   ON public.stand_retos (stand_id, tipo) WHERE deleted_at IS NULL;
 CREATE INDEX idx_stand_retos_evento ON public.stand_retos (evento_id);
@@ -1770,7 +1842,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS nfc_tags_pulsera_por_miembro
 CREATE UNIQUE INDEX IF NOT EXISTS nfc_tags_punto_por_stand
   ON public.nfc_tags (stand_id)
   WHERE type = 'STAND_POINT' AND deleted_at IS NULL;
--- Una sala, una sola pegatina activa (Spec 17, 0023). Las salas VIP no tienen pegatina.
+-- Una sala, una sola pegatina activa (Spec 17, 0024). Las salas VIP no tienen pegatina.
 CREATE UNIQUE INDEX IF NOT EXISTS nfc_tags_punto_por_zona
   ON public.nfc_tags (zone_id)
   WHERE type = 'ZONE_CHECKPOINT' AND deleted_at IS NULL;

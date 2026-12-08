@@ -33,6 +33,9 @@ export const scopePulseras = (eventoId: string): string => `nfc_tags:${eventoId}
 /** Scope de `local_sync_state` de los leads propios de un evento (Spec 15, US-15.5). */
 export const scopeLeads = (eventoId: string): string => `leads:${eventoId}`;
 
+/** Scope de `local_sync_state` de las entradas y salidas de un evento (Spec 05, US-5.2). */
+export const scopeAccesos = (eventoId: string): string => `access_logs:${eventoId}`;
+
 /** PostgREST o Postgres: la tabla o la columna remota aún no existen (migración sin aplicar). */
 const ESQUEMA_REMOTO_AUSENTE = new Set(['PGRST204', 'PGRST205', '42P01', '42703']);
 

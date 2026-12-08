@@ -1,4 +1,4 @@
--- Verificación de la Spec 17 (un reto por tipo y estand). Ejecutar después de migrations/0022 y
+-- Verificación de la Spec 17 (un reto por tipo y estand). Ejecutar después de migrations/0023 y
 -- seed.sql. Simula a Diego (STAFF del evento demo). Todos los cambios se deshacen al terminar.
 -- Resultado: una fila por caso; `ok` debe ser true en todas. `obtenido` es OK, el código de error
 -- de PostgreSQL (23505 duplicado) o una descripción del fallo.
@@ -79,9 +79,9 @@ BEGIN
     n := n + 1; res := res || jsonb_build_object('n', n, 'caso', 'Segundo cuestionario del mismo estand', 'esperado', '23505', 'obtenido', v);
 
     PERFORM pg_temp.como(NULL);
-    RAISE EXCEPTION 'fin_verificacion_17_retos';
+    RAISE EXCEPTION 'fin_verificacion_18_retos';
   EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM <> 'fin_verificacion_17_retos' THEN
+    IF SQLERRM <> 'fin_verificacion_18_retos' THEN
       n := n + 1;
       res := res || jsonb_build_object('n', n, 'caso', 'Error inesperado: ' || SQLERRM,
                                        'esperado', '-', 'obtenido', SQLSTATE);

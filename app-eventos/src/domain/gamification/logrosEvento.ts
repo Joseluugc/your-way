@@ -8,7 +8,7 @@ import type { UUID } from '../map/mapTypes';
 /**
  * Logros retirados de la app (Spec 17). No se muestran ni se bajan aunque el servidor o un seed
  * local anterior aún los tengan activos:
- * - `d8…02` «Invitado VIP» (hasta que los organizadores apliquen la migración 0022);
+ * - `d8…02` «Invitado VIP» (hasta que los organizadores apliquen la migración 0023);
  * - `d8…05` «Socio estratégico», de Lounge Partners, que está en la sala VIP (lo sembró un seed
  *   local de desarrollo que no llegó al servidor).
  */

@@ -91,7 +91,7 @@ Las salas VIP (`required_role = 'VIP'`) no tienen logros ni pegatina NFC, y los 
 
 - El `STAFF` y el `ADMIN` organizador asignan, cambian o quitan la pegatina de una sala ya guardada desde su formulario del mapa, sin red, igual que la de un estand (Spec 16). Una pegatina activa por sala.
 - El asistente la escanea con el escáner de sellos y consigue los logros de esa sala, sin sello. Si ya los tenía, o la sala no tiene logros, recibe un aviso informativo.
-- Remoto: `0023_pegatinas_de_sala.sql` (índice `nfc_tags_punto_por_zona`, libera las pegatinas de salas VIP y `borrar_sala` libera la de la sala). Local: migración 31.
+- Remoto: `0024_pegatinas_de_sala.sql` (índice `nfc_tags_punto_por_zona`, libera las pegatinas de salas VIP y `borrar_sala` libera la de la sala). Local: migración 31.
 
 ### Minijuegos en web
 
@@ -101,7 +101,7 @@ En web el minijuego se ejecuta en un iframe (`LienzoMinijuego.web.tsx`) en lugar
 
 **Incluido:**
 
-- Índice único `(stand_id, tipo)` en `stand_retos`, local y remoto (`0022_retos_por_tipo.sql`).
+- Índice único `(stand_id, tipo)` en `stand_retos`, local y remoto (`0023_retos_por_tipo.sql`).
 - Dominio de intentos por tipo (`MAX_INTENTOS_POR_TIPO`, `estadoRetosDelAsistente`).
 - Elección de quiz o juego en `ScannerScreen` y ruta `reto/[standId]?tipo=…`.
 - Botones «Añadir quiz» y «Añadir juego» en el formulario del estand y en «Mi stand».
@@ -131,7 +131,7 @@ UPDATE event_achievements SET deleted_at = now()
 WHERE id = 'd8000000-0000-4000-8000-000000000002' AND deleted_at IS NULL;
 ```
 
-Verificación: `supabase/verificacion/17_retos_por_tipo.sql`.
+Verificación: `supabase/verificacion/18_retos_por_tipo.sql`.
 
 ### SQLite (migración al final de `MIGRATIONS`)
 
@@ -203,7 +203,7 @@ export function estadoRetosDelAsistente(
 - [x] Una sala VIP, o una sala sin logros, da un aviso informativo y no guarda nada.
 - [x] Los logros de una sala VIP o de un estand dentro de ella no se muestran ni se consiguen.
 - [x] La sincronización baja los sellos propios y el pasaporte solo cuenta logros vigentes.
-- [ ] Validado en dispositivo con NFC real y con la `0023` aplicada en remoto.
+- [ ] Validado en dispositivo con NFC real y con la `0024` aplicada en remoto.
 
 ## 5. Decisiones Tomadas y Descartadas
 
@@ -224,5 +224,5 @@ export function estadoRetosDelAsistente(
 | Riesgo | Mitigación |
 | --- | --- |
 | Un móvil sin actualizar baja dos retos de un estand y solo admite uno. | `aplicarRetosRemotos` de la versión antigua descarta el segundo; no rompe la sincronización. |
-| La `0022` no está aplicada en remoto y se sube un segundo reto. | El servidor rechaza el upsert por el índice antiguo; el reto queda `PENDING` hasta aplicarla. La aplican los organizadores. |
+| La `0023` no está aplicada en remoto y se sube un segundo reto. | El servidor rechaza el upsert por el índice antiguo; el reto queda `PENDING` hasta aplicarla. La aplican los organizadores. |
 | Intentos hechos antes de esta spec con el límite de 3 en un quiz. | Se cuentan con el límite nuevo: si ya hubo uno, el quiz queda agotado. Se acepta. |

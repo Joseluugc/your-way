@@ -6,7 +6,7 @@
 --   · event_achievements: borrado lógico del logro de sala «Invitado VIP» del evento demo. Los
 --     logros ya conseguidos (user_achievements) se mantienen.
 --
--- Aplicar después de la 0021. Verificación: verificacion/17_retos_por_tipo.sql.
+-- Aplicar después de la 0022. Verificación: verificacion/18_retos_por_tipo.sql.
 
 BEGIN;
 

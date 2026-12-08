@@ -14,6 +14,8 @@ import { syncEventos } from '../sync/eventosSync';
 import { syncLeadsPendientes } from '../sync/leadsSync';
 import { syncPulserasPendientes } from '../sync/pulserasSync';
 import { syncEtiquetasEstandPendientes } from '../sync/etiquetasEstandSync';
+import { syncAccesosPendientes } from '../sync/accesosSync';
+import { pestanasPorPerfil } from '../domain/auth/roles';
 import { getEventos } from '../database/eventQueries';
 import { MapRepository } from '../database/MapRepository';
 import { eventoActivoDe } from '../domain/eventos/eventoActivo';
@@ -44,10 +46,11 @@ interface SyncContextValue {
 const SyncContext = createContext<SyncContextValue | null>(null);
 
 /**
- * Dispara la sincronización de `eventos`, la del mapa y la subida de las pegatinas de los estands
- * (Spec 16), la de las pulseras (subida de las propias y bajada de pulseras y pegatinas del
- * evento) y la de los contactos B2B (Spec 15) al tener sesión (al abrir la app o tras el login) y
- * al recuperar la conexión. Sin sesión, se omiten. Debe montarse dentro de `AuthProvider`.
+ * Dispara la sincronización de `eventos`, la del mapa, la subida de las pegatinas de los estands
+ * (Spec 16), las entradas y salidas de las puertas (solo en el móvil de quien las controla), la de
+ * las pulseras (subida de las propias y bajada de pulseras y pegatinas del evento) y la de los
+ * contactos B2B (Spec 15) al tener sesión (al abrir la app o tras el login) y al recuperar la
+ * conexión. Sin sesión, se omiten. Debe montarse dentro de `AuthProvider`.
  */
 export function SyncProvider({ children }: PropsWithChildren) {
   const database = useSQLiteContext();
@@ -55,6 +58,8 @@ export function SyncProvider({ children }: PropsWithChildren) {
   const userId = perfil?.id ?? null;
   const rolGlobal = perfil?.rol ?? null;
   const eventoId = perfil?.evento?.id ?? null;
+  // Mismo criterio que la pestaña Puertas: STAFF del evento y ADMIN organizador.
+  const controlaPuertas = perfil !== null && pestanasPorPerfil(perfil).includes('puertas');
   const networkState = useNetworkState();
   const online = networkState.isConnected === true && networkState.isInternetReachable !== false;
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
@@ -90,6 +95,8 @@ export function SyncProvider({ children }: PropsWithChildren) {
             );
             // Spec 16: después del mapa, para que el estand ya esté en el servidor.
             await syncEtiquetasEstandPendientes(database, eventId);
+            // Después del mapa, para que la sala ya esté en el servidor (Spec 05, US-5.2).
+            if (controlaPuertas) await syncAccesosPendientes(database, eventId);
           }
         }
       } catch (error: unknown) {
@@ -119,7 +126,7 @@ export function SyncProvider({ children }: PropsWithChildren) {
           console.warn('Sincronización de contactos fallida; se reintentará más tarde.', error);
         });
     }
-  }, [database, userId, rolGlobal, eventoId]);
+  }, [database, userId, rolGlobal, eventoId, controlaPuertas]);
 
   useEffect(() => {
     onlineRef.current = online;

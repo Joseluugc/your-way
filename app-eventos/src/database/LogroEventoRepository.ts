@@ -1,10 +1,11 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { enTransaccion } from './transaccion.ts';
 import type { ClockPort } from '../domain/gamification/ports.ts';
-import type {
-  CambiosLogros,
-  EventAchievement,
-  LogroSincronizable,
+import {
+  LOGROS_RETIRADOS,
+  type CambiosLogros,
+  type EventAchievement,
+  type LogroSincronizable,
 } from '../domain/gamification/logrosEvento.ts';
 import type { UUID } from '../domain/map/mapTypes.ts';
 import { systemClock } from '../lib/systemAdapters.ts';
@@ -17,6 +18,8 @@ import { systemClock } from '../lib/systemAdapters.ts';
 
 const COLUMNAS = 'id, evento_id, stand_id, zone_id, nombre, descripcion';
 const COLUMNAS_SYNC = `${COLUMNAS}, updated_at, deleted_at`;
+/** Condición SQL que excluye los logros retirados (Spec 17). Los ids son constantes, no entrada. */
+const NO_RETIRADO = `a.id NOT IN (${LOGROS_RETIRADOS.map((id) => `'${id}'`).join(', ')})`;
 
 export class LogroEventoRepository {
   private readonly db: SQLiteDatabase;
@@ -35,7 +38,7 @@ export class LogroEventoRepository {
        LEFT JOIN stands s ON s.id = a.stand_id
        LEFT JOIN zones z ON z.id = a.zone_id
        WHERE a.evento_id = ? AND a.deleted_at IS NULL
-         AND s.deleted_at IS NULL AND z.deleted_at IS NULL
+         AND s.deleted_at IS NULL AND z.deleted_at IS NULL AND ${NO_RETIRADO}
        ORDER BY a.nombre COLLATE NOCASE, a.id`,
       eventoId,
     );
@@ -53,7 +56,7 @@ export class LogroEventoRepository {
       `SELECT a.id, a.evento_id, a.stand_id, a.zone_id, a.nombre, a.descripcion, u.unlocked_at
        FROM user_achievements u
        JOIN event_achievements a ON a.id = u.achievement_id
-       WHERE u.user_id = ? AND a.evento_id = ?
+       WHERE u.user_id = ? AND a.evento_id = ? AND ${NO_RETIRADO}
        ORDER BY u.unlocked_at DESC, a.id`,
       userId,
       eventoId,
@@ -142,6 +145,8 @@ export class LogroEventoRepository {
    */
   async aplicarRemotos(logros: readonly LogroSincronizable[]): Promise<void> {
     for (const logro of logros) {
+      // Spec 17: un logro retirado no vuelve aunque el servidor aún lo tenga activo.
+      if (LOGROS_RETIRADOS.includes(logro.id)) continue;
       await this.db.runAsync(
         `INSERT INTO event_achievements (
            id, evento_id, stand_id, zone_id, nombre, descripcion, updated_at, deleted_at, sync_status

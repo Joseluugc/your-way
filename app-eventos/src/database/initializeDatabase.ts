@@ -1143,6 +1143,13 @@ const MIGRATIONS: string[] = [
     SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
     WHERE id = 'd8000000-0000-4000-8000-000000000002' AND deleted_at IS NULL;
   `,
+  // Spec 17 (`user_version` 30): la bajada del mapa volvía a activar «Invitado VIP» mientras el
+  // servidor no tenga la 0022. Se borra otra vez; `aplicarRemotos` ya no lo vuelve a bajar.
+  `
+    UPDATE event_achievements
+    SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    WHERE id = 'd8000000-0000-4000-8000-000000000002' AND deleted_at IS NULL;
+  `,
 ];
 
 /**

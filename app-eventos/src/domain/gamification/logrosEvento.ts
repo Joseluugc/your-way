@@ -5,6 +5,12 @@
  */
 import type { UUID } from '../map/mapTypes';
 
+/**
+ * Logros retirados de la app (Spec 17: «Invitado VIP»). No se muestran ni se bajan aunque el
+ * servidor aún los tenga activos (hasta que los organizadores apliquen la migración 0022).
+ */
+export const LOGROS_RETIRADOS: readonly string[] = ['d8000000-0000-4000-8000-000000000002'];
+
 export const LIMITES_LOGRO = { nombreMax: 60, descripcionMax: 200 } as const;
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

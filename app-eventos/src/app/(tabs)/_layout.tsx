@@ -4,6 +4,7 @@ import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import BotonAbandonarEvento from '../../components/BotonAbandonarEvento';
 import { pestanasPorPerfil } from '../../domain/auth/roles';
 import { useAuth } from '../../providers/AuthProvider';
+import { colores, fuentes, lineaNeon } from '../../theme';
 
 /**
  * Pestañas según el perfil (Spec 08, US-08.4; Spec 09b). `Tabs.Protected` impide además abrir por
@@ -29,8 +30,15 @@ export default function TabsLayout() {
             <BotonCerrarSesion />
           </View>
         ),
-        tabBarActiveTintColor: '#13695F',
-        tabBarInactiveTintColor: '#5A6A64',
+        // Spec 18: barra arcade con línea neón y etiquetas en fuente pixel.
+        tabBarActiveTintColor: colores.primario,
+        tabBarInactiveTintColor: colores.textoSuave,
+        tabBarStyle: { backgroundColor: colores.superficie, ...lineaNeon(colores.primario) },
+        tabBarLabelStyle: { fontFamily: fuentes.pixel, fontSize: 10 },
+        headerStyle: { backgroundColor: colores.superficie },
+        headerTitleStyle: { fontFamily: fuentes.pixel, color: colores.texto },
+        headerTintColor: colores.primario,
+        sceneStyle: { backgroundColor: colores.fondo },
       }}
     >
       {/* Sin redirectTo, Expo Router llevaría a otra pestaña cualquiera (p. ej. NFC). */}
@@ -141,5 +149,5 @@ function BotonCerrarSesion() {
 const styles = StyleSheet.create({
   cabecera: { flexDirection: 'row', alignItems: 'center' },
   boton: { paddingHorizontal: 16, paddingVertical: 8 },
-  texto: { color: '#13695F', fontSize: 15, fontWeight: '600' },
+  texto: { color: colores.primario, fontSize: 13, fontFamily: fuentes.pixel },
 });

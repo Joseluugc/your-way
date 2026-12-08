@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { Text } from 'react-native';
 import { createEventBus } from '../../src/domain/events/eventBus';
 import type { GamificationEventMap } from '../../src/domain/gamification/events';
+import { colores } from '../../src/theme';
 import { AvisosRecompensaProvider } from '../../src/providers/AvisosRecompensaProvider';
 import {
   findContrastIssues,
@@ -34,7 +35,7 @@ describe('[US-17.5] aviso flotante de recompensas', () => {
   it('muestra el sello, encadena el logro y se cierra solo a los 4 s', async () => {
     await render(
       <AvisosRecompensaProvider>
-        <Text>Contenido</Text>
+        <Text style={{ color: colores.texto }}>Contenido</Text>
       </AvisosRecompensaProvider>,
     );
     expect(screen.getByText('Contenido')).toBeTruthy();
@@ -65,7 +66,7 @@ describe('[US-17.5] aviso flotante de recompensas', () => {
   it('se cierra al tocarlo', async () => {
     await render(
       <AvisosRecompensaProvider>
-        <Text>Contenido</Text>
+        <Text style={{ color: colores.texto }}>Contenido</Text>
       </AvisosRecompensaProvider>,
     );
     await publicar('LOGRO', 'Logro desbloqueado', 'Curioso');

@@ -26,6 +26,7 @@ import { ensureSession } from '../../lib/supabase';
 import { SupabaseMapDataSource } from '../../sync/supabaseMapDataSource';
 import { useAuth } from '../../providers/AuthProvider';
 
+import { colores } from '../../theme';
 interface BorradorTramoUi extends BorradorTramo {
   clave: string;
 }
@@ -133,7 +134,7 @@ export default function EditorTramosModal({ eventoId, onClose }: Props) {
             Cada asistente recibe a la salida un solo premio: el del tramo más alto que alcance según el
             porcentaje de stands sellados. Un tramo del 0 % premia a todos.
           </Text>
-          {actuales === null && !error ? <ActivityIndicator color="#13695F" accessibilityLabel="Cargando tramos" /> : null}
+          {actuales === null && !error ? <ActivityIndicator color={colores.primario} accessibilityLabel="Cargando tramos" /> : null}
           {actuales !== null && borradores.length === 0 ? (
             <Text style={styles.ayuda}>Sin tramos: nadie recibirá premio a la salida.</Text>
           ) : null}
@@ -200,46 +201,46 @@ export default function EditorTramosModal({ eventoId, onClose }: Props) {
 }
 
 const styles = StyleSheet.create({
-  pantalla: { flex: 1, backgroundColor: '#F7F9F8' },
+  pantalla: { flex: 1, backgroundColor: colores.superficieAlta },
   cabecera: {
     alignItems: 'center',
-    borderBottomColor: '#D5DFDB',
+    borderBottomColor: colores.borde,
     borderBottomWidth: 1,
     flexDirection: 'row',
     justifyContent: 'space-between',
     padding: 16,
   },
-  enlace: { color: '#13695F', fontSize: 16, fontWeight: '600' },
-  titulo: { color: '#173A35', fontSize: 18, fontWeight: '700' },
+  enlace: { color: colores.primario, fontSize: 16, fontWeight: '600' },
+  titulo: { color: colores.texto, fontSize: 18, fontWeight: '700' },
   hueco: { width: 70 },
   contenido: { gap: 12, padding: 20 },
-  ayuda: { color: '#304A44', fontSize: 14 },
-  tramo: { backgroundColor: '#FFFFFF', borderColor: '#D5DFDB', borderRadius: 10, borderWidth: 1, gap: 8, padding: 12 },
+  ayuda: { color: colores.textoSuave, fontSize: 14 },
+  tramo: { backgroundColor: colores.superficie, borderColor: colores.borde, borderRadius: 10, borderWidth: 1, gap: 8, padding: 12 },
   fila: { alignItems: 'center', flexDirection: 'row', gap: 8 },
   input: {
-    backgroundColor: '#FBFDFC',
-    borderColor: '#7E8E88',
+    backgroundColor: colores.superficieAlta,
+    borderColor: colores.bordeControl,
     borderRadius: 8,
     borderWidth: 1,
-    color: '#243E39',
+    color: colores.texto,
     fontSize: 15,
     minHeight: 44,
     paddingHorizontal: 10,
   },
   porcentaje: { width: 70 },
-  simbolo: { color: '#243E39', fontSize: 15, fontWeight: '700' },
+  simbolo: { color: colores.texto, fontSize: 15, fontWeight: '700' },
   premio: { flex: 1 },
   botonSecundario: {
     alignSelf: 'flex-start',
-    backgroundColor: '#FFF0D7',
+    backgroundColor: colores.superficieAlta,
     borderRadius: 8,
     justifyContent: 'center',
     minHeight: 44,
     paddingHorizontal: 12,
   },
-  botonSecundarioTexto: { color: '#704B11', fontSize: 14, fontWeight: '700' },
-  error: { color: '#7D2318', fontSize: 14 },
-  botonPrincipal: { alignItems: 'center', backgroundColor: '#13695F', borderRadius: 10, paddingVertical: 14 },
-  botonPrincipalTexto: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  botonSecundarioTexto: { color: colores.aviso, fontSize: 14, fontWeight: '700' },
+  error: { color: colores.peligro, fontSize: 14 },
+  botonPrincipal: { alignItems: 'center', backgroundColor: colores.primario, borderRadius: 10, paddingVertical: 14 },
+  botonPrincipalTexto: { color: colores.sobreNeon, fontSize: 16, fontWeight: '700' },
   desactivado: { opacity: 0.5 },
 });

@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LIMITES_LOGRO, type BorradorLogro } from '../../domain/gamification/logrosEvento';
 
+import { colores } from '../../theme';
 /** Borrador con una clave estable para la lista (los nuevos aún no tienen `id`). */
 export interface BorradorLogroUi extends BorradorLogro {
   clave: string;
@@ -76,19 +77,19 @@ export default function EditorLogros({ logros, onCambiar }: Props) {
 
 const styles = StyleSheet.create({
   contenedor: { marginTop: 10, gap: 6 },
-  titulo: { color: '#243E39', fontSize: 12, fontWeight: '700' },
-  ayuda: { color: '#526B63', fontSize: 11 },
+  titulo: { color: colores.texto, fontSize: 12, fontWeight: '700' },
+  ayuda: { color: colores.textoSuave, fontSize: 11 },
   logro: {
-    borderColor: '#D5DFDB',
+    borderColor: colores.borde,
     borderRadius: 8,
     borderWidth: 1,
     gap: 6,
     padding: 8,
   },
   input: {
-    color: '#243E39',
-    backgroundColor: '#FBFDFC',
-    borderColor: '#7E8E88',
+    color: colores.texto,
+    backgroundColor: colores.superficieAlta,
+    borderColor: colores.bordeControl,
     borderRadius: 8,
     borderWidth: 1,
     fontSize: 13,
@@ -97,11 +98,11 @@ const styles = StyleSheet.create({
   },
   boton: {
     alignSelf: 'flex-start',
-    backgroundColor: '#FFF0D7',
+    backgroundColor: colores.superficieAlta,
     borderRadius: 8,
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 10,
   },
-  botonTexto: { color: '#704B11', fontSize: 11, fontWeight: '700' },
+  botonTexto: { color: colores.aviso, fontSize: 11, fontWeight: '700' },
 });

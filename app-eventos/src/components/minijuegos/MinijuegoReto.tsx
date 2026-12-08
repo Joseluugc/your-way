@@ -17,6 +17,7 @@ import {
 import { JUEGOS_HTML } from '../../minijuegos/generado/juegosHtml';
 import ControlesTactiles from './ControlesTactiles';
 
+import { colores } from '../../theme';
 export interface ConfiguracionMinijuego {
   /** Entero mayor que 0. Sin valor = sin límite. */
   limiteSegundos?: number;
@@ -205,7 +206,7 @@ function Partida({ meta, configuracion, onGameOver, onHud, onListo, onSalir, onR
 
         {estado.fase === 'cargando' && (
           <Capa>
-            <ActivityIndicator color="#e6e9ff" />
+            <ActivityIndicator color={colores.texto} />
             <Text style={styles.texto}>Cargando el juego…</Text>
           </Capa>
         )}
@@ -262,19 +263,19 @@ const styles = StyleSheet.create({
   contenedor: { flex: 1, backgroundColor: FONDO },
   centrado: { alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   cabecera: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 8 },
-  tituloCabecera: { flex: 1, color: '#e6e9ff', fontSize: 18, fontWeight: '700' },
-  dato: { color: '#e6e9ff', fontSize: 16, fontVariant: ['tabular-nums'] },
+  tituloCabecera: { flex: 1, color: colores.texto, fontSize: 18, fontWeight: '700' },
+  dato: { color: colores.texto, fontSize: 16, fontVariant: ['tabular-nums'] },
   juego: { flex: 1 },
   webView: { flex: 1, backgroundColor: FONDO },
   capa: { backgroundColor: 'rgba(10, 10, 15, 0.85)' },
-  titulo: { color: '#e6e9ff', fontSize: 22, fontWeight: '700', textAlign: 'center' },
-  texto: { color: '#e6e9ff', fontSize: 16, textAlign: 'center' },
+  titulo: { color: colores.texto, fontSize: 22, fontWeight: '700', textAlign: 'center' },
+  texto: { color: colores.texto, fontSize: 16, textAlign: 'center' },
   boton: {
     minHeight: 48,
     minWidth: 120,
     paddingHorizontal: 20,
     borderRadius: 8,
-    backgroundColor: '#00f5ff',
+    backgroundColor: colores.superficieAlta,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { resumenReto } from '../../domain/retos/expositor';
 import { NOMBRE_TIPO_RETO, type RetoStand, type TipoReto } from '../../domain/retos/reto';
 
+import { colores } from '../../theme';
 const TIPOS: readonly TipoReto[] = ['CUESTIONARIO', 'MINIJUEGO'];
 
 interface RetosDelEstandProps {
@@ -51,15 +52,15 @@ export default function RetosDelEstand({ retos, standName, puedeEditar, onEditar
 const styles = StyleSheet.create({
   lista: { gap: 8, marginTop: 6 },
   fila: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  texto: { color: '#304A44', fontSize: 14, flexShrink: 1 },
+  texto: { color: colores.textoSuave, fontSize: 14, flexShrink: 1 },
   boton: {
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 12,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#13695F',
-    backgroundColor: '#FFFFFF',
+    borderColor: colores.primario,
+    backgroundColor: colores.superficie,
   },
-  textoBoton: { color: '#13695F', fontSize: 14, fontWeight: '600' },
+  textoBoton: { color: colores.primario, fontSize: 14, fontWeight: '600' },
 });

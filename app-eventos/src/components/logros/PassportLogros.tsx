@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { LogrosPasaporte } from '../../domain/gamification/logrosConseguidos';
 import type { EventAchievement } from '../../domain/gamification/logrosEvento';
 
+import { colores } from '../../theme';
 interface Props {
   logros: LogrosPasaporte;
 }
@@ -59,8 +60,8 @@ function CasillaLogro({ logro, conseguido }: { logro: EventAchievement; consegui
 
 const styles = StyleSheet.create({
   contenedor: { marginTop: 12, marginBottom: 4, marginHorizontal: 6, gap: 8 },
-  titulo: { fontSize: 18, fontWeight: '700', color: '#17332D' },
-  vacio: { fontSize: 15, color: '#304A44' },
+  titulo: { fontSize: 18, fontWeight: '700', color: colores.texto },
+  vacio: { fontSize: 15, color: colores.textoSuave },
   cuadricula: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   casilla: {
     width: '31%',
@@ -73,11 +74,11 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
   },
-  casillaConseguida: { borderColor: '#13695F', backgroundColor: '#EEF7F4' },
-  casillaBloqueada: { borderColor: '#C9D1CF', backgroundColor: '#F1F3F3' },
-  icono: { fontSize: 24, color: '#13695F' },
-  nombre: { fontSize: 14, fontWeight: '600', color: '#17332D', textAlign: 'center' },
-  nombreBloqueado: { color: '#4A5653' },
-  estado: { fontSize: 12, color: '#4A5653', textAlign: 'center' },
-  estadoConseguido: { color: '#13695F', fontWeight: '700' },
+  casillaConseguida: { borderColor: colores.primario, backgroundColor: colores.superficieAlta },
+  casillaBloqueada: { borderColor: colores.borde, backgroundColor: colores.superficieAlta },
+  icono: { fontSize: 24, color: colores.primario },
+  nombre: { fontSize: 14, fontWeight: '600', color: colores.texto, textAlign: 'center' },
+  nombreBloqueado: { color: colores.textoSuave },
+  estado: { fontSize: 12, color: colores.textoSuave, textAlign: 'center' },
+  estadoConseguido: { color: colores.primario, fontWeight: '700' },
 });

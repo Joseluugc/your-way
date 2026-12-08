@@ -31,6 +31,7 @@ import { bytesAleatorios } from '../lib/bytesAleatorios';
 import { useAuth } from '../providers/AuthProvider';
 import { useSync } from '../providers/SyncProvider';
 
+import { colores } from '../theme';
 const pad = (n: number) => String(n).padStart(2, '0');
 const formatFecha = (d: Date) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 /** El mismo día que `d`, a la hora en punto indicada. */
@@ -286,7 +287,7 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
           onChangeText={setTitulo}
           onFocus={cerrarTodosLosPickers}
           placeholder="Ej. Conferencia Tech"
-          placeholderTextColor="#5A6A64"
+          placeholderTextColor={colores.textoSuave}
         />
 
         <DateTimeField
@@ -348,7 +349,7 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
           }}
           onFocus={cerrarTodosLosPickers}
           placeholder="Ej. 500"
-          placeholderTextColor="#5A6A64"
+          placeholderTextColor={colores.textoSuave}
           maxLength={10}
         />
         {aforoError ? (
@@ -402,7 +403,7 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
           onChangeText={setUbicacion}
           onFocus={cerrarTodosLosPickers}
           placeholder="Ej. Auditorio Principal"
-          placeholderTextColor="#5A6A64"
+          placeholderTextColor={colores.textoSuave}
         />
 
         <Text style={styles.label}>Descripción</Text>
@@ -413,7 +414,7 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
           onChangeText={setDescripcion}
           onFocus={cerrarTodosLosPickers}
           placeholder="Añade detalles..."
-          placeholderTextColor="#5A6A64"
+          placeholderTextColor={colores.textoSuave}
           multiline
           numberOfLines={4}
         />
@@ -432,16 +433,16 @@ export default function CreateEventScreen({ onClose }: { onClose?: () => void })
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 20, backgroundColor: '#FFFFFF', flexGrow: 1 },
-  sectionHeader: { fontSize: 15, fontWeight: '700', color: '#173A35', marginTop: 6, marginBottom: 14, borderBottomWidth: 1, borderBottomColor: '#E5EBE8', paddingBottom: 6 },
-  label: { fontSize: 13, marginBottom: 6, fontWeight: '600', color: '#304A44' },
-  input: { borderWidth: 1, borderColor: '#7E8E88', borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 15, backgroundColor: '#F8FAF9', color: '#173A35' },
-  inputError: { borderColor: '#B42318' },
-  validationError: { color: '#B42318', fontSize: 12, marginTop: -12, marginBottom: 14 },
-  mapPreview: { width: '100%', height: 180, backgroundColor: '#F1F4F2', borderRadius: 8, marginBottom: 10 },
-  secondaryButton: { borderWidth: 1, borderColor: '#13695F', paddingVertical: 11, paddingHorizontal: 14, borderRadius: 8, alignItems: 'center', marginBottom: 16 },
-  secondaryButtonText: { color: '#13695F', fontSize: 14, fontWeight: '700' },
+  container: { padding: 20, backgroundColor: colores.superficie, flexGrow: 1 },
+  sectionHeader: { fontSize: 15, fontWeight: '700', color: colores.texto, marginTop: 6, marginBottom: 14, borderBottomWidth: 1, borderBottomColor: colores.borde, paddingBottom: 6 },
+  label: { fontSize: 13, marginBottom: 6, fontWeight: '600', color: colores.textoSuave },
+  input: { borderWidth: 1, borderColor: colores.bordeControl, borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 15, backgroundColor: colores.superficieAlta, color: colores.texto },
+  inputError: { borderColor: colores.peligro },
+  validationError: { color: colores.peligro, fontSize: 12, marginTop: -12, marginBottom: 14 },
+  mapPreview: { width: '100%', height: 180, backgroundColor: colores.superficieAlta, borderRadius: 8, marginBottom: 10 },
+  secondaryButton: { borderWidth: 1, borderColor: colores.primario, paddingVertical: 11, paddingHorizontal: 14, borderRadius: 8, alignItems: 'center', marginBottom: 16 },
+  secondaryButtonText: { color: colores.primario, fontSize: 14, fontWeight: '700' },
   textArea: { height: 90, textAlignVertical: 'top' },
-  submitButton: { backgroundColor: '#13695F', paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 12, marginBottom: 20 },
-  submitButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  submitButton: { backgroundColor: colores.primario, paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 12, marginBottom: 20 },
+  submitButtonText: { color: colores.sobreNeon, fontSize: 15, fontWeight: '700' },
 });

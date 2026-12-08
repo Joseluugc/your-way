@@ -6,6 +6,7 @@ import type { EstrellasValoracion } from '../domain/gamification/passportView';
 import { useEnviarValoracionEvento } from '../hooks/useValoracionEvento';
 import SelectorEstrellas from './SelectorEstrellas';
 
+import { colores } from '../theme';
 interface ValorarEventoModalProps {
   /** Evento que se valora y el rol que tenía la persona en él; `null` cierra el modal. */
   evento: EventoDelPerfil | null;
@@ -75,7 +76,7 @@ function Formulario({ evento, onCerrar }: { evento: EventoDelPerfil; onCerrar: (
         multiline
         editable={!enviando}
         placeholder="¿Qué mejorarías?"
-        placeholderTextColor="#5A6A64"
+        placeholderTextColor={colores.textoSuave}
         accessibilityLabel="Comentario opcional"
         accessibilityHint={`Máximo ${MAX_COMENTARIO} caracteres`}
       />
@@ -124,27 +125,27 @@ function Formulario({ evento, onCerrar }: { evento: EventoDelPerfil; onCerrar: (
 
 const styles = StyleSheet.create({
   fondo: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'center', padding: 24 },
-  ventana: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 20, gap: 10 },
-  titulo: { fontSize: 20, fontWeight: '800', color: '#173A35', textAlign: 'center' },
-  label: { fontSize: 15, fontWeight: '600', color: '#173A35' },
+  ventana: { backgroundColor: colores.superficie, borderRadius: 12, padding: 20, gap: 10 },
+  titulo: { fontSize: 20, fontWeight: '800', color: colores.texto, textAlign: 'center' },
+  label: { fontSize: 15, fontWeight: '600', color: colores.texto },
   input: {
     minHeight: 96,
     borderWidth: 1,
-    borderColor: '#5A6A64',
+    borderColor: colores.bordeControl,
     borderRadius: 8,
     padding: 10,
     fontSize: 15,
-    color: '#173A35',
+    color: colores.texto,
     textAlignVertical: 'top',
   },
-  contador: { fontSize: 13, color: '#304A44', textAlign: 'right' },
-  contadorError: { color: '#9B1C1C', fontWeight: '700' },
-  error: { fontSize: 15, color: '#9B1C1C', textAlign: 'center', fontWeight: '600' },
+  contador: { fontSize: 13, color: colores.textoSuave, textAlign: 'right' },
+  contadorError: { color: colores.peligro, fontWeight: '700' },
+  error: { fontSize: 15, color: colores.peligro, textAlign: 'center', fontWeight: '600' },
   botones: { flexDirection: 'row', gap: 12, marginTop: 4 },
   boton: { flex: 1, minHeight: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  primario: { backgroundColor: '#13695F' },
-  secundario: { borderWidth: 1, borderColor: '#13695F' },
-  desactivado: { backgroundColor: '#5A6A64' },
-  textoPrimario: { fontSize: 16, color: '#FFFFFF', fontWeight: '700' },
-  textoSecundario: { fontSize: 16, color: '#13695F', fontWeight: '700' },
+  primario: { backgroundColor: colores.primario },
+  secundario: { borderWidth: 1, borderColor: colores.primario },
+  desactivado: { backgroundColor: colores.bordeControl },
+  textoPrimario: { fontSize: 16, color: colores.sobreNeon, fontWeight: '700' },
+  textoSecundario: { fontSize: 16, color: colores.primario, fontWeight: '700' },
 });

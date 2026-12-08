@@ -1,3 +1,4 @@
+import { colores } from '../../src/theme';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { AccessibilityInfo, Pressable, Text, View } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
@@ -32,7 +33,7 @@ function Harness() {
           accessibilityLabel={`Simular ${result}`}
           onPress={() => present(result, result === 'ACCESS_DENIED' ? 'Zona: Backstage Staff.' : undefined)}
         >
-          <Text>{result}</Text>
+          <Text style={{ color: colores.texto }}>{result}</Text>
         </Pressable>
       ))}
       <NfcResultBanner feedback={feedback} onDismiss={dismiss} />

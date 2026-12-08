@@ -50,6 +50,7 @@ import {
   textoValoraciones,
 } from '../domain/gamification/rankingView';
 
+import { colores } from '../theme';
 const ROLE_LABELS: Record<UserRole, string> = {
   ATTENDEE: 'Asistentes',
   VIP: 'VIP',
@@ -171,7 +172,7 @@ export default function OrganizerDashboardScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
-          <RefreshControl refreshing={loading && stats !== null} onRefresh={refrescarTodo} tintColor="#13695F" />
+          <RefreshControl refreshing={loading && stats !== null} onRefresh={refrescarTodo} tintColor={colores.primario} />
         }
       >
         <View style={styles.header}>
@@ -251,7 +252,7 @@ export default function OrganizerDashboardScreen() {
         {eventosState.error ? (
           <EmptyPanel text={eventosState.error} />
         ) : eventosState.loading && eventosLista.length === 0 ? (
-          <ActivityIndicator color="#13695F" />
+          <ActivityIndicator color={colores.primario} />
         ) : eventosLista.length > 0 ? (
           <View style={styles.listSurface}>
             {eventosLista.map((evento, index) => (
@@ -296,7 +297,7 @@ export default function OrganizerDashboardScreen() {
 
         {loading && stats === null ? (
           <View style={styles.loadingState}>
-            <ActivityIndicator size="large" color="#13695F" />
+            <ActivityIndicator size="large" color={colores.primario} />
             <Text style={styles.mutedText}>Cargando estadísticas…</Text>
           </View>
         ) : stats ? (
@@ -381,12 +382,12 @@ export default function OrganizerDashboardScreen() {
                   const percentage = zone.occupancyPercentage;
                   const progressWidth = Math.min(Math.max(percentage ?? 0, 0), 100);
                   const occupancyColor = zone.occupancyLevel === 'full'
-                    ? '#D26D56'
+                    ? colores.peligro
                     : zone.occupancyLevel === 'medium'
-                      ? '#C58D2A'
+                      ? colores.aviso
                       : zone.occupancyLevel === 'available'
-                        ? '#13695F'
-                        : '#7E8E88';
+                        ? colores.exito
+                        : colores.bordeControl;
                   return (
                     <View key={zone.id} style={styles.zoneItem}>
                       <View style={styles.zoneTopline}>
@@ -527,16 +528,16 @@ function EmptyPanel({ text }: { text: string }) {
 type MetricTone = 'teal' | 'coral' | 'gold' | 'blue';
 
 const TONE_COLORS: Record<MetricTone, string> = {
-  teal: '#13695F',
-  coral: '#D26D56',
-  gold: '#C58D2A',
-  blue: '#4C79A7',
+  teal: colores.primario,
+  coral: colores.peligro,
+  gold: colores.aviso,
+  blue: colores.primario,
 };
 
-const ROLE_COLORS = ['#13695F', '#C58D2A', '#4C79A7', '#D26D56'];
+const ROLE_COLORS = [colores.primario, colores.aviso, colores.acento, colores.exito];
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#F3F6F4' },
+  safeArea: { flex: 1, backgroundColor: colores.superficieAlta },
   content: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 36 },
   header: {
     minHeight: 82,
@@ -545,43 +546,43 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 10, // Un poco menos de margen para acoplar el botón
   },
-  eyebrow: { color: '#56736D', fontSize: 11, fontWeight: '700', letterSpacing: 0.7 },
-  title: { color: '#173A35', fontSize: 25, fontWeight: '700', marginTop: 5 },
+  eyebrow: { color: colores.textoSuave, fontSize: 11, fontWeight: '700', letterSpacing: 0.7 },
+  title: { color: colores.texto, fontSize: 25, fontWeight: '700', marginTop: 5 },
   localBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 16,
-    backgroundColor: '#E2EFEB',
+    backgroundColor: colores.superficieAlta,
   },
-  localDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#13695F', marginRight: 6 },
-  localLabel: { color: '#25635A', fontSize: 11, fontWeight: '600' },
-  syncLabel: { color: '#5A6A64', fontSize: 11, marginTop: 4 },
-  avisoConflicto: { backgroundColor: '#FFF4E0', color: '#7A4A00', padding: 12, borderRadius: 8, marginBottom: 16, fontSize: 14 },
-  pendingLabel: { color: '#875710', fontSize: 11, fontWeight: '600', marginTop: 4 },
+  localDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colores.primario, marginRight: 6 },
+  localLabel: { color: colores.primario, fontSize: 11, fontWeight: '600' },
+  syncLabel: { color: colores.textoSuave, fontSize: 11, marginTop: 4 },
+  avisoConflicto: { backgroundColor: colores.superficieAlta, color: colores.aviso, padding: 12, borderRadius: 8, marginBottom: 16, fontSize: 14 },
+  pendingLabel: { color: colores.aviso, fontSize: 11, fontWeight: '600', marginTop: 4 },
   
   // ESTILOS NUEVOS PARA EL BOTÓN Y EL MODAL
-  createButton: { backgroundColor: '#13695F', paddingHorizontal: 20, paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginBottom: 20, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4 },
-  editEventButton: { alignSelf: 'stretch', borderWidth: 1, borderColor: '#13695F', borderRadius: 8, alignItems: 'center', paddingVertical: 12, marginBottom: 16 },
-  editEventButtonText: { color: '#13695F', fontSize: 15, fontWeight: '700' },
-  buttonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#E5EBE8' },
-  closeText: { color: '#13695F', fontSize: 16, fontWeight: '600' },
-  modalTitle: { fontSize: 18, fontWeight: 'bold', color: '#173A35' },
+  createButton: { backgroundColor: colores.primario, paddingHorizontal: 20, paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginBottom: 20, elevation: 2, shadowColor: colores.sombra, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4 },
+  editEventButton: { alignSelf: 'stretch', borderWidth: 1, borderColor: colores.primario, borderRadius: 8, alignItems: 'center', paddingVertical: 12, marginBottom: 16 },
+  editEventButtonText: { color: colores.primario, fontSize: 15, fontWeight: '700' },
+  buttonText: { color: colores.sobreNeon, fontSize: 16, fontWeight: '700' },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, backgroundColor: colores.superficie, borderBottomWidth: 1, borderBottomColor: colores.borde },
+  closeText: { color: colores.primario, fontSize: 16, fontWeight: '600' },
+  modalTitle: { fontSize: 18, fontWeight: 'bold', color: colores.texto },
   
   errorBanner: {
-    backgroundColor: '#FCEBE7',
+    backgroundColor: colores.superficieAlta,
     borderLeftWidth: 3,
-    borderLeftColor: '#C94F43',
+    borderLeftColor: colores.peligro,
     padding: 12,
     marginBottom: 16,
   },
-  errorText: { color: '#7D322B', fontSize: 13 },
+  errorText: { color: colores.peligro, fontSize: 13 },
   retryButton: { alignSelf: 'flex-start', marginTop: 8, paddingVertical: 3 },
-  retryText: { color: '#913C32', fontSize: 13, fontWeight: '700' },
+  retryText: { color: colores.peligro, fontSize: 13, fontWeight: '700' },
   loadingState: { minHeight: 240, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  mutedText: { color: '#5A6A64', fontSize: 14 },
+  mutedText: { color: colores.textoSuave, fontSize: 14 },
   metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, marginBottom: 8 },
   metricCell: {
     position: 'relative',
@@ -591,52 +592,52 @@ const styles = StyleSheet.create({
     marginHorizontal: 5,
     marginBottom: 10,
     padding: 14,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colores.superficie,
     borderRadius: 7,
     overflow: 'hidden',
   },
   metricAccent: { position: 'absolute', top: 0, left: 0, right: 0, height: 3 },
-  metricLabel: { color: '#5A6A64', fontSize: 10, fontWeight: '700', letterSpacing: 0.6 },
-  metricValue: { color: '#173A35', fontSize: 27, fontWeight: '700', marginTop: 9 },
+  metricLabel: { color: colores.textoSuave, fontSize: 10, fontWeight: '700', letterSpacing: 0.6 },
+  metricValue: { color: colores.texto, fontSize: 27, fontWeight: '700', marginTop: 9 },
   sectionHeading: { marginTop: 20, marginBottom: 12 },
-  sectionTitle: { color: '#173A35', fontSize: 18, fontWeight: '700' },
-  sectionDetail: { color: '#5A6A64', fontSize: 12, marginTop: 3 },
+  sectionTitle: { color: colores.texto, fontSize: 18, fontWeight: '700' },
+  sectionDetail: { color: colores.textoSuave, fontSize: 12, marginTop: 3 },
   roleList: { paddingHorizontal: 2 },
   roleRow: { marginBottom: 12 },
   roleCopy: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  rowTitle: { color: '#243E39', fontSize: 14, fontWeight: '600', flexShrink: 1 },
-  rowValue: { color: '#243E39', fontSize: 14, fontWeight: '700' },
-  track: { height: 7, backgroundColor: '#DFE7E3', borderRadius: 5, overflow: 'hidden' },
+  rowTitle: { color: colores.texto, fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  rowValue: { color: colores.texto, fontSize: 14, fontWeight: '700' },
+  track: { height: 7, backgroundColor: colores.superficieAlta, borderRadius: 5, overflow: 'hidden' },
   bar: { height: '100%', borderRadius: 5 },
   roleBar: { minWidth: 0 },
-  listSurface: { backgroundColor: '#FFFFFF', borderRadius: 7, paddingHorizontal: 14 },
+  listSurface: { backgroundColor: colores.superficie, borderRadius: 7, paddingHorizontal: 14 },
   standRow: {
     minHeight: 68,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E5EBE8',
+    borderBottomColor: colores.borde,
   },
   lastRow: { borderBottomWidth: 0 },
   eventRow: {
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E5EBE8',
+    borderBottomColor: colores.borde,
   },
   standIdentity: { flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 12 },
-  rank: { width: 29, color: '#5A6A64', fontSize: 12, fontWeight: '700' },
+  rank: { width: 29, color: colores.textoSuave, fontSize: 12, fontWeight: '700' },
   standCopy: { flex: 1 },
-  rowDetail: { color: '#5A6A64', fontSize: 11, marginTop: 3 },
+  rowDetail: { color: colores.textoSuave, fontSize: 11, marginTop: 3 },
   ratingBlock: { minWidth: 66, alignItems: 'flex-end' },
-  ratingValue: { color: '#875710', fontSize: 17, fontWeight: '700' },
-  ratingCaption: { color: '#5A6A64', fontSize: 10, marginTop: 2 },
+  ratingValue: { color: colores.aviso, fontSize: 17, fontWeight: '700' },
+  ratingCaption: { color: colores.textoSuave, fontSize: 10, marginTop: 2 },
   zoneList: { gap: 15 },
   zoneItem: { paddingHorizontal: 2 },
   zoneTopline: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 7, gap: 12 },
-  zoneCount: { color: '#304A44', fontSize: 13, fontWeight: '700' },
-  zoneBar: { backgroundColor: '#D26D56' },
-  emptyPanel: { padding: 15, backgroundColor: '#FFFFFF', borderRadius: 7 },
-  emptyLine: { color: '#5A6A64', fontSize: 13, paddingVertical: 4 },
-  footerNote: { color: '#5A6A64', fontSize: 11, textAlign: 'center', marginTop: 28 },
+  zoneCount: { color: colores.textoSuave, fontSize: 13, fontWeight: '700' },
+  zoneBar: { backgroundColor: colores.peligro },
+  emptyPanel: { padding: 15, backgroundColor: colores.superficie, borderRadius: 7 },
+  emptyLine: { color: colores.textoSuave, fontSize: 13, paddingVertical: 4 },
+  footerNote: { color: colores.textoSuave, fontSize: 11, textAlign: 'center', marginTop: 28 },
 });

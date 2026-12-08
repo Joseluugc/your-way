@@ -16,6 +16,7 @@ import type { UUID } from '../../domain/map/mapTypes';
 import { MINIJUEGOS } from '../../domain/minijuegos/catalogo';
 import { cryptoIds } from '../../lib/systemAdapters';
 
+import { colores } from '../../theme';
 interface EditorRetoProps {
   standId: UUID;
   /** Tipo del reto (Spec 17): cada estand tiene como mucho un quiz y un juego. */
@@ -138,7 +139,7 @@ function Cuestionario({ borrador, cambiar }: SeccionProps) {
               multiline
               onChangeText={(enunciado) => cambiar((b) => cambiarPregunta(b, indice, (p) => ({ ...p, enunciado })))}
               placeholder="Enunciado"
-              placeholderTextColor="#5A6A64"
+              placeholderTextColor={colores.textoSuave}
               style={styles.campo}
               value={pregunta.enunciado}
             />
@@ -168,7 +169,7 @@ function Cuestionario({ borrador, cambiar }: SeccionProps) {
                       )
                     }
                     placeholder={`Opción ${letra}`}
-                    placeholderTextColor="#5A6A64"
+                    placeholderTextColor={colores.textoSuave}
                     style={[styles.campo, styles.campoOpcion]}
                     value={opcion}
                   />
@@ -323,16 +324,16 @@ function Boton({
 
 const styles = StyleSheet.create({
   editor: { gap: 12 },
-  titulo: { color: '#1F2A27', fontSize: 18, fontWeight: '700' },
-  subtitulo: { color: '#1F2A27', fontSize: 16, fontWeight: '600' },
+  titulo: { color: colores.texto, fontSize: 18, fontWeight: '700' },
+  subtitulo: { color: colores.texto, fontSize: 16, fontWeight: '600' },
   seccion: { gap: 8 },
   pregunta: {
     gap: 8,
     padding: 12,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#6B7B75',
-    backgroundColor: '#FFFFFF',
+    borderColor: colores.bordeControl,
+    backgroundColor: colores.superficie,
   },
   fila: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   opcionFila: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -342,9 +343,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#6B7B75',
-    backgroundColor: '#FFFFFF',
-    color: '#1F2A27',
+    borderColor: colores.bordeControl,
+    backgroundColor: colores.superficie,
+    color: colores.texto,
     fontSize: 15,
   },
   campoOpcion: { flex: 1 },
@@ -356,11 +357,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: '#6B7B75',
-    backgroundColor: '#FFFFFF',
+    borderColor: colores.bordeControl,
+    backgroundColor: colores.superficie,
   },
-  marcaElegida: { borderColor: '#13695F', backgroundColor: '#E6F2EF' },
-  textoMarca: { color: '#1F2A27', fontSize: 15, fontWeight: '600' },
+  marcaElegida: { borderColor: colores.primario, backgroundColor: colores.superficieAlta },
+  textoMarca: { color: colores.texto, fontSize: 15, fontWeight: '600' },
   opcion: {
     minHeight: 44,
     justifyContent: 'center',
@@ -369,26 +370,26 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#6B7B75',
-    backgroundColor: '#FFFFFF',
+    borderColor: colores.bordeControl,
+    backgroundColor: colores.superficie,
   },
-  opcionElegida: { borderColor: '#13695F', backgroundColor: '#E6F2EF' },
-  texto: { color: '#1F2A27', fontSize: 15 },
-  detalle: { color: '#3D4D47', fontSize: 13 },
-  textoElegido: { color: '#13695F', fontWeight: '600' },
-  error: { color: '#A12622', fontSize: 15 },
-  confirmacion: { gap: 8, padding: 12, borderRadius: 10, backgroundColor: '#FFF4F3' },
+  opcionElegida: { borderColor: colores.primario, backgroundColor: colores.superficieAlta },
+  texto: { color: colores.texto, fontSize: 15 },
+  detalle: { color: colores.textoSuave, fontSize: 13 },
+  textoElegido: { color: colores.primario, fontWeight: '600' },
+  error: { color: colores.peligro, fontSize: 15 },
+  confirmacion: { gap: 8, padding: 12, borderRadius: 10, backgroundColor: colores.superficieAlta },
   boton: {
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 14,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#13695F',
-    backgroundColor: '#FFFFFF',
+    borderColor: colores.primario,
+    backgroundColor: colores.superficie,
   },
-  botonPrincipal: { backgroundColor: '#13695F' },
-  botonPeligro: { backgroundColor: '#A12622', borderColor: '#A12622' },
-  textoBoton: { color: '#13695F', fontSize: 15, fontWeight: '600' },
-  textoBotonRelleno: { color: '#FFFFFF' },
+  botonPrincipal: { backgroundColor: colores.primario },
+  botonPeligro: { backgroundColor: colores.peligro, borderColor: colores.peligro },
+  textoBoton: { color: colores.primario, fontSize: 15, fontWeight: '600' },
+  textoBotonRelleno: { color: colores.sobreNeon },
 });

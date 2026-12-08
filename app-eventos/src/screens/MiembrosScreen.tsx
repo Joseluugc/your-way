@@ -5,6 +5,7 @@ import { useEventos } from '../hooks/useEventos';
 import { useAuth } from '../providers/AuthProvider';
 import { useSync } from '../providers/SyncProvider';
 
+import { colores } from '../theme';
 /**
  * «Miembros» del ADMIN organizador: los miembros de su evento activo con un buscador y el rol de
  * cada uno (Spec 09b, US-09b.4). La lista requiere red.
@@ -18,7 +19,7 @@ export default function MiembrosScreen() {
   if (loading) {
     return (
       <View style={styles.centrado}>
-        <ActivityIndicator color="#13695F" />
+        <ActivityIndicator color={colores.primario} />
       </View>
     );
   }
@@ -49,9 +50,9 @@ export default function MiembrosScreen() {
 }
 
 const styles = StyleSheet.create({
-  pantalla: { flex: 1, backgroundColor: '#F4F7F6' },
+  pantalla: { flex: 1, backgroundColor: colores.superficieAlta },
   contenido: { padding: 16, gap: 16 },
-  centrado: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12, backgroundColor: '#F4F7F6' },
-  titulo: { fontSize: 20, fontWeight: '700', color: '#173A35' },
-  texto: { fontSize: 15, color: '#5A6A64', textAlign: 'center' },
+  centrado: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12, backgroundColor: colores.superficieAlta },
+  titulo: { fontSize: 20, fontWeight: '700', color: colores.texto },
+  texto: { fontSize: 15, color: colores.textoSuave, textAlign: 'center' },
 });

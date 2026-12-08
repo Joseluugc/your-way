@@ -4,6 +4,7 @@ import type { DoorResultTone } from '../domain/b2b/doorAccess';
 import type { UserRole } from '../domain/map/mapTypes';
 import { useDoorAccess } from '../hooks/useDoorAccess';
 
+import { colores } from '../theme';
 const ROLE_LABELS: Record<UserRole, string> = {
     ATTENDEE: 'Asistente',
     EXHIBITOR: 'Expositor',
@@ -13,9 +14,9 @@ const ROLE_LABELS: Record<UserRole, string> = {
 
 /** Fondos de la pantalla de resultado con texto blanco (contraste WCAG AA ≥ 6:1). */
 const RESULT_BACKGROUND: Record<DoorResultTone, string> = {
-    granted: '#1B6B3A',
-    denied: '#A3261B',
-    warning: '#8A4B05',
+    granted: colores.exito,
+    denied: colores.peligro,
+    warning: colores.aviso,
 };
 
 /**
@@ -81,7 +82,7 @@ export default function DoorAccessScreen() {
 
             <Text style={styles.label}>Zona en la que haces el control</Text>
             {!zonesLoaded ? (
-                <ActivityIndicator accessibilityLabel="Cargando zonas" color="#173A35" />
+                <ActivityIndicator accessibilityLabel="Cargando zonas" color={colores.texto} />
             ) : zones.length === 0 ? (
                 <Text style={styles.text}>Este evento todavía no tiene zonas.</Text>
             ) : (
@@ -109,7 +110,7 @@ export default function DoorAccessScreen() {
 
             {scanning ? (
                 <View style={styles.scanning}>
-                    <ActivityIndicator color="#173A35" />
+                    <ActivityIndicator color={colores.texto} />
                     <Text style={styles.text} accessibilityLiveRegion="polite">
                         Acerca la pulsera al móvil…
                     </Text>
@@ -164,38 +165,38 @@ export default function DoorAccessScreen() {
 }
 
 const styles = StyleSheet.create({
-    container: { padding: 20, gap: 16, backgroundColor: '#FFFFFF', flexGrow: 1 },
-    centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#FFFFFF' },
-    heading: { fontSize: 22, fontWeight: '700', color: '#173A35' },
-    label: { fontSize: 15, fontWeight: '600', color: '#173A35' },
-    text: { fontSize: 15, color: '#304A44', textAlign: 'center' },
+    container: { padding: 20, gap: 16, backgroundColor: colores.superficie, flexGrow: 1 },
+    centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colores.superficie },
+    heading: { fontSize: 22, fontWeight: '700', color: colores.texto },
+    label: { fontSize: 15, fontWeight: '600', color: colores.texto },
+    text: { fontSize: 15, color: colores.textoSuave, textAlign: 'center' },
     zones: { gap: 8 },
-    zone: { borderWidth: 2, borderColor: '#173A35', borderRadius: 10, padding: 12, backgroundColor: '#FFFFFF' },
-    zoneSelected: { backgroundColor: '#173A35' },
-    zoneName: { fontSize: 16, fontWeight: '700', color: '#173A35' },
-    zoneRequirement: { fontSize: 14, color: '#304A44', marginTop: 2 },
-    zoneTextSelected: { color: '#FFFFFF' },
+    zone: { borderWidth: 2, borderColor: colores.bordeControl, borderRadius: 10, padding: 12, backgroundColor: colores.superficie },
+    zoneSelected: { backgroundColor: colores.primario },
+    zoneName: { fontSize: 16, fontWeight: '700', color: colores.texto },
+    zoneRequirement: { fontSize: 14, color: colores.textoSuave, marginTop: 2 },
+    zoneTextSelected: { color: colores.sobreNeon },
     actions: { gap: 12 },
     scanning: { alignItems: 'center', gap: 12 },
-    primaryButton: { backgroundColor: '#173A35', borderRadius: 10, paddingVertical: 16, alignItems: 'center' },
-    primaryButtonText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
+    primaryButton: { backgroundColor: colores.primario, borderRadius: 10, paddingVertical: 16, alignItems: 'center' },
+    primaryButtonText: { color: colores.sobreNeon, fontSize: 17, fontWeight: '700' },
     secondaryButton: {
         borderWidth: 2,
-        borderColor: '#173A35',
+        borderColor: colores.bordeControl,
         borderRadius: 10,
         paddingVertical: 14,
         paddingHorizontal: 20,
         alignItems: 'center',
-        backgroundColor: '#FFFFFF',
+        backgroundColor: colores.superficie,
     },
-    secondaryButtonText: { color: '#173A35', fontSize: 17, fontWeight: '700' },
+    secondaryButtonText: { color: colores.texto, fontSize: 17, fontWeight: '700' },
     buttonDisabled: { opacity: 0.5 },
-    error: { fontSize: 15, color: '#7D2318', textAlign: 'center' },
+    error: { fontSize: 15, color: colores.peligro, textAlign: 'center' },
     result: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 32 },
     resultCopy: { alignItems: 'center', gap: 12 },
-    resultIcon: { fontSize: 96, fontWeight: '800', color: '#FFFFFF' },
-    resultTitle: { fontSize: 32, fontWeight: '800', color: '#FFFFFF', textAlign: 'center' },
-    resultMessage: { fontSize: 20, color: '#FFFFFF', textAlign: 'center' },
-    resultButton: { backgroundColor: '#FFFFFF', borderRadius: 12, paddingVertical: 16, paddingHorizontal: 28 },
+    resultIcon: { fontSize: 96, fontWeight: '800', color: colores.sobreNeon },
+    resultTitle: { fontSize: 32, fontWeight: '800', color: colores.sobreNeon, textAlign: 'center' },
+    resultMessage: { fontSize: 20, color: colores.sobreNeon, textAlign: 'center' },
+    resultButton: { backgroundColor: colores.superficie, borderRadius: 12, paddingVertical: 16, paddingHorizontal: 28 },
     resultButtonText: { fontSize: 18, fontWeight: '700' },
 });

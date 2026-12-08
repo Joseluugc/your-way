@@ -7,6 +7,7 @@ import { assertPuedeEditarReto, type RetoStand, type TipoReto } from '../../doma
 import { useAuth } from '../../providers/AuthProvider';
 import EditorReto from './EditorReto';
 
+import { colores } from '../../theme';
 /** Estand nuevo, aún sin guardar (Spec 17): el reto no se escribe en SQLite, se devuelve. */
 export interface BorradorRetoEstand {
   /** Id que tendrá el estand al guardarse. */
@@ -89,6 +90,6 @@ export default function EditorRetoModal({ stand, tipo, reto, onCerrar, onCambiad
 }
 
 const styles = StyleSheet.create({
-  pantalla: { flex: 1, backgroundColor: '#F6F8F7' },
+  pantalla: { flex: 1, backgroundColor: colores.superficieAlta },
   contenido: { padding: 16 },
 });

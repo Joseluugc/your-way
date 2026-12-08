@@ -7,6 +7,7 @@ import { MENSAJE_SIN_PERMISO_CAMARA } from '../domain/eventos/membresia';
 import { useMembresia } from '../hooks/useMembresia';
 import { showMessage } from '../utils/dialogs';
 
+import { colores } from '../theme';
 /**
  * Escáner del QR del evento (Spec 09b, US-09b.2, TASK-32). Lee `your-way://unirse?codigo=…` y se
  * une con `useMembresia`. Solo se procesa el primer QR leído: mientras se une o se muestra un
@@ -68,11 +69,11 @@ export default function EscanearQrEventoScreen() {
             accessibilityLabel="Visor de la cámara. Apunta al QR del evento."
           />
         ) : (
-          <ActivityIndicator color="#FFFFFF" accessibilityLabel="Pidiendo permiso de cámara" />
+          <ActivityIndicator color={colores.sobreNeon} accessibilityLabel="Pidiendo permiso de cámara" />
         )}
         {procesando ? (
           <View style={styles.capa}>
-            <ActivityIndicator size="large" color="#FFFFFF" accessibilityLabel="Uniéndote al evento" />
+            <ActivityIndicator size="large" color={colores.sobreNeon} accessibilityLabel="Uniéndote al evento" />
           </View>
         ) : null}
       </View>
@@ -108,15 +109,15 @@ export default function EscanearQrEventoScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#FFFFFF', padding: 24 },
-  titulo: { fontSize: 22, fontWeight: '800', color: '#13695F', textAlign: 'center', marginBottom: 16 },
-  visor: { flex: 1, borderRadius: 12, overflow: 'hidden', backgroundColor: '#173A35', alignItems: 'center', justifyContent: 'center' },
+  safeArea: { flex: 1, backgroundColor: colores.superficie, padding: 24 },
+  titulo: { fontSize: 22, fontWeight: '800', color: colores.primario, textAlign: 'center', marginBottom: 16 },
+  visor: { flex: 1, borderRadius: 12, overflow: 'hidden', backgroundColor: colores.primario, alignItems: 'center', justifyContent: 'center' },
   capa: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(23, 58, 53, 0.6)', alignItems: 'center', justifyContent: 'center' },
-  ayuda: { fontSize: 15, color: '#304A44', textAlign: 'center', marginTop: 16 },
+  ayuda: { fontSize: 15, color: colores.textoSuave, textAlign: 'center', marginTop: 16 },
   panelError: { marginTop: 16, gap: 12 },
-  error: { color: '#B3261E', fontSize: 15, textAlign: 'center' },
-  botonPrincipal: { backgroundColor: '#13695F', paddingVertical: 14, borderRadius: 8, alignItems: 'center' },
-  botonPrincipalTexto: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  error: { color: colores.peligro, fontSize: 15, textAlign: 'center' },
+  botonPrincipal: { backgroundColor: colores.primario, paddingVertical: 14, borderRadius: 8, alignItems: 'center' },
+  botonPrincipalTexto: { color: colores.sobreNeon, fontSize: 15, fontWeight: '700' },
   enlace: { paddingVertical: 14, alignItems: 'center', marginTop: 8 },
-  enlaceTexto: { color: '#13695F', fontSize: 15, fontWeight: '600' },
+  enlaceTexto: { color: colores.primario, fontSize: 15, fontWeight: '600' },
 });

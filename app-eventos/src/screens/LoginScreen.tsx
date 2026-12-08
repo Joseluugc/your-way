@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../providers/AuthProvider';
 
+import { colores } from '../theme';
 type Modo = 'entrar' | 'registro';
 
 /**
@@ -154,7 +155,7 @@ export default function LoginScreen() {
             accessibilityState={{ disabled: enviando, busy: enviando }}
           >
             {enviando ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colores.sobreNeon} />
             ) : (
               <Text style={styles.botonPrincipalTexto}>{registro ? 'Crear cuenta' : 'Entrar'}</Text>
             )}
@@ -189,22 +190,22 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#FFFFFF' },
+  safeArea: { flex: 1, backgroundColor: colores.superficie },
   flex: { flex: 1 },
   container: { padding: 24, flexGrow: 1, justifyContent: 'center' },
-  titulo: { fontSize: 28, fontWeight: '800', color: '#13695F', textAlign: 'center' },
-  subtitulo: { fontSize: 17, color: '#304A44', textAlign: 'center', marginTop: 4, marginBottom: 24 },
-  aviso: { backgroundColor: '#FFF4E0', color: '#7A4A00', padding: 12, borderRadius: 8, marginBottom: 16, fontSize: 14 },
-  label: { fontSize: 13, marginBottom: 6, fontWeight: '600', color: '#304A44' },
-  input: { borderWidth: 1, borderColor: '#7E8E88', borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 15, backgroundColor: '#F8FAF9', color: '#173A35' },
-  error: { color: '#B3261E', fontSize: 14, marginBottom: 12 },
-  botonPrincipal: { backgroundColor: '#13695F', paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 4 },
-  botonPrincipalTexto: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  titulo: { fontSize: 28, fontWeight: '800', color: colores.primario, textAlign: 'center' },
+  subtitulo: { fontSize: 17, color: colores.textoSuave, textAlign: 'center', marginTop: 4, marginBottom: 24 },
+  aviso: { backgroundColor: colores.superficieAlta, color: colores.aviso, padding: 12, borderRadius: 8, marginBottom: 16, fontSize: 14 },
+  label: { fontSize: 13, marginBottom: 6, fontWeight: '600', color: colores.textoSuave },
+  input: { borderWidth: 1, borderColor: colores.bordeControl, borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 15, backgroundColor: colores.superficieAlta, color: colores.texto },
+  error: { color: colores.peligro, fontSize: 14, marginBottom: 12 },
+  botonPrincipal: { backgroundColor: colores.primario, paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 4 },
+  botonPrincipalTexto: { color: colores.sobreNeon, fontSize: 15, fontWeight: '700' },
   deshabilitado: { opacity: 0.6 },
   enlace: { paddingVertical: 14, alignItems: 'center' },
-  enlaceTexto: { color: '#13695F', fontSize: 14, fontWeight: '600' },
-  demo: { marginTop: 24, borderTopWidth: 1, borderTopColor: '#E5EBE8', paddingTop: 16, gap: 10 },
-  demoTitulo: { fontSize: 13, color: '#5A6A64', textAlign: 'center' },
-  botonDemo: { borderWidth: 1, borderColor: '#13695F', paddingVertical: 12, borderRadius: 8, alignItems: 'center' },
-  botonDemoTexto: { color: '#13695F', fontSize: 15, fontWeight: '600' },
+  enlaceTexto: { color: colores.primario, fontSize: 14, fontWeight: '600' },
+  demo: { marginTop: 24, borderTopWidth: 1, borderTopColor: colores.borde, paddingTop: 16, gap: 10 },
+  demoTitulo: { fontSize: 13, color: colores.textoSuave, textAlign: 'center' },
+  botonDemo: { borderWidth: 1, borderColor: colores.primario, paddingVertical: 12, borderRadius: 8, alignItems: 'center' },
+  botonDemoTexto: { color: colores.primario, fontSize: 15, fontWeight: '600' },
 });

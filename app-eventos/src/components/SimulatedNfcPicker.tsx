@@ -6,6 +6,7 @@ import type { NfcTagType } from '../domain/nfc/nfcTag';
 import { codificarRegistroPulsera, esUuidV4 } from '../domain/nfc/pulseraNdef';
 import type { SimulatedNfcReader } from '../nfc/SimulatedNfcReader';
 
+import { colores } from '../theme';
 /** UID que no está en `nfc_tags`, para probar el caso de etiqueta desconocida. */
 const UNKNOWN_UID = '04:FF:FF:FF:FF:FF';
 
@@ -16,11 +17,11 @@ const SECTIONS: { type: NfcTagType; title: string }[] = [
 ];
 
 const COLORS = {
-  primary: '#13695F',
-  text: '#1D2B28',
-  muted: '#5A6A64',
-  border: '#D6E0DD',
-  surface: '#FFFFFF',
+  primary: colores.primario,
+  text: colores.texto,
+  muted: colores.textoSuave,
+  border: colores.borde,
+  surface: colores.superficie,
   overlay: 'rgba(0, 0, 0, 0.4)',
 };
 

@@ -5,6 +5,7 @@ import {
   type PassportStampCardData,
 } from '../domain/gamification/passportView';
 
+import { colores } from '../theme';
 interface PassportStampDetailModalProps {
   /** Tarjeta seleccionada; `null` cierra la ventana. */
   card: PassportStampCardData | null;
@@ -67,17 +68,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
-  ventana: { width: '100%', maxWidth: 400, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 },
-  titulo: { fontSize: 20, fontWeight: '700', color: '#173A35', marginBottom: 12 },
-  texto: { fontSize: 16, color: '#304A44', marginBottom: 8 },
+  ventana: { width: '100%', maxWidth: 400, backgroundColor: colores.superficie, borderRadius: 16, padding: 20 },
+  titulo: { fontSize: 20, fontWeight: '700', color: colores.texto, marginBottom: 12 },
+  texto: { fontSize: 16, color: colores.textoSuave, marginBottom: 8 },
   boton: {
     marginTop: 12,
     minHeight: 44,
     borderRadius: 10,
-    backgroundColor: '#13695F',
+    backgroundColor: colores.primario,
     alignItems: 'center',
     justifyContent: 'center',
   },
   botonPulsado: { opacity: 0.8 },
-  textoBoton: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
+  textoBoton: { fontSize: 16, fontWeight: '700', color: colores.sobreNeon },
 });

@@ -4,11 +4,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { TonoPremio, VistaPremio } from '../domain/gamification/premios';
 import { useSalidaPremio } from '../hooks/useSalidaPremio';
 
+import { colores } from '../theme';
 /** Icono y borde por tono: el resultado nunca depende solo del color (también hay texto). */
 const TONO: Record<TonoPremio, { icono: string; color: string }> = {
-  ok: { icono: '✓', color: '#1B6B3A' },
-  aviso: { icono: '!', color: '#8A4B05' },
-  error: { icono: '✕', color: '#A3261B' },
+  ok: { icono: '✓', color: colores.textoSuave },
+  aviso: { icono: '!', color: colores.aviso },
+  error: { icono: '✕', color: colores.peligro },
 };
 
 function volver() {
@@ -51,7 +52,7 @@ export default function SalidaPremioScreen() {
 
             {salida.ocupado === 'leyendo' ? (
               <View style={styles.leyendo}>
-                <ActivityIndicator color="#173A35" />
+                <ActivityIndicator color={colores.texto} />
                 <Text style={styles.texto} accessibilityLiveRegion="polite">
                   Acerca la pulsera al móvil…
                 </Text>
@@ -71,7 +72,7 @@ export default function SalidaPremioScreen() {
                 <Text style={styles.etiqueta}>Asistente</Text>
                 <Text style={styles.nombre}>{salida.persona.name}</Text>
                 {salida.ocupado === 'consultando' ? (
-                  <ActivityIndicator color="#173A35" accessibilityLabel="Consultando el premio" />
+                  <ActivityIndicator color={colores.texto} accessibilityLabel="Consultando el premio" />
                 ) : null}
                 {salida.vistaConsulta && !salida.resultado ? <Resultado vista={salida.vistaConsulta} /> : null}
                 {salida.resultado ? <Resultado vista={salida.resultado} /> : null}
@@ -147,32 +148,32 @@ function Boton({
 }
 
 const styles = StyleSheet.create({
-  pantalla: { flex: 1, backgroundColor: '#FFFFFF' },
+  pantalla: { flex: 1, backgroundColor: colores.superficie },
   cabecera: { paddingHorizontal: 20, paddingTop: 8 },
-  enlace: { color: '#13695F', fontSize: 16, fontWeight: '600' },
+  enlace: { color: colores.primario, fontSize: 16, fontWeight: '600' },
   contenido: { gap: 16, padding: 20 },
-  titulo: { color: '#173A35', fontSize: 22, fontWeight: '700' },
-  texto: { color: '#304A44', fontSize: 15 },
-  sinRed: { backgroundColor: '#FFF0D7', borderRadius: 8, color: '#704B11', fontSize: 14, padding: 10 },
+  titulo: { color: colores.texto, fontSize: 22, fontWeight: '700' },
+  texto: { color: colores.textoSuave, fontSize: 15 },
+  sinRed: { backgroundColor: colores.superficieAlta, borderRadius: 8, color: colores.aviso, fontSize: 14, padding: 10 },
   leyendo: { alignItems: 'center', gap: 12 },
-  ficha: { borderColor: '#D5DFDB', borderRadius: 12, borderWidth: 1, gap: 12, padding: 16 },
-  etiqueta: { color: '#526B63', fontSize: 13, fontWeight: '600' },
-  nombre: { color: '#173A35', fontSize: 22, fontWeight: '800' },
+  ficha: { borderColor: colores.borde, borderRadius: 12, borderWidth: 1, gap: 12, padding: 16 },
+  etiqueta: { color: colores.textoSuave, fontSize: 13, fontWeight: '600' },
+  nombre: { color: colores.texto, fontSize: 22, fontWeight: '800' },
   resultado: { alignItems: 'center', borderRadius: 10, borderWidth: 2, flexDirection: 'row', gap: 12, padding: 12 },
   icono: { fontSize: 32, fontWeight: '800' },
   resultadoTexto: { flex: 1, gap: 4 },
   resultadoTitulo: { fontSize: 18, fontWeight: '800' },
-  aviso: { color: '#7D2318', fontSize: 15 },
-  botonPrincipal: { alignItems: 'center', backgroundColor: '#173A35', borderRadius: 10, paddingVertical: 16 },
-  botonPrincipalTexto: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
+  aviso: { color: colores.peligro, fontSize: 15 },
+  botonPrincipal: { alignItems: 'center', backgroundColor: colores.primario, borderRadius: 10, paddingVertical: 16 },
+  botonPrincipalTexto: { color: colores.sobreNeon, fontSize: 17, fontWeight: '700' },
   botonSecundario: {
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderColor: '#173A35',
+    backgroundColor: colores.superficie,
+    borderColor: colores.bordeControl,
     borderRadius: 10,
     borderWidth: 2,
     paddingVertical: 14,
   },
-  botonSecundarioTexto: { color: '#173A35', fontSize: 17, fontWeight: '700' },
+  botonSecundarioTexto: { color: colores.texto, fontSize: 17, fontWeight: '700' },
   desactivado: { opacity: 0.5 },
 });

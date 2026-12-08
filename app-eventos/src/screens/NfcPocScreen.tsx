@@ -6,16 +6,17 @@ import type { NfcWriteFailureReason } from '../domain/nfc/nfcReader';
 import { buscarRegistroPulsera } from '../domain/nfc/pulseraNdef';
 import { useNfcPoc, type NfcPocWriteOutcome } from '../hooks/useNfcPoc';
 
+import { colores } from '../theme';
 const COLORS = {
-  primary: '#167B71',
-  text: '#1D2B28',
-  muted: '#71827D',
-  border: '#D6E0DD',
-  surface: '#FFFFFF',
-  background: '#F4F7F6',
-  success: '#1E7B3A',
-  warning: '#9A5B00',
-  danger: '#B3261E',
+  primary: colores.primario,
+  text: colores.texto,
+  muted: colores.textoSuave,
+  border: colores.borde,
+  surface: colores.superficie,
+  background: colores.superficieAlta,
+  success: colores.exito,
+  warning: colores.aviso,
+  danger: colores.peligro,
 };
 
 function describeTag(tag: ResolvedNfcTag): string {
@@ -277,7 +278,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primaryButtonText: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
+  primaryButtonText: { color: colores.sobreNeon, fontSize: 17, fontWeight: '600' },
   buttonDisabled: { opacity: 0.4 },
   secondaryButton: {
     borderRadius: 10,

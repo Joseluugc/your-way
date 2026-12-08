@@ -5,6 +5,7 @@ import {
   type ProgresoPasaporte,
 } from '../domain/gamification/passportView';
 
+import { colores } from '../theme';
 interface PassportHeaderProps {
   progreso: ProgresoPasaporte;
 }
@@ -38,15 +39,15 @@ export default function PassportHeader({ progreso }: PassportHeaderProps) {
 
 const styles = StyleSheet.create({
   cabecera: { paddingHorizontal: 6, paddingTop: 12, paddingBottom: 8 },
-  progreso: { fontSize: 16, fontWeight: '600', color: '#173A35', marginBottom: 8 },
+  progreso: { fontSize: 16, fontWeight: '600', color: colores.texto, marginBottom: 8 },
   barra: {
     height: 12,
     borderRadius: 6,
-    backgroundColor: '#DCE5E2',
+    backgroundColor: colores.superficieAlta,
     borderWidth: 1,
-    borderColor: '#5A6A64',
+    borderColor: colores.bordeControl,
     overflow: 'hidden',
   },
-  relleno: { height: '100%', backgroundColor: '#13695F' },
-  tramo: { fontSize: 15, color: '#304A44', marginTop: 8 },
+  relleno: { height: '100%', backgroundColor: colores.primario },
+  tramo: { fontSize: 15, color: colores.textoSuave, marginTop: 8 },
 });

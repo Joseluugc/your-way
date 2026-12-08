@@ -5,19 +5,20 @@ import { textoIntentos, type StampScanTone } from '../domain/nfc/stampScan';
 import type { TipoReto } from '../domain/retos/reto';
 import { useStampScanner } from '../hooks/useStampScanner';
 
+import { colores } from '../theme';
 const COLORS = {
-  primary: '#13695F',
-  text: '#1D2B28',
-  muted: '#5A6A64',
-  background: '#F4F7F6',
-  danger: '#A3261B',
+  primary: colores.primario,
+  text: colores.texto,
+  muted: colores.textoSuave,
+  background: colores.superficieAlta,
+  danger: colores.peligro,
 };
 
 /** Colores del resultado con contraste WCAG AA (texto ≥ 4,5:1 sobre su fondo). */
 const TONE: Record<StampScanTone, { background: string; border: string; text: string }> = {
-  success: { background: '#E7F4EC', border: '#23804F', text: '#17532F' },
-  info: { background: '#E8F0FB', border: '#2F5FA7', text: '#1E3F70' },
-  warning: { background: '#FDF1E2', border: '#A85F08', text: '#6B3D06' },
+  success: { background: colores.superficieAlta, border: colores.primario, text: colores.texto },
+  info: { background: colores.superficieAlta, border: colores.primario, text: colores.primario },
+  warning: { background: colores.superficieAlta, border: colores.aviso, text: colores.aviso },
 };
 
 /**
@@ -136,7 +137,7 @@ export default function ScannerScreen() {
           onPress={() => void scan()}
           style={[styles.primaryButton, scanning && styles.primaryButtonBusy]}
         >
-          {scanning ? <ActivityIndicator color="#FFFFFF" /> : null}
+          {scanning ? <ActivityIndicator color={colores.sobreNeon} /> : null}
           <Text style={styles.primaryButtonText}>{scanning ? 'Acerca el móvil al estand…' : 'Escanear estand'}</Text>
         </Pressable>
       ) : null}
@@ -170,7 +171,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: COLORS.primary,
   },
-  challengeButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  challengeButtonText: { color: colores.sobreNeon, fontSize: 16, fontWeight: '600' },
   screen: { flex: 1, backgroundColor: COLORS.background },
   container: { padding: 16, gap: 16 },
   centered: {
@@ -194,7 +195,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   primaryButtonBusy: { opacity: 0.85 },
-  primaryButtonText: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
+  primaryButtonText: { color: colores.sobreNeon, fontSize: 17, fontWeight: '600' },
   secondaryButton: {
     minHeight: 48,
     borderRadius: 10,

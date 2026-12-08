@@ -4,6 +4,7 @@ import { useMembresia } from '../hooks/useMembresia';
 import { useAuth } from '../providers/AuthProvider';
 import { confirmAction, showMessage } from '../utils/dialogs';
 
+import { colores } from '../theme';
 /**
  * "Abandonar evento" en la cabecera de las pestañas (Spec 09b, US-09b.4). Solo para miembros de
  * un evento; el ADMIN no es miembro y finaliza su evento desde el Resumen. Requiere red.
@@ -47,5 +48,5 @@ export default function BotonAbandonarEvento() {
 
 const styles = StyleSheet.create({
   boton: { paddingHorizontal: 8, paddingVertical: 8 },
-  texto: { color: '#B3261E', fontSize: 15, fontWeight: '600' },
+  texto: { color: colores.peligro, fontSize: 15, fontWeight: '600' },
 });

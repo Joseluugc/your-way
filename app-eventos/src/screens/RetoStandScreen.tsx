@@ -10,6 +10,7 @@ import { preguntaEnPantalla, ultimaRespondida, type PartidaCuestionario } from '
 import { MAX_INTENTOS_POR_TIPO, type TipoReto } from '../domain/retos/reto';
 import { useRetoStand } from '../hooks/useRetoStand';
 
+import { colores } from '../theme';
 /** Segundos restantes a partir de los que se anuncia la cuenta atrás al lector de pantalla. */
 const AVISO_SEGUNDOS = 5;
 
@@ -67,7 +68,7 @@ export default function RetoStandScreen() {
 
         {fase.fase === 'cargando' || fase.fase === 'guardando' ? (
           <View style={styles.centrado}>
-            <ActivityIndicator color="#13695F" accessibilityLabel={fase.fase === 'cargando' ? 'Cargando el reto' : 'Guardando el resultado'} />
+            <ActivityIndicator color={colores.primario} accessibilityLabel={fase.fase === 'cargando' ? 'Cargando el reto' : 'Guardando el resultado'} />
           </View>
         ) : null}
 
@@ -277,18 +278,18 @@ function Boton({
 }
 
 const styles = StyleSheet.create({
-  pantalla: { flex: 1, backgroundColor: '#F6F8F7' },
-  juego: { flex: 1, backgroundColor: '#0a0a0f' },
+  pantalla: { flex: 1, backgroundColor: colores.superficieAlta },
+  juego: { flex: 1, backgroundColor: colores.superficieAlta },
   contenido: { padding: 16, gap: 16 },
   centrado: { paddingVertical: 32, alignItems: 'center' },
   bloque: { gap: 12 },
-  estand: { color: '#1F2A27', fontSize: 20, fontWeight: '700' },
-  titulo: { color: '#1F2A27', fontSize: 18, fontWeight: '700' },
-  texto: { color: '#1F2A27', fontSize: 16 },
-  intento: { color: '#13695F', fontSize: 16, fontWeight: '600' },
-  nota: { color: '#3D4D47', fontSize: 14 },
-  cuenta: { color: '#1F2A27', fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  cuentaUrgente: { color: '#A12622' },
+  estand: { color: colores.texto, fontSize: 20, fontWeight: '700' },
+  titulo: { color: colores.texto, fontSize: 18, fontWeight: '700' },
+  texto: { color: colores.texto, fontSize: 16 },
+  intento: { color: colores.primario, fontSize: 16, fontWeight: '600' },
+  nota: { color: colores.textoSuave, fontSize: 14 },
+  cuenta: { color: colores.texto, fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  cuentaUrgente: { color: colores.peligro },
   opcion: {
     minHeight: 48,
     justifyContent: 'center',
@@ -296,15 +297,15 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#6B7B75',
-    backgroundColor: '#FFFFFF',
+    borderColor: colores.bordeControl,
+    backgroundColor: colores.superficie,
   },
-  opcionCorrecta: { borderWidth: 2, borderColor: '#1B7A3A', backgroundColor: '#E3F4E8' },
-  opcionFallada: { borderWidth: 2, borderColor: '#A12622', backgroundColor: '#FBE4E3' },
-  textoOpcion: { color: '#1F2A27', fontSize: 16 },
+  opcionCorrecta: { borderWidth: 2, borderColor: colores.exito, backgroundColor: colores.superficieAlta },
+  opcionFallada: { borderWidth: 2, borderColor: colores.peligro, backgroundColor: colores.superficieAlta },
+  textoOpcion: { color: colores.texto, fontSize: 16 },
   revision: { fontSize: 18, fontWeight: '700' },
-  revisionAcierto: { color: '#1B7A3A' },
-  revisionFallo: { color: '#A12622' },
+  revisionAcierto: { color: colores.exito },
+  revisionFallo: { color: colores.peligro },
   boton: {
     minHeight: 44,
     justifyContent: 'center',
@@ -312,10 +313,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#13695F',
-    backgroundColor: '#FFFFFF',
+    borderColor: colores.primario,
+    backgroundColor: colores.superficie,
   },
-  botonPrincipal: { backgroundColor: '#13695F' },
-  textoBoton: { color: '#13695F', fontSize: 16, fontWeight: '600' },
-  textoBotonPrincipal: { color: '#FFFFFF' },
+  botonPrincipal: { backgroundColor: colores.primario },
+  textoBoton: { color: colores.primario, fontSize: 16, fontWeight: '600' },
+  textoBotonPrincipal: { color: colores.sobreNeon },
 });

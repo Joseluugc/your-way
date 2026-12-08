@@ -10,6 +10,7 @@ import {
 } from '../domain/gamification/rankingView';
 import type { RankingStandsData } from '../hooks/useStandRanking';
 
+import { colores } from '../theme';
 /** Una fila del ranking: posición, nombre, media («—» sin valoraciones) y valoraciones. */
 function FilaRanking({ entrada }: { entrada: StandRankingEntry }) {
   return (
@@ -89,28 +90,28 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#DCE5E2',
-    backgroundColor: '#F4F8F7',
+    borderColor: colores.borde,
+    backgroundColor: colores.superficieAlta,
     gap: 6,
   },
-  titulo: { fontSize: 16, fontWeight: '700', color: '#173A35' },
+  titulo: { fontSize: 16, fontWeight: '700', color: colores.texto },
   fila: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 },
-  posicion: { fontSize: 15, fontWeight: '700', color: '#13695F', width: 24 },
-  nombre: { flex: 1, fontSize: 15, color: '#173A35' },
+  posicion: { fontSize: 15, fontWeight: '700', color: colores.primario, width: 24 },
+  nombre: { flex: 1, fontSize: 15, color: colores.texto },
   datos: { alignItems: 'flex-end' },
-  media: { fontSize: 15, fontWeight: '700', color: '#173A35' },
-  valoraciones: { fontSize: 13, color: '#304A44' },
+  media: { fontSize: 15, fontWeight: '700', color: colores.texto },
+  valoraciones: { fontSize: 13, color: colores.textoSuave },
   boton: {
     minHeight: 44,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#13695F',
+    borderColor: colores.primario,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  textoBoton: { fontSize: 16, fontWeight: '700', color: '#13695F' },
-  pie: { fontSize: 13, color: '#304A44', textAlign: 'center' },
+  textoBoton: { fontSize: 16, fontWeight: '700', color: colores.primario },
+  pie: { fontSize: 13, color: colores.textoSuave, textAlign: 'center' },
   fondo: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'center', padding: 24 },
-  ventana: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 20, gap: 12, maxHeight: '80%' },
+  ventana: { backgroundColor: colores.superficie, borderRadius: 12, padding: 20, gap: 12, maxHeight: '80%' },
   lista: { flexGrow: 0 },
 });

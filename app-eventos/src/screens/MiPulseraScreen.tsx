@@ -4,19 +4,20 @@ import { describirEstadoPulsera, type EstadoPulsera } from '../domain/nfc/vincul
 import { useMiPulsera } from '../hooks/useMiPulsera';
 import { confirmAction } from '../utils/dialogs';
 
+import { colores } from '../theme';
 const COLORS = {
-  primary: '#13695F',
-  text: '#1D2B28',
-  muted: '#5A6A64',
-  border: '#D6E0DD',
-  surface: '#FFFFFF',
-  background: '#F4F7F6',
-  success: '#1E7B3A',
-  successBg: '#E6F4EA',
-  warning: '#8A4F00',
-  warningBg: '#FFF4E0',
-  danger: '#B3261E',
-  dangerBg: '#FCE8E6',
+  primary: colores.primario,
+  text: colores.texto,
+  muted: colores.textoSuave,
+  border: colores.borde,
+  surface: colores.superficie,
+  background: colores.superficieAlta,
+  success: colores.exito,
+  successBg: colores.superficieAlta,
+  warning: colores.aviso,
+  warningBg: colores.superficieAlta,
+  danger: colores.peligro,
+  dangerBg: colores.superficieAlta,
 };
 
 /** Color del estado: el texto también lo dice, el color no es el único aviso. */
@@ -183,7 +184,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   botonDesactivado: { opacity: 0.4 },
-  textoBotonPrimario: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
+  textoBotonPrimario: { color: colores.sobreNeon, fontSize: 17, fontWeight: '600' },
   botonSecundario: {
     borderRadius: 10,
     borderWidth: 1,

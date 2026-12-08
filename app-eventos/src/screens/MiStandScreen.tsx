@@ -15,6 +15,7 @@ import { standsDelExpositor } from '../domain/retos/expositor';
 import { puedeEditarReto, type RetoStand, type TipoReto } from '../domain/retos/reto';
 import { useAuth } from '../providers/AuthProvider';
 
+import { colores } from '../theme';
 interface StandConRetos {
   stand: Stand;
   /** Quiz y juego del stand (Spec 17): como mucho uno de cada. */
@@ -134,16 +135,16 @@ export default function MiStandScreen() {
 }
 
 const styles = StyleSheet.create({
-  pantalla: { flex: 1, backgroundColor: '#F6F8F7' },
+  pantalla: { flex: 1, backgroundColor: colores.superficieAlta },
   contenido: { padding: 16, gap: 12 },
   vacio: { gap: 6, paddingVertical: 24 },
   tarjeta: {
     gap: 4,
     padding: 16,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colores.superficie,
     borderWidth: 1,
-    borderColor: '#DCE3E0',
+    borderColor: colores.borde,
   },
   boton: {
     alignSelf: 'flex-start',
@@ -152,11 +153,11 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingHorizontal: 14,
     borderRadius: 8,
-    backgroundColor: '#13695F',
+    backgroundColor: colores.primario,
   },
-  textoBoton: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
-  titulo: { color: '#1F2A27', fontSize: 17, fontWeight: '700' },
-  reto: { color: '#3D4D47', fontSize: 15 },
-  aviso: { color: '#5A6A64', fontSize: 15 },
-  error: { color: '#A12622', fontSize: 15 },
+  textoBoton: { color: colores.sobreNeon, fontSize: 15, fontWeight: '600' },
+  titulo: { color: colores.texto, fontSize: 17, fontWeight: '700' },
+  reto: { color: colores.textoSuave, fontSize: 15 },
+  aviso: { color: colores.textoSuave, fontSize: 15 },
+  error: { color: colores.peligro, fontSize: 15 },
 });

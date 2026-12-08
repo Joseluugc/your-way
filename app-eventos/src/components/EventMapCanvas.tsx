@@ -38,6 +38,7 @@ import type {
   ZoneOccupancy,
 } from '../domain/map/mapTypes';
 
+import { colores } from '../theme';
 const BASE_VIEW_HEIGHT = 800;
 const ZONES_TOP = 650;
 const ZONE_ROW_HEIGHT = 110;
@@ -99,27 +100,27 @@ function VenueSketch() {
   return (
     <G pointerEvents="none" testID="event-map-vector-fallback">
       <Rect
-        fill="#E3F1EC"
+        fill={colores.superficie}
         height="70"
         rx="12"
-        stroke="#9CC9BC"
+        stroke={colores.borde}
         strokeWidth="2"
         width="320"
         x="340"
         y="60"
       />
-      <SvgText fill="#13695F" fontSize="20" fontWeight="700" textAnchor="middle" x="500" y="102">
+      <SvgText fill={colores.primario} fontSize="20" fontWeight="700" textAnchor="middle" x="500" y="102">
         ESCENARIO
       </SvgText>
       <Path
         d="M500 130 L500 560"
-        stroke="#D5E4DE"
+        stroke={colores.borde}
         strokeDasharray="12 10"
         strokeLinecap="round"
         strokeWidth="18"
       />
-      <Rect fill="#FCEBD2" height="44" rx="10" stroke="#E89A2C" strokeWidth="2" width="180" x="410" y="560" />
-      <SvgText fill="#8A5310" fontSize="17" fontWeight="700" textAnchor="middle" x="500" y="589">
+      <Rect fill={colores.superficieAlta} height="44" rx="10" stroke={colores.aviso} strokeWidth="2" width="180" x="410" y="560" />
+      <SvgText fill={colores.aviso} fontSize="17" fontWeight="700" textAnchor="middle" x="500" y="589">
         ENTRADA
       </SvgText>
     </G>
@@ -376,7 +377,7 @@ export default function EventMapCanvas({
 
       {empty ? (
         <View accessibilityLiveRegion="polite" style={styles.emptyState}>
-          {loading ? <ActivityIndicator color="#13695F" /> : null}
+          {loading ? <ActivityIndicator color={colores.primario} /> : null}
           <Text style={styles.emptyTitle}>
             {loading ? 'Cargando el plano…' : 'Todavía no hay elementos en el mapa'}
           </Text>
@@ -407,7 +408,7 @@ export default function EventMapCanvas({
               viewBox={`0 0 ${MAP_VIEW_WIDTH} ${viewHeight}`}
               width="100%"
             >
-              <Rect fill="#FBFDFC" height={viewHeight} rx="24" width={MAP_VIEW_WIDTH} />
+              <Rect fill={colores.fondo} height={viewHeight} rx="24" width={MAP_VIEW_WIDTH} />
               <G
                 transform={`translate(${pan.x} ${pan.y}) translate(${MAP_VIEW_WIDTH / 2} ${viewHeight / 2}) scale(${zoom}) translate(${-MAP_VIEW_WIDTH / 2} ${-viewHeight / 2})`}
               >
@@ -427,7 +428,7 @@ export default function EventMapCanvas({
                 ) : (
                   <>
                     <VenueSketch />
-                    <SvgText fill="#5A6A64" fontSize="19" fontWeight="700" x="48" y="46">
+                    <SvgText fill={colores.textoSuave} fontSize="19" fontWeight="700" x="48" y="46">
                       ESTANDS
                     </SvgText>
                   </>
@@ -446,11 +447,11 @@ export default function EventMapCanvas({
                 ))}
                 {placingZoneArea && previewZoneArea.length >= 2 && previewAreaPoints ? (
                   <Polygon
-                    fill={previewZoneArea.length >= 3 ? '#E89A2C' : 'none'}
+                    fill={previewZoneArea.length >= 3 ? colores.aviso : 'none'}
                     fillOpacity={0.2}
                     points={previewAreaPoints}
                     pointerEvents="none"
-                    stroke="#E89A2C"
+                    stroke={colores.aviso}
                     strokeDasharray="10 8"
                     strokeWidth="5"
                     testID="map-zone-area-preview"
@@ -467,7 +468,7 @@ export default function EventMapCanvas({
                           key={`zone-point-preview-${index}`}
                           cx={projected.x}
                           cy={projected.y}
-                          fill="#E89A2C"
+                          fill={colores.aviso}
                           r="8"
                           pointerEvents="none"
                         />
@@ -479,14 +480,16 @@ export default function EventMapCanvas({
                     <Circle
                       cx={x}
                       cy={y}
-                      fill="#13695F"
+                      fill={colores.primario}
                       r="28"
-                      stroke="#FFFFFF"
+                      stroke={colores.fondo}
                       strokeWidth="5"
                       testID={`map-stand-pin-${stand.id}`}
                     />
                     <SvgText
-                      fill="#173A35"
+                      fill={colores.texto}
+                      stroke={colores.fondo}
+                      strokeWidth="1"
                       fontSize="18"
                       fontWeight="700"
                       pointerEvents="none"
@@ -502,15 +505,15 @@ export default function EventMapCanvas({
                   <Circle
                     cx={previewPoint.x}
                     cy={previewPoint.y}
-                    fill="#E89A2C"
+                    fill={colores.aviso}
                     r="22"
-                    stroke="#FFFFFF"
+                    stroke={colores.fondo}
                     strokeWidth="5"
                   />
                 ) : null}
 
                 {unpositionedZoneMarkers.length > 0 ? (
-                  <SvgText fill="#5A6A64" fontSize="19" fontWeight="700" x="48" y="635">
+                  <SvgText fill={colores.textoSuave} fontSize="19" fontWeight="700" x="48" y="635">
                     SALAS SIN ÁREA DEFINIDA
                   </SvgText>
                 ) : null}
@@ -521,7 +524,7 @@ export default function EventMapCanvas({
                       cy={y}
                       fill={getOccupancyStatus(zone.level).color}
                       r="34"
-                      stroke="#FFFFFF"
+                      stroke={colores.fondo}
                       strokeWidth="2"
                       testID={`map-zone-pin-${zone.zone.id}`}
                     />
@@ -537,7 +540,9 @@ export default function EventMapCanvas({
                       {getOccupancyStatus(zone.level).icon}
                     </SvgText>
                     <SvgText
-                      fill="#173A35"
+                      fill={colores.texto}
+                      stroke={colores.fondo}
+                      strokeWidth="1"
                       fontSize="17"
                       fontWeight="700"
                       pointerEvents="none"
@@ -548,7 +553,9 @@ export default function EventMapCanvas({
                       {truncate(zone.zone.name, MAX_ZONE_NAME_LENGTH)}
                     </SvgText>
                     <SvgText
-                      fill="#173A35"
+                      fill={colores.texto}
+                      stroke={colores.fondo}
+                      strokeWidth="1"
                       fontSize="14"
                       fontWeight="600"
                       pointerEvents="none"
@@ -568,7 +575,7 @@ export default function EventMapCanvas({
                       cx={x + width / 2}
                       cy={y + 34}
                       fill={getOccupancyStatus(zone.level).color}
-                      stroke="#FFFFFF"
+                      stroke={colores.fondo}
                       strokeWidth="2"
                       r="34"
                     />
@@ -584,7 +591,9 @@ export default function EventMapCanvas({
                       {getOccupancyStatus(zone.level).icon}
                     </SvgText>
                     <SvgText
-                      fill="#173A35"
+                      fill={colores.texto}
+                      stroke={colores.fondo}
+                      strokeWidth="1"
                       fontSize="17"
                       fontWeight="700"
                       pointerEvents="none"
@@ -595,7 +604,9 @@ export default function EventMapCanvas({
                       {truncate(zone.zone.name, MAX_ZONE_NAME_LENGTH)}
                     </SvgText>
                     <SvgText
-                      fill="#173A35"
+                      fill={colores.texto}
+                      stroke={colores.fondo}
+                      strokeWidth="1"
                       fontSize="14"
                       fontWeight="600"
                       pointerEvents="none"
@@ -1011,23 +1022,23 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   headingCopy: { flex: 1, paddingRight: 8 },
-  title: { color: '#173A35', fontSize: 17, fontWeight: '700' },
-  subtitle: { color: '#5A6A64', fontSize: 11, marginTop: 3 },
+  title: { color: colores.texto, fontSize: 17, fontWeight: '700' },
+  subtitle: { color: colores.textoSuave, fontSize: 11, marginTop: 3 },
   zoomControls: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   zoomButton: {
     width: 34,
     height: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colores.superficie,
     borderRadius: 9,
     borderWidth: 1,
-    borderColor: '#7E8E88',
+    borderColor: colores.bordeControl,
   },
   disabledButton: { opacity: 0.5 },
-  zoomButtonText: { color: '#13695F', fontSize: 21, fontWeight: '600', lineHeight: 24 },
-  zoomValue: { minWidth: 40, color: '#45625B', fontSize: 11, textAlign: 'center' },
-  freshnessLabel: { color: '#5A6A64', fontSize: 10, marginBottom: 8 },
+  zoomButtonText: { color: colores.primario, fontSize: 21, fontWeight: '600', lineHeight: 24 },
+  zoomValue: { minWidth: 40, color: colores.textoSuave, fontSize: 11, textAlign: 'center' },
+  freshnessLabel: { color: colores.textoSuave, fontSize: 10, marginBottom: 8 },
   markerHitTarget: {
     position: 'absolute',
     width: 56,
@@ -1035,17 +1046,17 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     backgroundColor: 'transparent',
   },
-  demoNotice: { color: '#825510', fontSize: 10, marginBottom: 8 },
+  demoNotice: { color: colores.aviso, fontSize: 10, marginBottom: 8 },
   mapFrame: {
     width: '100%',
     height: 310,
     overflow: 'hidden',
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#7E8E88',
-    backgroundColor: '#FBFDFC',
+    borderColor: colores.bordeControl,
+    backgroundColor: colores.superficieAlta,
   },
-  gestureHint: { color: '#5A6A64', fontSize: 10, marginTop: 7 },
+  gestureHint: { color: colores.textoSuave, fontSize: 10, marginTop: 7 },
   zoneStatusList: { gap: 7, marginTop: 9 },
   zoneStatusItem: {
     flexDirection: 'row',
@@ -1054,14 +1065,14 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#7E8E88',
-    backgroundColor: '#FFFFFF',
+    borderColor: colores.bordeControl,
+    backgroundColor: colores.superficie,
   },
   zoneStatusCopy: { flex: 1, marginLeft: 9 },
-  zoneStatusName: { color: '#243E39', fontSize: 12, fontWeight: '700' },
-  zoneStatusDetail: { color: '#526B63', fontSize: 11, marginTop: 2 },
+  zoneStatusName: { color: colores.texto, fontSize: 12, fontWeight: '700' },
+  zoneStatusDetail: { color: colores.textoSuave, fontSize: 11, marginTop: 2 },
   zoneDetailStatus: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
-  note: { color: '#5A6A64', fontSize: 10, lineHeight: 15, marginTop: 5 },
+  note: { color: colores.textoSuave, fontSize: 10, lineHeight: 15, marginTop: 5 },
   emptyState: {
     minHeight: 190,
     alignItems: 'center',
@@ -1069,12 +1080,12 @@ const styles = StyleSheet.create({
     padding: 22,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: '#C9D8D1',
+    borderColor: colores.borde,
     borderRadius: 16,
-    backgroundColor: '#FBFDFC',
+    backgroundColor: colores.superficieAlta,
   },
-  emptyTitle: { color: '#243E39', fontSize: 14, fontWeight: '700', textAlign: 'center', marginTop: 10 },
-  emptyDescription: { color: '#5A6A64', fontSize: 11, lineHeight: 16, textAlign: 'center', marginTop: 5 },
+  emptyTitle: { color: colores.texto, fontSize: 14, fontWeight: '700', textAlign: 'center', marginTop: 10 },
+  emptyDescription: { color: colores.textoSuave, fontSize: 11, lineHeight: 16, textAlign: 'center', marginTop: 5 },
   modalScrim: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -1086,43 +1097,43 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colores.superficie,
   },
   sheetHandle: {
     width: 38,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#D6E0DB',
+    backgroundColor: colores.superficieAlta,
     alignSelf: 'center',
     marginBottom: 18,
   },
-  sheetEyebrow: { color: '#13695F', fontSize: 10, fontWeight: '700', letterSpacing: 0.8 },
-  sheetTitle: { color: '#173A35', fontSize: 22, fontWeight: '700', marginTop: 5 },
+  sheetEyebrow: { color: colores.primario, fontSize: 10, fontWeight: '700', letterSpacing: 0.8 },
+  sheetTitle: { color: colores.texto, fontSize: 22, fontWeight: '700', marginTop: 5 },
   sheetLogros: { marginTop: 10 },
-  sheetLogrosTitle: { color: '#173A35', fontSize: 13, fontWeight: '700' },
-  sheetDetail: { color: '#526B63', fontSize: 13, lineHeight: 20, marginTop: 8 },
+  sheetLogrosTitle: { color: colores.texto, fontSize: 13, fontWeight: '700' },
+  sheetDetail: { color: colores.textoSuave, fontSize: 13, lineHeight: 20, marginTop: 8 },
   sheetCloseButton: {
     alignItems: 'center',
     paddingVertical: 13,
     borderRadius: 10,
-    backgroundColor: '#E8F1ED',
+    backgroundColor: colores.superficieAlta,
     marginTop: 20,
   },
   sheetEditButton: {
     alignItems: 'center',
     paddingVertical: 13,
     borderRadius: 10,
-    backgroundColor: '#13695F',
+    backgroundColor: colores.primario,
     marginTop: 16,
   },
-  sheetEditText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  sheetEditText: { color: colores.sobreNeon, fontSize: 14, fontWeight: '700' },
   sheetDeleteButton: {
     alignItems: 'center',
     paddingVertical: 13,
     borderRadius: 10,
-    backgroundColor: '#913C32',
+    backgroundColor: colores.peligro,
     marginTop: 10,
   },
-  sheetDeleteText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  sheetCloseText: { color: '#13695F', fontSize: 14, fontWeight: '700' },
+  sheetDeleteText: { color: colores.sobreNeon, fontSize: 14, fontWeight: '700' },
+  sheetCloseText: { color: colores.primario, fontSize: 14, fontWeight: '700' },
 });

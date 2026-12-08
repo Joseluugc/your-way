@@ -16,6 +16,7 @@ import { usePassport } from '../hooks/usePassport';
 import { useStandRanking, type RankingStandsData } from '../hooks/useStandRanking';
 import { useAuth } from '../providers/AuthProvider';
 
+import { colores } from '../theme';
 interface PassportViewProps {
   data: PassportScreenData;
   /** «Stands mejor valorados» (Spec 14b, US-14b.4); `null` mientras carga. */
@@ -123,7 +124,7 @@ export default function PassportScreen() {
   if (loading && !data) {
     return (
       <View style={[styles.contenedor, styles.vacio]}>
-        <ActivityIndicator size="large" color="#13695F" accessibilityLabel="Cargando el pasaporte" />
+        <ActivityIndicator size="large" color={colores.primario} accessibilityLabel="Cargando el pasaporte" />
         <Text style={styles.textoVacio}>Cargando pasaporte…</Text>
       </View>
     );
@@ -160,20 +161,20 @@ export default function PassportScreen() {
 }
 
 const styles = StyleSheet.create({
-  contenedor: { flex: 1, backgroundColor: '#FFFFFF' },
+  contenedor: { flex: 1, backgroundColor: colores.superficie },
   lista: { padding: 10 },
   bienvenida: { paddingHorizontal: 6, paddingTop: 8, paddingBottom: 4 },
-  saludo: { fontSize: 22, fontWeight: '800', color: '#173A35' },
-  evento: { fontSize: 15, color: '#304A44', marginTop: 2 },
-  aviso: { fontSize: 15, color: '#304A44', textAlign: 'center', marginHorizontal: 6, marginVertical: 8 },
+  saludo: { fontSize: 22, fontWeight: '800', color: colores.texto },
+  evento: { fontSize: 15, color: colores.textoSuave, marginTop: 2 },
+  aviso: { fontSize: 15, color: colores.textoSuave, textAlign: 'center', marginHorizontal: 6, marginVertical: 8 },
   vacio: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
-  textoVacio: { fontSize: 16, color: '#304A44', textAlign: 'center' },
+  textoVacio: { fontSize: 16, color: colores.textoSuave, textAlign: 'center' },
   boton: {
     minHeight: 44,
     paddingHorizontal: 16,
     borderRadius: 8,
-    backgroundColor: '#13695F',
+    backgroundColor: colores.primario,
     justifyContent: 'center',
   },
-  textoBoton: { fontSize: 16, color: '#FFFFFF', fontWeight: '700' },
+  textoBoton: { fontSize: 16, color: colores.sobreNeon, fontWeight: '700' },
 });

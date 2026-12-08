@@ -29,6 +29,7 @@ import type {
 import { supabase, ensureSession } from '../lib/supabase';
 import { useAuth } from './AuthProvider';
 
+import { colores } from '../theme';
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
@@ -304,7 +305,7 @@ export function NotificationProvider({ children }: PropsWithChildren) {
           name: 'Avisos de Your Way',
           importance: 4,
           vibrationPattern: [0, 250, 250, 250],
-          lightColor: '#13695F',
+          lightColor: colores.primario,
         });
       }
       const current = await Notifications.getPermissionsAsync();
@@ -552,18 +553,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 12,
-    backgroundColor: '#173A35',
+    backgroundColor: colores.primario,
     paddingHorizontal: 16,
     paddingVertical: 13,
     elevation: 8,
-    shadowColor: '#000',
+    shadowColor: colores.sombra,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.2,
     shadowRadius: 8,
   },
   bannerCopy: { flex: 1 },
-  bannerTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  bannerMessage: { color: '#E8F2EF', fontSize: 12, marginTop: 3 },
+  bannerTitle: { color: colores.sobreNeon, fontSize: 14, fontWeight: '700' },
+  bannerMessage: { color: colores.texto, fontSize: 12, marginTop: 3 },
   closeButton: { paddingHorizontal: 8, paddingVertical: 3 },
-  closeText: { color: '#FFFFFF', fontSize: 24, lineHeight: 26 },
+  closeText: { color: colores.sobreNeon, fontSize: 24, lineHeight: 26 },
 });

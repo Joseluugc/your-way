@@ -6,6 +6,7 @@ import {
   type PassportStampCardData,
 } from '../domain/gamification/passportView';
 
+import { colores } from '../theme';
 interface PassportStampCardProps {
   card: PassportStampCardData;
   indice: number;
@@ -76,14 +77,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tarjetaBloqueada: { backgroundColor: '#F2F4F3', borderColor: '#5A6A64', borderStyle: 'dashed' },
-  tarjetaDesbloqueada: { backgroundColor: '#E7F4EC', borderColor: '#13695F', borderStyle: 'solid' },
+  tarjetaBloqueada: { backgroundColor: colores.superficieAlta, borderColor: colores.bordeControl, borderStyle: 'dashed' },
+  tarjetaDesbloqueada: { backgroundColor: colores.superficieAlta, borderColor: colores.primario, borderStyle: 'solid' },
   pulsada: { opacity: 0.75 },
   icono: { fontSize: 32, marginBottom: 6 },
-  textoBloqueado: { fontSize: 15, fontWeight: '600', color: '#304A44' },
+  textoBloqueado: { fontSize: 15, fontWeight: '600', color: colores.textoSuave },
   datos: { alignItems: 'center' },
-  nombre: { fontSize: 15, fontWeight: '700', color: '#173A35', textAlign: 'center', marginBottom: 4 },
-  detalle: { fontSize: 13, color: '#304A44' },
-  estrellas: { fontSize: 16, color: '#8A5A00', marginTop: 2 },
-  sinValorar: { fontSize: 13, fontStyle: 'italic', color: '#304A44', marginTop: 2 },
+  nombre: { fontSize: 15, fontWeight: '700', color: colores.texto, textAlign: 'center', marginBottom: 4 },
+  detalle: { fontSize: 13, color: colores.textoSuave },
+  estrellas: { fontSize: 16, color: colores.aviso, marginTop: 2 },
+  sinValorar: { fontSize: 13, fontStyle: 'italic', color: colores.textoSuave, marginTop: 2 },
 });

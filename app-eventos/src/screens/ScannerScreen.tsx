@@ -1,11 +1,13 @@
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import ValorarStandModal from '../components/ValorarStandModal';
+import BotonArcade from '../components/ui/BotonArcade';
+import EntradaAnimada from '../components/ui/EntradaAnimada';
 import { textoIntentos, type StampScanTone } from '../domain/nfc/stampScan';
 import type { TipoReto } from '../domain/retos/reto';
 import { useStampScanner } from '../hooks/useStampScanner';
 
-import { colores, fuentes } from '../theme';
+import { bordePixel, colores, fuentes } from '../theme';
 const COLORS = {
   primary: colores.primario,
   text: colores.texto,
@@ -73,8 +75,10 @@ export default function ScannerScreen() {
       </Text>
 
       {result && tone ? (
-        <View
-          style={[styles.result, { backgroundColor: tone.background, borderColor: tone.border }]}
+        // Spec 18: el resultado entra con un muelle; `key` lo reanima en cada lectura.
+        <EntradaAnimada
+          key={`${result.tone}-${result.title}`}
+          style={[styles.result, bordePixel(tone.border), { backgroundColor: tone.background }]}
           testID={`stamp-result-${result.tone}`}
         >
           {/* Texto e icono en una región anunciada; el botón queda fuera para poder enfocarlo. */}
@@ -102,55 +106,35 @@ export default function ScannerScreen() {
             const accion = opcion.reto.tipo === 'CUESTIONARIO' ? 'Hacer quiz' : 'Jugar';
             const etiqueta = unica ? 'Empezar reto' : `${accion} (${textoIntentos(opcion.intentosRestantes)})`;
             return (
-              <Pressable
+              <BotonArcade
                 key={opcion.reto.id}
-                accessibilityRole="button"
+                texto={etiqueta}
+                variante={opcion.reto.tipo === 'CUESTIONARIO' ? 'primario' : 'acento'}
                 accessibilityLabel={
                   unica
                     ? `Empezar el reto de ${retoPendiente.stand.name}`
                     : `${accion} en ${retoPendiente.stand.name}, ${textoIntentos(opcion.intentosRestantes)}`
                 }
                 onPress={() => empezarReto(opcion.reto.tipo)}
-                style={styles.challengeButton}
-              >
-                <Text style={styles.challengeButtonText}>{etiqueta}</Text>
-              </Pressable>
+              />
             );
           })}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Escanear otro estand"
-            onPress={clearResult}
-            style={[styles.secondaryButton, { borderColor: tone.text }]}
-          >
-            <Text style={[styles.secondaryButtonText, { color: tone.text }]}>Escanear otro estand</Text>
-          </Pressable>
-        </View>
+          <BotonArcade texto="Escanear otro estand" variante="secundario" onPress={clearResult} />
+        </EntradaAnimada>
       ) : null}
 
       {!result ? (
-        <Pressable
-          accessibilityRole="button"
+        <BotonArcade
+          texto={scanning ? 'Acerca el móvil al estand…' : 'Escanear estand'}
           accessibilityLabel={scanning ? 'Leyendo etiqueta' : 'Escanear estand'}
-          accessibilityState={{ disabled: scanning, busy: scanning }}
-          disabled={scanning}
+          cargando={scanning}
           onPress={() => void scan()}
-          style={[styles.primaryButton, scanning && styles.primaryButtonBusy]}
-        >
-          {scanning ? <ActivityIndicator color={colores.sobreNeon} /> : null}
-          <Text style={styles.primaryButtonText}>{scanning ? 'Acerca el móvil al estand…' : 'Escanear estand'}</Text>
-        </Pressable>
+          style={styles.escanear}
+        />
       ) : null}
 
       {scanning ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Cancelar lectura"
-          onPress={cancel}
-          style={styles.secondaryButton}
-        >
-          <Text style={styles.secondaryButtonText}>Cancelar</Text>
-        </Pressable>
+        <BotonArcade texto="Cancelar" accessibilityLabel="Cancelar lectura" variante="secundario" onPress={cancel} />
       ) : null}
 
       {error ? (
@@ -163,15 +147,6 @@ export default function ScannerScreen() {
 }
 
 const styles = StyleSheet.create({
-  challengeButton: {
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    backgroundColor: COLORS.primary,
-  },
-  challengeButtonText: { color: colores.sobreNeon, fontSize: 16, fontWeight: '600' },
   screen: { flex: 1, backgroundColor: COLORS.background },
   container: { padding: 16, gap: 16 },
   centered: {
@@ -184,29 +159,8 @@ const styles = StyleSheet.create({
   },
   heading: { fontSize: 22, fontFamily: fuentes.pixel, color: COLORS.text },
   text: { fontSize: 16, color: COLORS.muted, lineHeight: 22 },
-  primaryButton: {
-    minHeight: 56,
-    borderRadius: 12,
-    backgroundColor: COLORS.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    paddingHorizontal: 16,
-  },
-  primaryButtonBusy: { opacity: 0.85 },
-  primaryButtonText: { color: colores.sobreNeon, fontSize: 17, fontWeight: '600' },
-  secondaryButton: {
-    minHeight: 48,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: COLORS.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-  },
-  secondaryButtonText: { color: COLORS.primary, fontSize: 16, fontWeight: '600' },
-  result: { borderWidth: 2, borderRadius: 14, padding: 16, gap: 16 },
+  result: { padding: 16, gap: 16 },
+  escanear: { minHeight: 56 },
   resultCopy: { alignItems: 'center', gap: 6 },
   resultIcon: { fontSize: 40, fontWeight: '700' },
   resultTitle: { fontSize: 22, fontFamily: fuentes.pixel, textAlign: 'center' },

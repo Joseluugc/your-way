@@ -9,6 +9,7 @@ interface EntradaAnimadaProps {
   /** Desplazamiento inicial hacia abajo, en px. */
   desde?: number;
   style?: StyleProp<ViewStyle>;
+  testID?: string;
 }
 
 const ESCALON_MS = 30;
@@ -18,7 +19,7 @@ const MAX_ESCALONES = 6;
  * Entrada al montar (Spec 18): fundido y subida de 8 px con muelle, escalonada en listas.
  * Solo `opacity` y `transform`. Con «Reducir movimiento», solo un fundido corto.
  */
-export default function EntradaAnimada({ children, indice = 0, desde = 8, style }: EntradaAnimadaProps) {
+export default function EntradaAnimada({ children, indice = 0, desde = 8, style, testID }: EntradaAnimadaProps) {
   const reducir = useReducirMovimiento();
   const [progreso] = useState(() => new Animated.Value(0));
 
@@ -33,5 +34,9 @@ export default function EntradaAnimada({ children, indice = 0, desde = 8, style 
 
   const translateY = progreso.interpolate({ inputRange: [0, 1], outputRange: [reducir ? 0 : desde, 0] });
 
-  return <Animated.View style={[style, { opacity: progreso, transform: [{ translateY }] }]}>{children}</Animated.View>;
+  return (
+    <Animated.View testID={testID} style={[style, { opacity: progreso, transform: [{ translateY }] }]}>
+      {children}
+    </Animated.View>
+  );
 }

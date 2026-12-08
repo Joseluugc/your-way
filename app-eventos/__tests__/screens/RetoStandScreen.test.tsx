@@ -69,7 +69,7 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ standId: 's-tech', tipo: mockTipoRuta }),
   router: { canGoBack: () => true, back: () => mockBack(), replace: jest.fn() },
 }));
-jest.mock('../../src/lib/haptics', () => ({ playHaptic: jest.fn(async () => undefined) }));
+jest.mock('../../src/lib/haptics', () => ({ toqueLigero: async () => undefined, playHaptic: jest.fn(async () => undefined) }));
 jest.mock('../../src/providers/AuthProvider', () => ({ useAuth: () => ({ perfil: mockPerfil }) }));
 const mockSincronizar = jest.fn();
 const mockPublish = jest.fn();

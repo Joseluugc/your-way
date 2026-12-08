@@ -39,7 +39,7 @@ jest.mock('../../src/domain/gamification/submitStandRating', () => ({
   submitStandRating: (deps: unknown, input: unknown) => mockSubmitStandRating(deps, input),
 }));
 const mockPlayHaptic = jest.fn(async (_tipo: string) => undefined);
-jest.mock('../../src/lib/haptics', () => ({ playHaptic: (tipo: string) => mockPlayHaptic(tipo) }));
+jest.mock('../../src/lib/haptics', () => ({ toqueLigero: async () => undefined, playHaptic: (tipo: string) => mockPlayHaptic(tipo) }));
 jest.mock('../../src/domain/gamification/syncGamification', () => ({
   ...jest.requireActual<object>('../../src/domain/gamification/syncGamification'),
   createSyncGamification: () => mockSync,

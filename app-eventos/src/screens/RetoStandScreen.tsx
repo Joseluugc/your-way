@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import ValorarStandModal from '../components/ValorarStandModal';
 import MinijuegoReto from '../components/minijuegos/MinijuegoReto';
+import BotonArcade from '../components/ui/BotonArcade';
+import EntradaAnimada from '../components/ui/EntradaAnimada';
+import { usePop } from '../components/ui/usePop';
 import { textoAgotado, textoLogrosConseguidos } from '../domain/nfc/stampScan';
 import { condicionReto } from '../domain/retos/condicion';
 import { preguntaEnPantalla, ultimaRespondida, type PartidaCuestionario } from '../domain/retos/partidaCuestionario';
 import { MAX_INTENTOS_POR_TIPO, type TipoReto } from '../domain/retos/reto';
 import { useRetoStand } from '../hooks/useRetoStand';
+import { bordePixel, colores, fuentes } from '../theme';
 
-import { colores, fuentes } from '../theme';
 /** Segundos restantes a partir de los que se anuncia la cuenta atrás al lector de pantalla. */
 const AVISO_SEGUNDOS = 5;
 
@@ -73,15 +76,15 @@ export default function RetoStandScreen() {
         ) : null}
 
         {fase.fase === 'no_disponible' ? (
-          <View style={styles.bloque}>
+          <EntradaAnimada style={styles.bloque}>
             <Text style={styles.titulo}>{fase.titulo}</Text>
             <Text style={styles.texto}>{fase.mensaje}</Text>
             <Boton etiqueta="Volver al escáner" principal onPress={volver} />
-          </View>
+          </EntradaAnimada>
         ) : null}
 
         {fase.fase === 'intro' && reto.reto ? (
-          <View style={styles.bloque}>
+          <EntradaAnimada style={styles.bloque}>
             <Text style={styles.texto}>{condicionReto(reto.reto)}</Text>
             <Text style={styles.intento}>
               Intento {fase.intento} de {fase.maxIntentos}
@@ -94,7 +97,7 @@ export default function RetoStandScreen() {
             </Text>
             <Boton etiqueta="Empezar" principal onPress={reto.empezar} />
             <Boton etiqueta="Ahora no" onPress={volver} />
-          </View>
+          </EntradaAnimada>
         ) : null}
 
         {fase.fase === 'cuestionario' && reto.reto?.tipo === 'CUESTIONARIO' ? (
@@ -108,7 +111,7 @@ export default function RetoStandScreen() {
         ) : null}
 
         {fase.fase === 'resultado' && reto.reto ? (
-          <View style={styles.bloque}>
+          <EntradaAnimada style={styles.bloque}>
             <Text style={styles.titulo}>{fase.resultado === 'ABANDONADO' ? 'Reto abandonado' : 'Reto no superado'}</Text>
             {fase.aciertos !== null && reto.reto.tipo === 'CUESTIONARIO' ? (
               <Text style={styles.texto}>
@@ -127,12 +130,12 @@ export default function RetoStandScreen() {
             </Text>
             {fase.intentosRestantes > 0 ? <Boton etiqueta="Jugar otra vez" principal onPress={reto.jugarOtraVez} /> : null}
             <Boton etiqueta="Volver al escáner" onPress={volver} />
-          </View>
+          </EntradaAnimada>
         ) : null}
 
         {fase.fase === 'superado' ? (
-          <View style={styles.bloque}>
-            <Text style={styles.titulo}>¡Reto superado!</Text>
+          <EntradaAnimada style={styles.bloque}>
+            <Celebracion texto="¡Reto superado!" />
             {fase.aciertos !== null && reto.reto?.tipo === 'CUESTIONARIO' ? (
               <Text style={styles.texto}>
                 Has acertado {fase.aciertos} de {reto.reto.preguntas.length}.
@@ -144,7 +147,7 @@ export default function RetoStandScreen() {
             </Text>
             <ValorarStandModal stand={standParaValorar} onCerrar={() => setValoracionCerrada(true)} />
             <Boton etiqueta="Volver al escáner" principal onPress={volver} />
-          </View>
+          </EntradaAnimada>
         ) : null}
       </ScrollView>
     </SafeAreaView>
@@ -192,21 +195,17 @@ function Pregunta({
         const esFallada = revision !== null && !revision.acierto && o === revision.opcionElegida;
         const sufijo = esCorrecta ? ', respuesta correcta' : esFallada ? ', tu respuesta, incorrecta' : '';
         return (
-          <Pressable
+          <OpcionQuiz
             key={`${indice}-${o}`}
-            testID={`opcion-${o}`}
-            accessibilityRole="button"
-            accessibilityLabel={`${opcion}${sufijo}`}
-            accessibilityState={{ selected: revision !== null && o === revision.opcionElegida, disabled: revision !== null }}
-            disabled={revision !== null}
+            indice={o}
+            texto={opcion}
+            sufijo={sufijo}
+            elegida={revision !== null && o === revision.opcionElegida}
+            enRevision={revision !== null}
+            esCorrecta={esCorrecta}
+            esFallada={esFallada}
             onPress={() => onResponder(o)}
-            style={[styles.opcion, esCorrecta && styles.opcionCorrecta, esFallada && styles.opcionFallada]}
-          >
-            <Text style={styles.textoOpcion}>
-              {esCorrecta ? '✓ ' : esFallada ? '✗ ' : ''}
-              {opcion}
-            </Text>
-          </Pressable>
+          />
         );
       })}
       {revision ? (
@@ -254,6 +253,77 @@ function CuentaAtras({ segundos, onAgotada }: { segundos: number; onAgotada(): v
   );
 }
 
+/**
+ * Opción del quiz (Spec 17, US-17.3) con la estética arcade (Spec 18): al revisar, la correcta hace
+ * un «pop» y la fallada una sacudida corta. El estado se dice también con ✓/✗, color y etiqueta.
+ */
+function OpcionQuiz({
+  indice,
+  texto,
+  sufijo,
+  elegida,
+  enRevision,
+  esCorrecta,
+  esFallada,
+  onPress,
+}: {
+  indice: number;
+  texto: string;
+  sufijo: string;
+  elegida: boolean;
+  enRevision: boolean;
+  esCorrecta: boolean;
+  esFallada: boolean;
+  onPress(): void;
+}) {
+  const { pop, sacudir, estilo } = usePop();
+  useEffect(() => {
+    if (esCorrecta) pop();
+  }, [esCorrecta, pop]);
+  useEffect(() => {
+    if (esFallada) sacudir();
+  }, [esFallada, sacudir]);
+
+  return (
+    <Animated.View style={estilo}>
+      <Pressable
+        testID={`opcion-${indice}`}
+        accessibilityRole="button"
+        accessibilityLabel={`${texto}${sufijo}`}
+        accessibilityState={{ selected: elegida, disabled: enRevision }}
+        disabled={enRevision}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.opcion,
+          pressed && styles.opcionPulsada,
+          esCorrecta && styles.opcionCorrecta,
+          esFallada && styles.opcionFallada,
+        ]}
+      >
+        <Text style={styles.textoOpcion}>
+          {esCorrecta ? '✓ ' : esFallada ? '✗ ' : ''}
+          {texto}
+        </Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+/** Título de celebración con «pop» al aparecer (Spec 18). */
+function Celebracion({ texto }: { texto: string }) {
+  const { pop, estilo } = usePop();
+  useEffect(() => {
+    pop();
+  }, [pop]);
+  return (
+    <Animated.View style={estilo}>
+      <Text style={styles.celebracion} accessibilityRole="header">
+        {texto}
+      </Text>
+    </Animated.View>
+  );
+}
+
 function Boton({
   etiqueta,
   accesibilidad,
@@ -266,24 +336,23 @@ function Boton({
   onPress(): void;
 }) {
   return (
-    <Pressable
-      accessibilityRole="button"
+    <BotonArcade
+      texto={etiqueta}
       accessibilityLabel={accesibilidad ?? etiqueta}
+      variante={principal ? 'primario' : 'secundario'}
       onPress={onPress}
-      style={[styles.boton, principal && styles.botonPrincipal]}
-    >
-      <Text style={[styles.textoBoton, principal && styles.textoBotonPrincipal]}>{etiqueta}</Text>
-    </Pressable>
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  pantalla: { flex: 1, backgroundColor: colores.superficieAlta },
-  juego: { flex: 1, backgroundColor: colores.superficieAlta },
+  pantalla: { flex: 1, backgroundColor: colores.fondo },
+  juego: { flex: 1, backgroundColor: colores.fondo },
   contenido: { padding: 16, gap: 16 },
   centrado: { paddingVertical: 32, alignItems: 'center' },
   bloque: { gap: 12 },
-  estand: { color: colores.texto, fontSize: 20, fontWeight: '700' },
+  estand: { color: colores.primario, fontSize: 18, fontFamily: fuentes.pixel },
+  celebracion: { color: colores.exito, fontSize: 24, fontFamily: fuentes.pixel, textAlign: 'center' },
   titulo: { color: colores.texto, fontSize: 18, fontFamily: fuentes.pixel },
   texto: { color: colores.texto, fontSize: 16 },
   intento: { color: colores.primario, fontSize: 16, fontWeight: '600' },
@@ -295,28 +364,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colores.bordeControl,
     backgroundColor: colores.superficie,
+    ...bordePixel(colores.bordeControl),
   },
-  opcionCorrecta: { borderWidth: 2, borderColor: colores.exito, backgroundColor: colores.superficieAlta },
-  opcionFallada: { borderWidth: 2, borderColor: colores.peligro, backgroundColor: colores.superficieAlta },
+  opcionPulsada: { backgroundColor: colores.superficieAlta },
+  opcionCorrecta: { backgroundColor: colores.superficieAlta, borderColor: colores.exito, borderTopColor: colores.exito, borderLeftColor: colores.exito },
+  opcionFallada: { backgroundColor: colores.superficieAlta, borderColor: colores.peligro, borderTopColor: colores.peligro, borderLeftColor: colores.peligro },
   textoOpcion: { color: colores.texto, fontSize: 16 },
-  revision: { fontSize: 18, fontWeight: '700' },
+  revision: { fontSize: 18, fontFamily: fuentes.pixel },
   revisionAcierto: { color: colores.exito },
   revisionFallo: { color: colores.peligro },
-  boton: {
-    minHeight: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colores.primario,
-    backgroundColor: colores.superficie,
-  },
-  botonPrincipal: { backgroundColor: colores.primario },
-  textoBoton: { color: colores.primario, fontSize: 16, fontWeight: '600' },
-  textoBotonPrincipal: { color: colores.sobreNeon },
 });

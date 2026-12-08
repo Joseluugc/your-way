@@ -1,7 +1,8 @@
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import ValorarStandModal from '../components/ValorarStandModal';
-import type { StampScanTone } from '../domain/nfc/stampScan';
+import { textoIntentos, type StampScanTone } from '../domain/nfc/stampScan';
+import type { TipoReto } from '../domain/retos/reto';
 import { useStampScanner } from '../hooks/useStampScanner';
 
 const COLORS = {
@@ -38,13 +39,14 @@ export default function ScannerScreen() {
     cerrarReto,
   } = useStampScanner();
 
-  // Spec 13: el reto se juega en su pantalla; al volver, el escáner queda listo para otro estand.
-  const empezarReto = () => {
+  // Spec 13 y 17: el reto elegido se juega en su pantalla; al volver, el escáner queda listo
+  // para otro estand.
+  const empezarReto = (tipo: TipoReto) => {
     if (!retoPendiente) return;
     const standId = retoPendiente.stand.id;
     cerrarReto();
     clearResult();
-    router.push({ pathname: '/reto/[standId]', params: { standId } });
+    router.push({ pathname: '/reto/[standId]', params: { standId, tipo } });
   };
 
   if (!canUse) {
@@ -94,16 +96,26 @@ export default function ScannerScreen() {
           </View>
           {/* TASK-53: tras un sello nuevo se ofrece valorar el estand (Spec 14b, US-14b.2). */}
           <ValorarStandModal stand={standParaValorar} onCerrar={cerrarValoracion} />
-          {retoPendiente ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Empezar el reto de ${retoPendiente.stand.name}`}
-              onPress={empezarReto}
-              style={styles.challengeButton}
-            >
-              <Text style={styles.challengeButtonText}>Empezar reto</Text>
-            </Pressable>
-          ) : null}
+          {retoPendiente?.opciones.map((opcion) => {
+            const unica = retoPendiente.opciones.length === 1;
+            const accion = opcion.reto.tipo === 'CUESTIONARIO' ? 'Hacer quiz' : 'Jugar';
+            const etiqueta = unica ? 'Empezar reto' : `${accion} (${textoIntentos(opcion.intentosRestantes)})`;
+            return (
+              <Pressable
+                key={opcion.reto.id}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  unica
+                    ? `Empezar el reto de ${retoPendiente.stand.name}`
+                    : `${accion} en ${retoPendiente.stand.name}, ${textoIntentos(opcion.intentosRestantes)}`
+                }
+                onPress={() => empezarReto(opcion.reto.tipo)}
+                style={styles.challengeButton}
+              >
+                <Text style={styles.challengeButtonText}>{etiqueta}</Text>
+              </Pressable>
+            );
+          })}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Escanear otro estand"

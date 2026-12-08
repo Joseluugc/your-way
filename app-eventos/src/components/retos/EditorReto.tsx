@@ -18,7 +18,9 @@ import { cryptoIds } from '../../lib/systemAdapters';
 
 interface EditorRetoProps {
   standId: UUID;
-  /** Reto actual del stand, o `null` para crear uno. */
+  /** Tipo del reto (Spec 17): cada estand tiene como mucho un quiz y un juego. */
+  tipo: TipoReto;
+  /** Reto actual del stand de ese tipo, o `null` para crear uno. */
   reto: RetoStand | null;
   /** Guarda el reto ya validado. Si lanza, se muestra el mensaje del error. */
   onGuardar(reto: RetoStand): Promise<void>;
@@ -27,18 +29,14 @@ interface EditorRetoProps {
   onCancelar(): void;
 }
 
-const TIPOS: { tipo: TipoReto; nombre: string }[] = [
-  { tipo: 'CUESTIONARIO', nombre: 'Cuestionario' },
-  { tipo: 'MINIJUEGO', nombre: 'Minijuego' },
-];
-
 /**
  * Formulario del reto de un stand (Spec 13, TASK-48): cuestionario de 1 a 10 preguntas con 2 a 4
- * opciones, o un minijuego del catálogo con su puntuación mínima. Los errores de `validarReto`
- * se muestran con su texto. No guarda: lo hace quien lo usa (`EditorRetoModal`).
+ * opciones, o un minijuego del catálogo con su puntuación mínima. El tipo lo fija quien lo abre
+ * («Añadir quiz» o «Añadir juego», Spec 17). Los errores de `validarReto` se muestran con su
+ * texto. No guarda: lo hace quien lo usa (`EditorRetoModal`).
  */
-export default function EditorReto({ standId, reto, onGuardar, onQuitar, onCancelar }: EditorRetoProps) {
-  const [borrador, setBorrador] = useState<BorradorReto>(() => borradorDesdeReto(reto, standId));
+export default function EditorReto({ standId, tipo, reto, onGuardar, onQuitar, onCancelar }: EditorRetoProps) {
+  const [borrador, setBorrador] = useState<BorradorReto>(() => borradorDesdeReto(reto, standId, tipo));
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [confirmandoQuitar, setConfirmandoQuitar] = useState(false);
@@ -78,18 +76,9 @@ export default function EditorReto({ standId, reto, onGuardar, onQuitar, onCance
 
   return (
     <View style={styles.editor}>
-      <Text style={styles.titulo}>{reto ? 'Editar reto' : 'Nuevo reto'}</Text>
-
-      <View style={styles.fila} accessibilityRole="radiogroup" accessibilityLabel="Tipo de reto">
-        {TIPOS.map(({ tipo, nombre }) => (
-          <Opcion
-            key={tipo}
-            nombre={nombre}
-            elegida={borrador.tipo === tipo}
-            onPress={() => cambiar((actual) => ({ ...actual, tipo }))}
-          />
-        ))}
-      </View>
+      <Text style={styles.titulo}>
+        {reto ? 'Editar' : 'Nuevo'} {borrador.tipo === 'CUESTIONARIO' ? 'quiz' : 'juego'}
+      </Text>
 
       {borrador.tipo === 'CUESTIONARIO' ? (
         <Cuestionario borrador={borrador} cambiar={cambiar} />
@@ -112,13 +101,13 @@ export default function EditorReto({ standId, reto, onGuardar, onQuitar, onCance
         />
         <Boton etiqueta="Cancelar" deshabilitado={ocupado} onPress={onCancelar} />
         {reto && !confirmandoQuitar ? (
-          <Boton etiqueta="Quitar reto" deshabilitado={ocupado} onPress={() => setConfirmandoQuitar(true)} />
+          <Boton etiqueta={borrador.tipo === 'CUESTIONARIO' ? 'Quitar quiz' : 'Quitar juego'} deshabilitado={ocupado} onPress={() => setConfirmandoQuitar(true)} />
         ) : null}
       </View>
       {confirmandoQuitar ? (
         <View style={styles.confirmacion}>
           <Text style={styles.texto}>
-            El stand se sellará sin reto. Los intentos ya hechos se conservan.
+            Si el stand no tiene otro reto, se sellará sin reto. Los intentos ya hechos se conservan.
           </Text>
           <View style={styles.fila}>
             <Boton etiqueta="Sí, quitar el reto" peligro deshabilitado={ocupado} onPress={() => void quitar()} />

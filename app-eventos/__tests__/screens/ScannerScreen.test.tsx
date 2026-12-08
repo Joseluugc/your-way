@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { describeStampScan, type StampScanResult } from '../../src/domain/nfc/stampScan';
 import ScannerScreen from '../../src/screens/ScannerScreen';
+import type { RetoPendiente } from '../../src/hooks/useStampScanner';
 import {
     findContrastIssues,
     findUnlabeledInteractive,
@@ -26,7 +27,6 @@ const RETO = {
     puntuacionMinima: 40,
     limiteSegundos: null,
 };
-type RetoPendiente = { stand: typeof STAND; reto: typeof RETO; intentosRestantes: number };
 
 function baseState() {
     return {
@@ -165,8 +165,9 @@ describe('[TASK-22] pantalla del escáner de sellos', () => {
     });
 
     it('[US-13.3] un estand con reto ofrece «Empezar reto» y abre su pantalla', async () => {
-        const result = { kind: 'CHALLENGE_REQUIRED', stand: STAND, reto: RETO, intentosRestantes: 3 } as const;
-        mockState = { ...conResultado(result), retoPendiente: { stand: STAND, reto: RETO, intentosRestantes: 3 } };
+        const opciones = [{ reto: RETO, intento: 1, maxIntentos: 3, intentosRestantes: 3 }];
+        const result = { kind: 'CHALLENGE_REQUIRED', stand: STAND, opciones } as const;
+        mockState = { ...conResultado(result), retoPendiente: { stand: STAND, opciones } };
         await render(<ScannerScreen />);
 
         expect(screen.getByText('Supera el reto del estand')).toBeTruthy();
@@ -174,12 +175,43 @@ describe('[TASK-22] pantalla del escáner de sellos', () => {
 
         expect(mockCerrarReto).toHaveBeenCalledTimes(1);
         expect(mockClearResult).toHaveBeenCalledTimes(1);
-        expect(mockPush).toHaveBeenCalledWith({ pathname: '/reto/[standId]', params: { standId: STAND.id } });
+        expect(mockPush).toHaveBeenCalledWith({
+            pathname: '/reto/[standId]',
+            params: { standId: STAND.id, tipo: 'MINIJUEGO' },
+        });
+        expect(auditar()).toEqual({ sinEtiqueta: [], contraste: [] });
+    });
+
+    it('[US-17.2] con quiz y juego ofrece elegir y abre el reto elegido', async () => {
+        const QUIZ = {
+            id: 'r-quiz',
+            standId: STAND.id,
+            tipo: 'CUESTIONARIO',
+            preguntas: [{ enunciado: '¿Sí?', opciones: ['Sí', 'No'], correcta: 0 }],
+            aciertosMinimos: 1,
+            segundosPorPregunta: null,
+        } as const;
+        const opciones = [
+            { reto: QUIZ, intento: 1, maxIntentos: 1, intentosRestantes: 1 },
+            { reto: RETO, intento: 1, maxIntentos: 3, intentosRestantes: 3 },
+        ];
+        mockState = { ...conResultado({ kind: 'CHALLENGE_REQUIRED', stand: STAND, opciones }), retoPendiente: { stand: STAND, opciones } };
+        await render(<ScannerScreen />);
+
+        expect(screen.getByText('Elige un reto')).toBeTruthy();
+        expect(screen.getByText(/Si eliges uno, no podrás jugar el otro\./)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Hacer quiz en Tech Solutions, 1 intento' })).toBeTruthy();
+        await fireEvent.press(screen.getByRole('button', { name: 'Jugar en Tech Solutions, 3 intentos' }));
+
+        expect(mockPush).toHaveBeenCalledWith({
+            pathname: '/reto/[standId]',
+            params: { standId: STAND.id, tipo: 'MINIJUEGO' },
+        });
         expect(auditar()).toEqual({ sinEtiqueta: [], contraste: [] });
     });
 
     it('[US-13.4] con los intentos agotados no ofrece el reto', async () => {
-        mockState = conResultado({ kind: 'CHALLENGE_EXHAUSTED', stand: STAND });
+        mockState = conResultado({ kind: 'CHALLENGE_EXHAUSTED', stand: STAND, maxIntentos: 3 });
         await render(<ScannerScreen />);
 
         expect(screen.getByText('Reto agotado')).toBeTruthy();

@@ -6,9 +6,9 @@ import { StampRepository } from '../database/StampRepository';
 import { anunciarLogrosConseguidos } from '../domain/gamification/logrosConseguidos';
 import type { EventAchievement } from '../domain/gamification/logrosEvento';
 import { anunciarSelloConseguido, type StampedStand } from '../domain/gamification/stamp';
-import { textoLogrosConseguidos } from '../domain/nfc/stampScan';
+import { textoAgotado, textoLogrosConseguidos } from '../domain/nfc/stampScan';
 import { corregirMinijuego } from '../domain/retos/correccion';
-import { estadoRetoDelAsistente } from '../domain/retos/intentos';
+import { estadoRetosDelAsistente, intentosRestantesDeTipo } from '../domain/retos/intentos';
 import {
   cuestionarioTerminado,
   iniciarPartidaCuestionario,
@@ -17,7 +17,7 @@ import {
   siguiente as siguientePregunta,
   type PartidaCuestionario,
 } from '../domain/retos/partidaCuestionario';
-import { MAX_INTENTOS_RETO, type ResultadoIntento, type RetoStand } from '../domain/retos/reto';
+import type { ResultadoIntento, RetoStand, TipoReto } from '../domain/retos/reto';
 import { playHaptic } from '../lib/haptics';
 import { systemClock } from '../lib/systemAdapters';
 import { useAuth } from '../providers/AuthProvider';
@@ -27,7 +27,8 @@ export type FaseReto =
   | { fase: 'cargando' }
   /** No se puede jugar: sin reto, ya sellado, intentos agotados o estand no disponible. */
   | { fase: 'no_disponible'; titulo: string; mensaje: string }
-  | { fase: 'intro'; intento: number }
+  /** `bloqueaOtro`: el estand tiene otro reto que quedará bloqueado al empezar este (Spec 17). */
+  | { fase: 'intro'; intento: number; maxIntentos: number; bloqueaOtro: boolean }
   /** Con `partida.revision` se está mostrando si la última respuesta fue correcta (Spec 17). */
   | { fase: 'cuestionario'; partida: PartidaCuestionario }
   /** `partida` cambia en cada intento para montar `MinijuegoReto` de nuevo. */
@@ -58,13 +59,15 @@ interface Datos {
 
 /**
  * Sesión del reto de un estand (Spec 13, TASK-49). Todo en SQLite: funciona sin conexión.
+ * - `tipo` (Spec 17): reto elegido en el escáner. Se vuelve a comprobar aquí, así que abrir la
+ *   ruta con el tipo bloqueado no permite jugarlo. Sin `tipo`, solo vale si el estand tiene uno.
  * - El intento se registra al empezar (cuestionario: al mostrar la primera pregunta; minijuego:
  *   con el `listo` del juego) como `ABANDONADO` y en curso. Un error antes no gasta intento.
  * - Al terminar se cierra con su resultado. Si se supera, `completarReto` cierra el intento y
  *   crea el sello en una sola transacción.
  * - Salir a mitad, o desmontar la pantalla, lo cierra como `ABANDONADO`.
  */
-export function useRetoStand(standId: string | null) {
+export function useRetoStand(standId: string | null, tipo: TipoReto | null = null) {
   const database = useSQLiteContext();
   const { perfil } = useAuth();
   const { bus, sincronizar } = useGamification();
@@ -95,21 +98,43 @@ export function useRetoStand(standId: string | null) {
     if (vista.kind === 'ALREADY_STAMPED') {
       return noDisponible('Ya tenías este sello', `Ya conseguiste el sello de ${vista.stand.name}.`);
     }
-    const reto = await retos.getRetoDeStand(standId);
-    if (!reto) {
+    const delStand = await retos.getRetosDeStand(standId);
+    const estado = estadoRetosDelAsistente(delStand, await retos.getIntentosDelStand(userId, standId));
+    if (estado.kind === 'SIN_RETO' || estado.kind === 'SUPERADO') {
       return noDisponible('Este estand ya no tiene reto', 'Vuelve a escanearlo para conseguir el sello directamente.');
     }
-    const datos: Datos = { stand: vista.stand, reto };
-    const estado = estadoRetoDelAsistente(await retos.getResultadosIntentos(userId, standId));
-    if (estado.intentosRestantes === 0) {
+    if (estado.kind === 'AGOTADO') {
+      const reto = delStand.find((r) => r.tipo === estado.tipo) ?? null;
       return noDisponible(
         'Reto agotado',
-        `Has agotado los ${MAX_INTENTOS_RETO} intentos de este reto. No puedes conseguir el sello de ${vista.stand.name}.`,
-        datos,
+        `${textoAgotado(estado.maxIntentos)} No puedes conseguir el sello de ${vista.stand.name}.`,
+        reto ? { stand: vista.stand, reto } : null,
       );
     }
-    return { fase: { fase: 'intro', intento: MAX_INTENTOS_RETO - estado.intentosRestantes + 1 }, datos };
-  }, [eventoId, retos, sellos, standId, userId]);
+    const opcion =
+      tipo === null
+        ? estado.opciones.length === 1
+          ? estado.opciones[0]
+          : undefined
+        : estado.opciones.find((o) => o.reto.tipo === tipo);
+    if (!opcion) {
+      return noDisponible(
+        'Reto no disponible',
+        estado.tipoBloqueado !== null
+          ? 'Ya empezaste el otro reto de este estand: solo puedes jugar ese.'
+          : 'Vuelve a escanear el estand para elegir un reto.',
+      );
+    }
+    return {
+      fase: {
+        fase: 'intro',
+        intento: opcion.intento,
+        maxIntentos: opcion.maxIntentos,
+        bloqueaOtro: estado.tipoBloqueado === null && estado.opciones.length > 1,
+      },
+      datos: { stand: vista.stand, reto: opcion.reto },
+    };
+  }, [eventoId, retos, sellos, standId, tipo, userId]);
 
   const cargar = useCallback(
     () =>
@@ -199,11 +224,14 @@ export function useRetoStand(standId: string | null) {
           return;
         }
         await retos.cerrarIntento(intentoId, { resultado, aciertos, puntuacion });
-        const estado = estadoRetoDelAsistente(await retos.getResultadosIntentos(userId, datos.stand.id));
+        const intentosRestantes = intentosRestantesDeTipo(
+          datos.reto.tipo,
+          await retos.getIntentosDelStand(userId, datos.stand.id),
+        );
         if (!montado.current) return;
-        setFase({ fase: 'resultado', resultado, aciertos, puntuacion, intentosRestantes: estado.intentosRestantes });
+        setFase({ fase: 'resultado', resultado, aciertos, puntuacion, intentosRestantes });
         AccessibilityInfo.announceForAccessibility(
-          `Reto no superado. ${estado.intentosRestantes > 0 ? `Te quedan ${estado.intentosRestantes} intentos.` : 'No te quedan intentos.'}`,
+          `Reto no superado. ${intentosRestantes > 0 ? `Te quedan ${intentosRestantes === 1 ? '1 intento' : `${intentosRestantes} intentos`}.` : 'No te quedan intentos.'}`,
         );
         void playHaptic('warning');
       } catch (fallo: unknown) {

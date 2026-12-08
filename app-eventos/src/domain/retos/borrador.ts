@@ -33,13 +33,17 @@ export function preguntaVacia(): BorradorPregunta {
 
 /**
  * Borrador a partir del reto actual del stand. Rellena también los campos del otro tipo con
- * valores por defecto, para poder cambiar de tipo sin perder lo escrito.
+ * valores por defecto. `tipo`: tipo de un reto nuevo (Spec 17: el editor ya no cambia de tipo).
  */
-export function borradorDesdeReto(reto: RetoStand | null, standId: UUID): BorradorReto {
+export function borradorDesdeReto(
+  reto: RetoStand | null,
+  standId: UUID,
+  tipo: TipoReto = 'CUESTIONARIO',
+): BorradorReto {
   const base: BorradorReto = {
     id: reto?.id ?? null,
     standId,
-    tipo: reto?.tipo ?? 'CUESTIONARIO',
+    tipo: reto?.tipo ?? tipo,
     preguntas: [preguntaVacia()],
     aciertosMinimos: '1',
     segundosPorPregunta: '',

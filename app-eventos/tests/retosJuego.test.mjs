@@ -6,7 +6,7 @@ import {
   corregirCuestionario,
   corregirMinijuego,
 } from '../src/domain/retos/correccion.ts';
-import { estadoRetoDelAsistente, numeroDelProximoIntento } from '../src/domain/retos/intentos.ts';
+import { estadoRetosDelAsistente, intentosRestantesDeTipo } from '../src/domain/retos/intentos.ts';
 
 const preguntas = [
   { enunciado: 'P1', opciones: ['a', 'b', 'c'], correcta: 0 },
@@ -80,25 +80,52 @@ test('el minijuego se supera con finalScore >= puntuacionMinima [US-13.3]', () =
   assert.equal(corregirMinijuego(reto, 0), 'FALLADO');
 });
 
-test('sin intentos quedan 3 [US-13.4]', () => {
-  assert.deepEqual(estadoRetoDelAsistente([]), { superado: false, intentosRestantes: 3 });
-  assert.equal(numeroDelProximoIntento([]), 1);
+const QUIZ = { id: 'q', standId: 's', tipo: 'CUESTIONARIO', preguntas, aciertosMinimos: 1, segundosPorPregunta: null };
+const JUEGO = { id: 'j', standId: 's', tipo: 'MINIJUEGO', minijuegoId: 'caida', puntuacionMinima: 10, limiteSegundos: null };
+const intento = (tipo, resultado) => ({ tipo, resultado });
+const resumen = (estado) =>
+  estado.kind === 'PENDIENTE'
+    ? { ...estado, opciones: estado.opciones.map((o) => [o.reto.tipo, o.intento, o.maxIntentos, o.intentosRestantes]) }
+    : estado;
+
+test('[US-17.2] sin intentos se elige entre quiz (1 intento) y juego (3), quiz primero', () => {
+  assert.deepEqual(resumen(estadoRetosDelAsistente([JUEGO, QUIZ], [])), {
+    kind: 'PENDIENTE',
+    tipoBloqueado: null,
+    opciones: [['CUESTIONARIO', 1, 1, 1], ['MINIJUEGO', 1, 3, 3]],
+  });
+  assert.deepEqual(estadoRetosDelAsistente([], []), { kind: 'SIN_RETO' });
 });
 
-test('fallar y abandonar gastan intentos [US-13.4]', () => {
-  assert.deepEqual(estadoRetoDelAsistente(['FALLADO']), { superado: false, intentosRestantes: 2 });
-  assert.deepEqual(estadoRetoDelAsistente(['FALLADO', 'ABANDONADO']), { superado: false, intentosRestantes: 1 });
-  assert.equal(numeroDelProximoIntento(['FALLADO', 'ABANDONADO']), 3);
+test('[US-17.2] el primer intento fija el tipo y bloquea el otro', () => {
+  assert.deepEqual(resumen(estadoRetosDelAsistente([QUIZ, JUEGO], [intento('MINIJUEGO', 'FALLADO')])), {
+    kind: 'PENDIENTE',
+    tipoBloqueado: 'MINIJUEGO',
+    opciones: [['MINIJUEGO', 2, 3, 2]],
+  });
+  assert.deepEqual(estadoRetosDelAsistente([QUIZ, JUEGO], [intento('CUESTIONARIO', 'ABANDONADO')]), {
+    kind: 'AGOTADO',
+    tipo: 'CUESTIONARIO',
+    maxIntentos: 1,
+  });
+  assert.equal(intentosRestantesDeTipo('CUESTIONARIO', [intento('MINIJUEGO', 'FALLADO')]), 0);
+  assert.equal(intentosRestantesDeTipo('MINIJUEGO', [intento('MINIJUEGO', 'FALLADO')]), 2);
 });
 
-test('tras 3 intentos sin superarlo no quedan intentos [US-13.4]', () => {
-  const intentos = ['FALLADO', 'ABANDONADO', 'FALLADO'];
-  assert.deepEqual(estadoRetoDelAsistente(intentos), { superado: false, intentosRestantes: 0 });
-  assert.equal(numeroDelProximoIntento(intentos), null);
-  assert.deepEqual(estadoRetoDelAsistente([...intentos, 'FALLADO']), { superado: false, intentosRestantes: 0 });
+test('[US-13.4] fallar y abandonar gastan intentos; con 3 se agota el juego', () => {
+  const tres = ['FALLADO', 'ABANDONADO', 'FALLADO'].map((r) => intento('MINIJUEGO', r));
+  assert.deepEqual(estadoRetosDelAsistente([JUEGO], tres), { kind: 'AGOTADO', tipo: 'MINIJUEGO', maxIntentos: 3 });
+  assert.equal(intentosRestantesDeTipo('MINIJUEGO', tres), 0);
 });
 
-test('un intento superado cierra el reto [US-13.3]', () => {
-  assert.deepEqual(estadoRetoDelAsistente(['FALLADO', 'SUPERADO']), { superado: true, intentosRestantes: 0 });
-  assert.equal(numeroDelProximoIntento(['SUPERADO']), null);
+test('[US-17.2] sin reto del tipo elegido se sella directamente', () => {
+  assert.deepEqual(estadoRetosDelAsistente([QUIZ], [intento('MINIJUEGO', 'FALLADO')]), { kind: 'SIN_RETO' });
+});
+
+test('un intento superado cierra los retos [US-13.3]', () => {
+  assert.deepEqual(
+    estadoRetosDelAsistente([QUIZ, JUEGO], [intento('MINIJUEGO', 'FALLADO'), intento('MINIJUEGO', 'SUPERADO')]),
+    { kind: 'SUPERADO' },
+  );
+  assert.equal(intentosRestantesDeTipo('MINIJUEGO', [intento('MINIJUEGO', 'SUPERADO')]), 0);
 });

@@ -61,7 +61,7 @@ describe('[US-13.1] pestaña «Mi stand»', () => {
     expect(screen.queryByText('De otro')).toBeNull();
   });
 
-  it('lista sus stands con el resumen de su reto', async () => {
+  it('[US-17.1] lista sus stands con el resumen de su quiz y su juego', async () => {
     mockStands = [stand('s-robot', 'Robótica', CARLOS), stand('s-arte', 'Arte', CARLOS), stand('s-otro', 'De otro', 'u-otro')];
     mockRetos = [
       { id: 'r1', standId: 's-robot', tipo: 'MINIJUEGO', minijuegoId: 'caida', puntuacionMinima: 40, limiteSegundos: null },
@@ -69,20 +69,23 @@ describe('[US-13.1] pestaña «Mi stand»', () => {
     await render(<MiStandScreen />);
 
     expect(await screen.findByText('Robótica')).toBeTruthy();
-    expect(screen.getByText('Minijuego: Caída · mínimo 40 puntos')).toBeTruthy();
+    expect(screen.getByText('Juego: Minijuego: Caída · mínimo 40 puntos')).toBeTruthy();
     expect(screen.getByText('Arte')).toBeTruthy();
-    expect(screen.getByText('Sin reto')).toBeTruthy();
+    expect(screen.getAllByText('Quiz: Sin quiz')).toHaveLength(2);
+    expect(screen.getByText('Juego: Sin juego')).toBeTruthy();
     expect(screen.queryByText('De otro')).toBeNull();
   });
 
-  it('[US-13.2] ofrece crear o editar el reto de cada uno de sus stands', async () => {
+  it('[US-17.1] ofrece añadir o editar el quiz y el juego de cada uno de sus stands', async () => {
     mockStands = [stand('s-robot', 'Robótica', CARLOS), stand('s-arte', 'Arte', CARLOS)];
     mockRetos = [
       { id: 'r1', standId: 's-robot', tipo: 'MINIJUEGO', minijuegoId: 'caida', puntuacionMinima: 40, limiteSegundos: null },
     ];
     await render(<MiStandScreen />);
 
-    expect(await screen.findByRole('button', { name: 'Editar el reto de Robótica' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Crear el reto de Arte' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Editar el juego de Robótica' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Añadir quiz a Robótica' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Añadir quiz a Arte' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Añadir juego a Arte' })).toBeTruthy();
   });
 });

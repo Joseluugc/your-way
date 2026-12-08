@@ -4,14 +4,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import ValorarStandModal from '../components/ValorarStandModal';
 import MinijuegoReto from '../components/minijuegos/MinijuegoReto';
-import { textoLogrosConseguidos } from '../domain/nfc/stampScan';
+import { textoAgotado, textoLogrosConseguidos } from '../domain/nfc/stampScan';
 import { condicionReto } from '../domain/retos/condicion';
 import { preguntaEnPantalla, ultimaRespondida, type PartidaCuestionario } from '../domain/retos/partidaCuestionario';
-import { MAX_INTENTOS_RETO } from '../domain/retos/reto';
+import { MAX_INTENTOS_POR_TIPO, type TipoReto } from '../domain/retos/reto';
 import { useRetoStand } from '../hooks/useRetoStand';
 
 /** Segundos restantes a partir de los que se anuncia la cuenta atrás al lector de pantalla. */
 const AVISO_SEGUNDOS = 5;
+
+/** Tipo de reto elegido en el escáner (`?tipo=`), o `null` si falta o no es válido. */
+function tipoDeRuta(tipo: string | undefined): TipoReto | null {
+  return tipo === 'CUESTIONARIO' || tipo === 'MINIJUEGO' ? tipo : null;
+}
 
 function volver() {
   if (router.canGoBack()) router.back();
@@ -24,8 +29,8 @@ function volver() {
  * se consigue el sello. Funciona sin conexión.
  */
 export default function RetoStandScreen() {
-  const { standId } = useLocalSearchParams<{ standId?: string }>();
-  const reto = useRetoStand(typeof standId === 'string' ? standId : null);
+  const { standId, tipo } = useLocalSearchParams<{ standId?: string; tipo?: string }>();
+  const reto = useRetoStand(typeof standId === 'string' ? standId : null, tipoDeRuta(tipo));
   const { fase } = reto;
   // Tras superar el reto con un sello nuevo se ofrece valorar el estand, como en el escáner (TASK-53).
   // La valoración pide la sincronización (`useGamification().useCases.submitStandRating`).
@@ -78,8 +83,11 @@ export default function RetoStandScreen() {
           <View style={styles.bloque}>
             <Text style={styles.texto}>{condicionReto(reto.reto)}</Text>
             <Text style={styles.intento}>
-              Intento {fase.intento} de {MAX_INTENTOS_RETO}
+              Intento {fase.intento} de {fase.maxIntentos}
             </Text>
+            {fase.bloqueaOtro ? (
+              <Text style={styles.nota}>Si empiezas este reto, no podrás jugar el otro de este estand.</Text>
+            ) : null}
             <Text style={styles.nota}>
               Al empezar se gasta el intento, también si sales a mitad o cierras la app.
             </Text>
@@ -114,7 +122,7 @@ export default function RetoStandScreen() {
             <Text style={styles.intento}>
               {fase.intentosRestantes > 0
                 ? `Te ${fase.intentosRestantes === 1 ? 'queda 1 intento' : `quedan ${fase.intentosRestantes} intentos`}.`
-                : `Has agotado los ${MAX_INTENTOS_RETO} intentos de este reto.`}
+                : textoAgotado(MAX_INTENTOS_POR_TIPO[reto.reto.tipo])}
             </Text>
             {fase.intentosRestantes > 0 ? <Boton etiqueta="Jugar otra vez" principal onPress={reto.jugarOtraVez} /> : null}
             <Boton etiqueta="Volver al escáner" onPress={volver} />

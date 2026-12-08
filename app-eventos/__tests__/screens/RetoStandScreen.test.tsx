@@ -40,6 +40,12 @@ const mockPerfil: PerfilActivo = {
   evento: { id: EVENTO, titulo: 'Demo', rol: 'ATTENDEE' },
 };
 let mockReto: RetoStand | null = null;
+/** Otro reto del estand (Spec 17: un quiz y un juego a la vez). */
+let mockOtroReto: RetoStand | null = null;
+/** `?tipo=` de la ruta (el escáner lo pasa al elegir el reto). */
+let mockTipoRuta: string | undefined;
+/** Tipo del reto de cada intento, por id de intento. */
+const mockTipoDeIntento = new Map<string, string>();
 let mockIntentos: { id: string; resultado: ResultadoIntento; enCurso: boolean }[] = [];
 let mockSellado = false;
 const mockBack = jest.fn();
@@ -60,7 +66,7 @@ const mockCompletarReto = jest.fn(async (input: { intentoId: string }) => {
 const mockDb = {};
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 jest.mock('expo-router', () => ({
-  useLocalSearchParams: () => ({ standId: 's-tech' }),
+  useLocalSearchParams: () => ({ standId: 's-tech', tipo: mockTipoRuta }),
   router: { canGoBack: () => true, back: () => mockBack(), replace: jest.fn() },
 }));
 jest.mock('../../src/lib/haptics', () => ({ playHaptic: jest.fn(async () => undefined) }));
@@ -83,10 +89,13 @@ jest.mock('../../src/providers/GamificationProvider', () => ({
 }));
 jest.mock('../../src/database/RetoRepository', () => ({
   RetoRepository: jest.fn().mockImplementation(() => ({
-    getRetoDeStand: async () => mockReto,
-    getResultadosIntentos: async () => mockIntentos.map((i) => i.resultado),
-    iniciarIntento: async () => {
+    getRetosDeStand: async () => [mockReto, mockOtroReto].filter((reto): reto is RetoStand => reto !== null),
+    getIntentosDelStand: async () =>
+      mockIntentos.map((i) => ({ tipo: mockTipoDeIntento.get(i.id) ?? mockReto?.tipo ?? 'MINIJUEGO', resultado: i.resultado })),
+    iniciarIntento: async (inicio: { retoId: string }) => {
       const id = `intento-${mockIntentos.length + 1}`;
+      const reto = [mockReto, mockOtroReto].find((r) => r?.id === inicio.retoId);
+      if (reto) mockTipoDeIntento.set(id, reto.tipo);
       mockIntentos.push({ id, resultado: 'ABANDONADO', enCurso: true });
       return id;
     },
@@ -125,6 +134,9 @@ describe('[US-13.3] pantalla del reto del estand', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockReto = CUESTIONARIO;
+    mockOtroReto = null;
+    mockTipoRuta = undefined;
+    mockTipoDeIntento.clear();
     mockIntentos = [];
     mockSellado = false;
     // Sin barajar: Fisher–Yates con azar ≈ 1 deja el orden original.
@@ -140,7 +152,7 @@ describe('[US-13.3] pantalla del reto del estand', () => {
     await render(<RetoStandScreen />);
 
     expect(await screen.findByText('Cuestionario de 2 preguntas: acierta al menos 2.')).toBeTruthy();
-    expect(screen.getByText('Intento 1 de 3')).toBeTruthy();
+    expect(screen.getByText('Intento 1 de 1')).toBeTruthy();
     expect(mockIntentos).toHaveLength(0);
     const raiz = screen.container as unknown as HostNode;
     expect(findUnlabeledInteractive(raiz)).toEqual([]);
@@ -228,7 +240,7 @@ describe('[US-13.3] pantalla del reto del estand', () => {
     expect(screen.queryByText('¿Qué te ha parecido este estand?')).toBeNull();
   });
 
-  it('cuestionario fallado: cierra el intento y ofrece jugar otra vez', async () => {
+  it('[US-17.2] cuestionario fallado: cierra su único intento y no ofrece jugar otra vez', async () => {
     await render(<RetoStandScreen />);
     await screen.findByRole('button', { name: 'Empezar' });
     await pulsar('Empezar');
@@ -240,12 +252,31 @@ describe('[US-13.3] pantalla del reto del estand', () => {
     expect(await screen.findByText('Reto no superado')).toBeTruthy();
     expect(avisosHapticos()).toEqual([]);
     expect(screen.getByText('Has acertado 1 de 2. Necesitabas 2.')).toBeTruthy();
-    expect(screen.getByText('Te quedan 2 intentos.')).toBeTruthy();
+    expect(screen.getByText('Has agotado el intento de este reto.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Jugar otra vez' })).toBeNull();
     expect(mockIntentos).toEqual([{ id: 'intento-1', resultado: 'FALLADO', enCurso: false }]);
     expect(mockCompletarReto).not.toHaveBeenCalled();
+  });
 
-    await pulsar('Jugar otra vez');
-    expect(await screen.findByText('Intento 2 de 3')).toBeTruthy();
+  it('[US-17.2] con quiz y juego, el elegido avisa de que bloquea el otro', async () => {
+    mockOtroReto = MINIJUEGO;
+    mockTipoRuta = 'MINIJUEGO';
+    await render(<RetoStandScreen />);
+
+    expect(await screen.findByText('Minijuego Caída: consigue al menos 40 puntos.')).toBeTruthy();
+    expect(screen.getByText('Intento 1 de 3')).toBeTruthy();
+    expect(screen.getByText('Si empiezas este reto, no podrás jugar el otro de este estand.')).toBeTruthy();
+  });
+
+  it('[US-17.2] tras empezar el quiz, abrir el juego por la ruta no deja jugarlo', async () => {
+    mockOtroReto = MINIJUEGO;
+    mockTipoRuta = 'MINIJUEGO';
+    mockIntentos = [{ id: 'i-quiz', resultado: 'FALLADO', enCurso: false }];
+    mockTipoDeIntento.set('i-quiz', 'CUESTIONARIO');
+    await render(<RetoStandScreen />);
+
+    expect(await screen.findByText('Reto agotado')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Empezar' })).toBeNull();
   });
 
   it('[US-17.3] cada respuesta muestra si es correcta y no avanza hasta «Siguiente»', async () => {
@@ -317,7 +348,7 @@ describe('[US-13.3] pantalla del reto del estand', () => {
     expect(mockCompletarReto).toHaveBeenCalledWith(expect.objectContaining({ puntuacion: 50, aciertos: null }));
   });
 
-  it('minijuego por debajo de la puntuación mínima no se supera', async () => {
+  it('minijuego por debajo de la puntuación mínima no se supera y deja jugar otra vez', async () => {
     mockReto = MINIJUEGO;
     await render(<RetoStandScreen />);
     await screen.findByRole('button', { name: 'Empezar' });
@@ -326,10 +357,15 @@ describe('[US-13.3] pantalla del reto del estand', () => {
     await pulsar('simular fin 10');
 
     expect(await screen.findByText('Has conseguido 10 puntos. Necesitabas 40.')).toBeTruthy();
+    expect(screen.getByText('Te quedan 2 intentos.')).toBeTruthy();
     expect(mockIntentos[0]).toEqual({ id: 'intento-1', resultado: 'FALLADO', enCurso: false });
+
+    await pulsar('Jugar otra vez');
+    expect(await screen.findByText('Intento 2 de 3')).toBeTruthy();
   });
 
-  it('[US-13.4] con los 3 intentos gastados no deja jugar', async () => {
+  it('[US-13.4] con los 3 intentos del juego gastados no deja jugar', async () => {
+    mockReto = MINIJUEGO;
     mockIntentos = ['FALLADO', 'ABANDONADO', 'FALLADO'].map((resultado, i) => ({
       id: `i${i}`,
       resultado: resultado as ResultadoIntento,

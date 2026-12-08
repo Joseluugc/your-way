@@ -6,8 +6,14 @@ import type { PerfilActivo } from '../auth/authTypes';
 import type { Stand, UUID } from '../map/mapTypes';
 import { obtenerMinijuego } from '../minijuegos/catalogo.ts';
 
-/** Intentos por persona y stand. Fijo: no se configura por reto (Spec 13). */
-export const MAX_INTENTOS_RETO = 3;
+/**
+ * Intentos por persona, stand y tipo de reto (Spec 17): 1 el cuestionario y 3 el minijuego. Fijos:
+ * no se configuran por reto.
+ */
+export const MAX_INTENTOS_POR_TIPO: Readonly<Record<TipoReto, number>> = { CUESTIONARIO: 1, MINIJUEGO: 3 };
+
+/** Nombre corto de cada tipo en la interfaz. */
+export const NOMBRE_TIPO_RETO: Readonly<Record<TipoReto, string>> = { CUESTIONARIO: 'Quiz', MINIJUEGO: 'Juego' };
 
 export const LIMITES_RETO = {
   preguntasMin: 1,

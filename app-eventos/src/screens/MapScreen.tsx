@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -23,10 +23,11 @@ import NotificationCenter from '../components/NotificationCenter';
 import SelectorExpositor from '../components/SelectorExpositor';
 import type { MiembroEvento } from '../domain/eventos/membresia';
 import { puedeGestionarEvento } from '../domain/eventos/permisosEvento';
-import { expositoresDelEvento, resumenReto } from '../domain/retos/expositor';
-import { puedeEditarReto, type RetoStand } from '../domain/retos/reto';
+import { expositoresDelEvento } from '../domain/retos/expositor';
+import { puedeEditarReto, type RetoStand, type TipoReto } from '../domain/retos/reto';
 import { RetoRepository } from '../database/RetoRepository';
 import EditorRetoModal from '../components/retos/EditorRetoModal';
+import RetosDelEstand from '../components/retos/RetosDelEstand';
 import EtiquetaNfcEstand, { EtiquetaNfcEstandNuevo } from '../components/EtiquetaNfcEstand';
 import { EtiquetaEstandRepository } from '../database/EtiquetaEstandRepository';
 import {
@@ -63,6 +64,10 @@ interface StandDraft {
   logros: BorradorLogroUi[];
   /** Spec 16: UID de la pegatina leída en un estand nuevo; se asigna al guardarlo. */
   etiquetaUid?: string | null;
+  /** Spec 17: id que tendrá un estand nuevo, para que sus retos lo lleven desde el borrador. */
+  nuevoId?: string;
+  /** Spec 17: quiz y juego añadidos a un estand nuevo; se guardan al crearlo. */
+  retosNuevos?: RetoStand[];
 }
 
 interface ZoneDraft {
@@ -137,9 +142,9 @@ export default function MapScreen() {
   const [pendingDelete, setPendingDelete] = useState<PendingMapDelete | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  // Spec 13 (TASK-48): reto del stand abierto en la ficha y editor del reto.
-  const [retoDelStand, setRetoDelStand] = useState<{ standId: string; reto: RetoStand | null } | null>(null);
-  const [editandoReto, setEditandoReto] = useState(false);
+  // Spec 13 (TASK-48) y 17: quiz y juego del stand abierto en la ficha y tipo que se edita.
+  const [retoDelStand, setRetoDelStand] = useState<{ standId: string; retos: RetoStand[] } | null>(null);
+  const [editandoReto, setEditandoReto] = useState<TipoReto | null>(null);
   const [retoVersion, setRetoVersion] = useState(0);
   // Spec 12 (TASK-41): logros configurables del evento.
   const [logrosVersion, setLogrosVersion] = useState(0);
@@ -161,14 +166,31 @@ export default function MapScreen() {
   const standEnFicha = standDraft?.id ? (mapStands.find((stand) => stand.id === standDraft.id) ?? null) : null;
   const standEnFichaId = standEnFicha?.id ?? null;
   const retoEnFicha = retoDelStand && retoDelStand.standId === standEnFichaId ? retoDelStand : null;
+  // Spec 17: en «Nuevo estand» el editor del reto trabaja sobre el borrador, sin SQLite.
+  const nuevoStandId = standDraft && !standDraft.id ? (standDraft.nuevoId ?? null) : null;
+  const borradorReto = useMemo(
+    () =>
+      editandoReto && nuevoStandId
+        ? {
+            standId: nuevoStandId,
+            onCambiar: (reto: RetoStand | null) =>
+              setStandDraft((draft) => {
+                if (!draft) return draft;
+                const otros = (draft.retosNuevos ?? []).filter((r) => r.tipo !== editandoReto);
+                return { ...draft, retosNuevos: reto ? [...otros, reto] : otros };
+              }),
+          }
+        : null,
+    [editandoReto, nuevoStandId],
+  );
 
   useEffect(() => {
     if (!standEnFichaId) return;
     let activo = true;
     new RetoRepository(database)
-      .getRetoDeStand(standEnFichaId)
-      .then((reto) => {
-        if (activo) setRetoDelStand({ standId: standEnFichaId, reto });
+      .getRetosDeStand(standEnFichaId)
+      .then((retos) => {
+        if (activo) setRetoDelStand({ standId: standEnFichaId, retos });
       })
       .catch((lectura: unknown) => console.warn('No se pudo leer el reto del estand.', lectura));
     return () => {
@@ -191,7 +213,15 @@ export default function MapScreen() {
 
   const startNewStand = () => {
     setStandFormError(null);
-    setStandDraft({ name: '', ownerId: null, map_x: null, map_y: null, logros: [] });
+    setStandDraft({
+      name: '',
+      ownerId: null,
+      map_x: null,
+      map_y: null,
+      logros: [],
+      nuevoId: generateUuidV4(),
+      retosNuevos: [],
+    });
     setPlacingStandLocation(false);
   };
 
@@ -223,7 +253,7 @@ export default function MapScreen() {
     try {
       const repository = new MapRepository(database);
       // Los logros se validan antes de guardar nada, para no dejar el stand a medias.
-      const standId = standDraft.id ?? generateUuidV4();
+      const standId = standDraft.id ?? standDraft.nuevoId ?? generateUuidV4();
       const cambiosLogros = calcularCambiosLogros(
         logrosEvento,
         standDraft.logros,
@@ -263,6 +293,14 @@ export default function MapScreen() {
         repository,
       );
       await new LogroEventoRepository(database).guardarCambios(cambiosLogros);
+      // Spec 17: quiz y juego añadidos en «Nuevo estand» (ya validados por el editor).
+      const retosNuevos = standDraft.id ? [] : (standDraft.retosNuevos ?? []);
+      if (retosNuevos.length > 0) {
+        const retos = new RetoRepository(database);
+        for (const reto of retosNuevos) {
+          await retos.guardarReto({ ...reto, standId }, activeEventId, perfil?.id ?? null);
+        }
+      }
       if (etiquetaUid) {
         const asignacion = await guardarEtiquetaEstandNuevo(
           { repositorio: etiquetas, now: systemClock.now, newId: generateUuidV4 },
@@ -527,24 +565,21 @@ export default function MapScreen() {
               }
               onReintentar={miembrosEvento.recargar}
             />
+            {/* Spec 17: quiz y juego del estand; en uno nuevo se guardan al crearlo. */}
             {standEnFicha ? (
-              <View style={styles.retoFicha}>
-                <Text style={styles.coordinateLabel}>
-                  Reto: {retoEnFicha ? resumenReto(retoEnFicha.reto) : 'cargando…'}
-                </Text>
-                {retoEnFicha && puedeEditarReto(perfil, standEnFicha) ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={retoEnFicha.reto ? 'Editar el reto del estand' : 'Crear el reto del estand'}
-                    onPress={() => setEditandoReto(true)}
-                    style={styles.cancelStandButton}
-                  >
-                    <Text style={styles.cancelStandText}>{retoEnFicha.reto ? 'Editar reto' : 'Crear reto'}</Text>
-                  </Pressable>
-                ) : null}
-              </View>
+              <RetosDelEstand
+                retos={retoEnFicha ? retoEnFicha.retos : null}
+                standName={standEnFicha.name}
+                puedeEditar={puedeEditarReto(perfil, standEnFicha)}
+                onEditar={setEditandoReto}
+              />
             ) : standDraft.id ? null : (
-              <Text style={styles.coordinateLabel}>Guarda el estand para configurar su reto.</Text>
+              <RetosDelEstand
+                retos={standDraft.retosNuevos ?? []}
+                standName={standDraft.name.trim() || 'el estand nuevo'}
+                puedeEditar={staff}
+                onEditar={setEditandoReto}
+              />
             )}
             {/* Spec 16: pegatina NFC que leen los asistentes para sellar (solo quien gestiona); en un
                 estand nuevo se lee aquí y se asigna al guardarlo. */}
@@ -1079,9 +1114,14 @@ export default function MapScreen() {
         </View>
       </Modal>
       <EditorRetoModal
-        stand={editandoReto ? standEnFicha : null}
-        reto={retoEnFicha?.reto ?? null}
-        onCerrar={() => setEditandoReto(false)}
+        stand={editandoReto && !borradorReto ? standEnFicha : null}
+        tipo={editandoReto ?? 'CUESTIONARIO'}
+        reto={
+          (borradorReto ? standDraft?.retosNuevos : retoEnFicha?.retos)?.find((reto) => reto.tipo === editandoReto) ??
+          null
+        }
+        borrador={borradorReto}
+        onCerrar={() => setEditandoReto(null)}
         onCambiado={() => {
           setRetoVersion((version) => version + 1);
           // Sincroniza el mapa: sube el reto PENDING si hay red.

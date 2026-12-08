@@ -231,7 +231,7 @@ interface MinijuegoRetoProps {
    - pantallas de carga, pausa (botón «Continuar»), error y «no disponible»;
    - botón «Salir».
 7. **Controles.** Crear `ControlesTactiles.tsx`: `Pressable` con `onPressIn` → `pulsada: true` y `onPressOut` → `pulsada: false`, colocados según `zona`, de 48 dp como mínimo y con `accessibilityLabel`. Integrarlos en `MinijuegoReto`.
-8. **Pantalla de desarrollo.** Crear `MinijuegosDevScreen.tsx` y la ruta `minijuegos`, visible solo en `__DEV__`. Muestra el catálogo, un campo opcional de límite de tiempo y la última `finalScore`, y vuelve a montar el juego con otra `key`.
+8. **Pantalla de desarrollo.** Crear `MinijuegosDevScreen.tsx` y la ruta `minijuegos`, visible solo en `__DEV__`. *(Retirada después: los juegos solo se abren desde el reto de un estand escaneado.)* Muestra el catálogo, un campo opcional de límite de tiempo y la última `finalScore`, y vuelve a montar el juego con otra `key`.
 9. **Test del componente.** Crear `__tests__/components/MinijuegoReto.test.tsx` con `react-native-webview` simulado.
 10. **Documentación.** Actualizar `CLAUDE.md` (carpeta `minijuegos/`, script `minijuegos:build`, pantalla de desarrollo) y el `README.md` si describe la estructura.
 

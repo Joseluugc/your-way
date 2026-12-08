@@ -106,16 +106,6 @@ export default function TabsLayout() {
           href: __DEV__ ? undefined : null,
         }}
       />
-      {/* Prueba de los minijuegos del reto (Spec 13b): solo visible en desarrollo. */}
-      <Tabs.Screen
-        name="minijuegos"
-        options={{
-          title: 'Minijuegos',
-          tabBarLabel: 'Juegos',
-          tabBarIcon: icono({ ios: 'gamecontroller', android: 'sports_esports', web: 'sports_esports' }),
-          href: __DEV__ ? undefined : null,
-        }}
-      />
     </Tabs>
   );
 }

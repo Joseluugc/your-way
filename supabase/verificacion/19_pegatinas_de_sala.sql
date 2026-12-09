@@ -92,9 +92,11 @@ BEGIN
       FROM public.nfc_tags WHERE id = t_diego;
     n := n + 1; res := res || jsonb_build_object('n', n, 'caso', 'Un ATTENDEE lee la pegatina de la sala', 'esperado', 'OK', 'obtenido', v);
 
-    -- 7. El ATTENDEE se guarda el logro de la sala (al escanear la pegatina).
+    -- 7. El ATTENDEE se guarda el logro de la sala (al escanear la pegatina). Como la app, envía
+    -- id y unlocked_at, que no tienen valor por defecto.
     v := pg_temp.intentar(format(
-      'INSERT INTO public.user_achievements (user_id, evento_id, achievement_id) VALUES (%L, %L, %L)',
+      'INSERT INTO public.user_achievements (id, user_id, evento_id, achievement_id, unlocked_at)
+       VALUES (gen_random_uuid(), %L, %L, %L, now())',
       ana, ev, logro));
     n := n + 1; res := res || jsonb_build_object('n', n, 'caso', 'Un ATTENDEE se guarda su logro de sala', 'esperado', 'OK', 'obtenido', v);
 

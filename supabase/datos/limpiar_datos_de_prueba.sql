@@ -13,7 +13,17 @@
 
 BEGIN;
 
--- 1. Logros de prueba y de salas VIP.
+-- 1. Logros representativos (los mismos que seed.sql).
+INSERT INTO public.event_achievements (id, evento_id, stand_id, zone_id, nombre, descripcion) VALUES
+    ('d8000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000001', NULL, 'Primer contacto', 'Sella el estand de Tech Solutions.'),
+    ('d8000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000002', NULL, 'Mente artificial', 'Supera el quiz de AI & Data Lab.'),
+    ('d8000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000003', NULL, 'Huella verde', 'Sella el estand de Rincón Sostenible.'),
+    ('d8000000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000001', NULL, 'd2000000-0000-4000-8000-000000000001', 'Explorador del pabellón', 'Escanea la pegatina del Pabellón General.'),
+    ('d8000000-0000-4000-8000-000000000007', '00000000-0000-4000-8000-000000000001', NULL, 'd2000000-0000-4000-8000-000000000003', 'Detrás del telón', 'Escanea la pegatina del Backstage Staff.')
+ON CONFLICT (id) DO NOTHING;
+
+-- 2. Logros de prueba y de salas VIP. Va después de crear los representativos: si un estand
+-- demo queda en la sala VIP (las salas se pueden redibujar), su logro también se retira.
 UPDATE public.event_achievements AS a
 SET deleted_at = now()
 WHERE a.deleted_at IS NULL
@@ -30,15 +40,6 @@ WHERE a.deleted_at IS NULL
       WHERE s.id = a.stand_id AND z.required_role = 'VIP'
     )
   );
-
--- 2. Logros representativos (los mismos que seed.sql).
-INSERT INTO public.event_achievements (id, evento_id, stand_id, zone_id, nombre, descripcion) VALUES
-    ('d8000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000001', NULL, 'Primer contacto', 'Sella el estand de Tech Solutions.'),
-    ('d8000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000002', NULL, 'Mente artificial', 'Supera el quiz de AI & Data Lab.'),
-    ('d8000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000001', 'd3000000-0000-4000-8000-000000000003', NULL, 'Huella verde', 'Sella el estand de Rincón Sostenible.'),
-    ('d8000000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000001', NULL, 'd2000000-0000-4000-8000-000000000001', 'Explorador del pabellón', 'Escanea la pegatina del Pabellón General.'),
-    ('d8000000-0000-4000-8000-000000000007', '00000000-0000-4000-8000-000000000001', NULL, 'd2000000-0000-4000-8000-000000000003', 'Detrás del telón', 'Escanea la pegatina del Backstage Staff.')
-ON CONFLICT (id) DO NOTHING;
 
 -- 3. Estands de prueba con nombre representativo (solo los activos del evento demo).
 UPDATE public.stands AS s

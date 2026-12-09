@@ -126,7 +126,7 @@ export async function syncPulseras(
 
 /**
  * Etiqueta del evento tal y como llega del servidor, activa o liberada: la pulsera de cualquier
- * miembro o la pegatina de un estand (Spec 16). Las de sala no se bajan.
+ * miembro, la pegatina de un estand (Spec 16) o la de una sala (Spec 17).
  */
 export type EtiquetaRemota = {
   id: string;
@@ -136,8 +136,9 @@ export type EtiquetaRemota = {
   updatedAt: string;
   deletedAt: string | null;
 } & (
-  | { type: 'USER_WRISTBAND'; userId: string; standId: null }
-  | { type: 'STAND_POINT'; userId: null; standId: string }
+  | { type: 'USER_WRISTBAND'; userId: string; standId: null; zoneId?: null }
+  | { type: 'STAND_POINT'; userId: null; standId: string; zoneId?: null }
+  | { type: 'ZONE_CHECKPOINT'; userId: null; standId: null; zoneId: string }
 );
 
 /** Pulsera propia pendiente que la bajada ha anulado porque el servidor ya da ese UID a otra fila. */

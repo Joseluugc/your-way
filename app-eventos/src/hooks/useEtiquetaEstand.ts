@@ -12,6 +12,7 @@ import {
   type EstadoEtiquetaEstand,
   type RespuestaAsignacion,
   type ResultadoAsignacion,
+  type TipoPunto,
 } from '../domain/nfc/etiquetaEstand';
 import type { NfcAvailability } from '../domain/nfc/nfcReader';
 import { playHaptic } from '../lib/haptics';
@@ -20,7 +21,7 @@ import { useNfcReader } from '../providers/NfcReaderProvider';
 import { useSync } from '../providers/SyncProvider';
 
 /** Disponibilidad del lector, lectura en curso y aviso del resultado (texto, vibración y anuncio). */
-function useLectorEtiqueta() {
+function useLectorEtiqueta(tipo: TipoPunto = 'STAND') {
   const { reader } = useNfcReader();
   const [disponibilidad, setDisponibilidad] = useState<NfcAvailability | 'CHECKING'>('CHECKING');
   const [leyendo, setLeyendo] = useState(false);
@@ -51,7 +52,7 @@ function useLectorEtiqueta() {
       setRespuesta(null);
       try {
         const resultado = await accion();
-        avisar(describirAsignacion(resultado));
+        avisar(describirAsignacion(resultado, tipo));
         return resultado;
       } catch (error) {
         console.warn('[Etiqueta de estand] No se pudo leer o guardar la etiqueta.', error);
@@ -68,23 +69,24 @@ function useLectorEtiqueta() {
         if (montado.current) setLeyendo(false);
       }
     },
-    [avisar],
+    [avisar, tipo],
   );
 
   return { reader, disponibilidad, leyendo, respuesta, avisar, leer, setRespuesta };
 }
 
 /**
- * Pegatina NFC de un estand (Spec 16, US-16.1 y US-16.2): estado leído del `nfc_tags` local,
- * asignar leyendo la pegatina y quitar, sin red. Tras cada cambio se pide una sincronización.
- * Se relee al montar y tras cada sincronización de pulseras y pegatinas.
+ * Pegatina NFC de un estand (Spec 16, US-16.1 y US-16.2) o de una sala (Spec 17, `tipo` `SALA`):
+ * estado leído del `nfc_tags` local, asignar leyendo la pegatina y quitar, sin red. Tras cada
+ * cambio se pide una sincronización. Se relee al montar y tras cada sincronización de pulseras y
+ * pegatinas.
  */
-export function useEtiquetaEstand(eventoId: string, standId: string) {
+export function useEtiquetaEstand(eventoId: string, standId: string, tipo: TipoPunto = 'STAND') {
   const db = useSQLiteContext();
   const { requestSync, pulserasSyncedAt } = useSync();
-  const repositorio = useMemo(() => new EtiquetaEstandRepository(db), [db]);
+  const repositorio = useMemo(() => new EtiquetaEstandRepository(db, tipo), [db, tipo]);
   const [estado, setEstado] = useState<EstadoEtiquetaEstand | null>(null);
-  const { reader, disponibilidad, leyendo, respuesta, avisar, leer: leerConAviso } = useLectorEtiqueta();
+  const { reader, disponibilidad, leyendo, respuesta, avisar, leer: leerConAviso } = useLectorEtiqueta(tipo);
 
   /** Lee el estado de SQLite sin tocar el estado de React; `null` si falla. */
   const leer = useCallback(async (): Promise<EstadoEtiquetaEstand | null> => {
@@ -122,12 +124,12 @@ export function useEtiquetaEstand(eventoId: string, standId: string) {
     const resultado = await leerConAviso(() =>
       asignarEtiquetaEstand(
         { reader, repositorio, now: systemClock.now, newId: generateUuidV4 },
-        { eventoId, standId },
+        { eventoId, standId, tipo },
       ),
     );
     if (resultado?.resultado === 'ASIGNADA') requestSync();
     await recargar();
-  }, [leyendo, leerConAviso, reader, repositorio, eventoId, standId, requestSync, recargar]);
+  }, [leyendo, leerConAviso, reader, repositorio, eventoId, standId, tipo, requestSync, recargar]);
 
   const quitar = useCallback(async () => {
     try {
@@ -137,8 +139,8 @@ export function useEtiquetaEstand(eventoId: string, standId: string) {
           haptic: 'success',
           icono: '✓',
           titulo: 'Etiqueta quitada',
-          mensaje: 'El estand ya no tiene pegatina. Se confirmará con el servidor cuando haya conexión.',
-          anuncio: 'Etiqueta quitada. El estand ya no tiene pegatina.',
+          mensaje: `${tipo === 'SALA' ? 'La sala' : 'El estand'} ya no tiene pegatina. Se confirmará con el servidor cuando haya conexión.`,
+          anuncio: `Etiqueta quitada. ${tipo === 'SALA' ? 'La sala' : 'El estand'} ya no tiene pegatina.`,
         });
         requestSync();
       }
@@ -147,7 +149,7 @@ export function useEtiquetaEstand(eventoId: string, standId: string) {
     } finally {
       await recargar();
     }
-  }, [repositorio, standId, avisar, requestSync, recargar]);
+  }, [repositorio, standId, tipo, avisar, requestSync, recargar]);
 
   return {
     estado,

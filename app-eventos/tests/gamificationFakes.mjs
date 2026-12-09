@@ -214,6 +214,13 @@ export class InMemoryRemote {
       .map((row) => ({ ...row }));
   }
 
+  async downloadUserStamps(userId, eventoId) {
+    this.#enter('downloadUserStamps', { userId, eventoId });
+    return this.rows('user_stamps')
+      .filter((row) => row.user_id === userId && row.evento_id === eventoId)
+      .map(({ id, user_id, stand_id, evento_id, scanned_at }) => ({ id, user_id, stand_id, evento_id, scanned_at }));
+  }
+
   async uploadRouletteSpins(rows) {
     this.#enter('uploadRouletteSpins', rows);
     this.#insertIgnoringDuplicates(

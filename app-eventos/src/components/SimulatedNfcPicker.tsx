@@ -6,6 +6,7 @@ import type { NfcTagType } from '../domain/nfc/nfcTag';
 import { codificarRegistroPulsera, esUuidV4 } from '../domain/nfc/pulseraNdef';
 import type { SimulatedNfcReader } from '../nfc/SimulatedNfcReader';
 
+import { colores, fuentes } from '../theme';
 /** UID que no está en `nfc_tags`, para probar el caso de etiqueta desconocida. */
 const UNKNOWN_UID = '04:FF:FF:FF:FF:FF';
 
@@ -16,11 +17,11 @@ const SECTIONS: { type: NfcTagType; title: string }[] = [
 ];
 
 const COLORS = {
-  primary: '#13695F',
-  text: '#1D2B28',
-  muted: '#5A6A64',
-  border: '#D6E0DD',
-  surface: '#FFFFFF',
+  primary: colores.primario,
+  text: colores.texto,
+  muted: colores.textoSuave,
+  border: colores.borde,
+  surface: colores.superficie,
   overlay: 'rgba(0, 0, 0, 0.4)',
 };
 
@@ -166,14 +167,14 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 8,
   },
-  title: { fontSize: 20, fontWeight: '700', color: COLORS.text },
+  title: { fontSize: 20, fontFamily: fuentes.pixel, color: COLORS.text },
   caption: { fontSize: 14, color: COLORS.muted },
   list: { gap: 12, paddingVertical: 8 },
   section: { gap: 6 },
   sectionTitle: { fontSize: 15, fontWeight: '600', color: COLORS.text },
   option: {
     minHeight: 48,
-    borderRadius: 10,
+    borderRadius: 2,
     borderWidth: 1,
     borderColor: COLORS.border,
     paddingHorizontal: 12,
@@ -184,7 +185,7 @@ const styles = StyleSheet.create({
   optionUid: { fontSize: 12, color: COLORS.muted },
   cancel: {
     minHeight: 48,
-    borderRadius: 10,
+    borderRadius: 2,
     borderWidth: 1,
     borderColor: COLORS.primary,
     alignItems: 'center',

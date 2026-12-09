@@ -1,12 +1,14 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { enTransaccion } from './transaccion.ts';
 import { normalizeTagUid } from '../domain/nfc/nfcTag.ts';
-import type {
-  EtiquetaDelEvento,
-  EtiquetaEstand,
-  EtiquetaEstandRepositoryPort,
-  MotivoRechazoEtiquetaEstand,
-  NuevaEtiquetaEstand,
+import {
+  TIPO_ETIQUETA_DE_PUNTO,
+  type EtiquetaDelEvento,
+  type EtiquetaEstand,
+  type EtiquetaEstandRepositoryPort,
+  type MotivoRechazoEtiquetaEstand,
+  type NuevaEtiquetaEstand,
+  type TipoPunto,
 } from '../domain/nfc/etiquetaEstand.ts';
 import type { EtiquetaEstandSyncLocalPort } from '../domain/nfc/syncEtiquetasEstand.ts';
 import { normalizedUidSql } from './nfcUidSql.ts';
@@ -14,7 +16,9 @@ import { normalizedUidSql } from './nfcUidSql.ts';
 interface EtiquetaRow {
   id: string;
   uid: string;
-  stand_id: string;
+  type: 'STAND_POINT' | 'ZONE_CHECKPOINT';
+  /** `stand_id` o `zone_id`, según `type`. */
+  punto_id: string;
   evento_id: string;
   created_at: string | null;
   deleted_at: string | null;
@@ -22,13 +26,15 @@ interface EtiquetaRow {
   rechazo: MotivoRechazoEtiquetaEstand | null;
 }
 
-const COLUMNAS = 'id, uid, stand_id, evento_id, created_at, deleted_at, sync_status, rechazo';
+const COLUMNAS =
+  'id, uid, type, COALESCE(stand_id, zone_id) AS punto_id, evento_id, created_at, deleted_at, sync_status, rechazo';
 
 function aEtiqueta(row: EtiquetaRow): EtiquetaEstand {
   return {
     id: row.id,
     uid: normalizeTagUid(row.uid) ?? row.uid,
-    standId: row.stand_id,
+    tipo: row.type === 'ZONE_CHECKPOINT' ? 'SALA' : 'STAND',
+    standId: row.punto_id,
     eventoId: row.evento_id,
     createdAt: row.created_at ?? '',
     deletedAt: row.deleted_at,
@@ -38,15 +44,20 @@ function aEtiqueta(row: EtiquetaRow): EtiquetaEstand {
 }
 
 /**
- * Pegatinas de los estands en el `nfc_tags` local (Spec 16). Asignar y quitar escriben primero
- * aquí, como `pending`; `syncEtiquetasEstand` lo sube cuando hay red. La bajada la aplica
+ * Pegatinas de los estands (Spec 16) o de las salas (Spec 17) en el `nfc_tags` local, según el
+ * `tipo` con que se crea. Asignar y quitar escriben primero aquí, como `pending`;
+ * `syncEtiquetasEstand` sube las de los dos tipos cuando hay red. La bajada la aplica
  * `PulseraRepository.aplicarEtiquetasRemotas`, junto con las pulseras.
  */
 export class EtiquetaEstandRepository implements EtiquetaEstandRepositoryPort, EtiquetaEstandSyncLocalPort {
   private readonly database: SQLiteDatabase;
+  private readonly type: 'STAND_POINT' | 'ZONE_CHECKPOINT';
+  private readonly columna: 'stand_id' | 'zone_id';
 
-  constructor(database: SQLiteDatabase) {
+  constructor(database: SQLiteDatabase, tipo: TipoPunto = 'STAND') {
     this.database = database;
+    this.type = TIPO_ETIQUETA_DE_PUNTO[tipo];
+    this.columna = tipo === 'SALA' ? 'zone_id' : 'stand_id';
   }
 
   async etiquetaDelEvento(eventoId: string, uid: string): Promise<EtiquetaDelEvento | null> {
@@ -54,23 +65,30 @@ export class EtiquetaEstandRepository implements EtiquetaEstandRepositoryPort, E
       type: EtiquetaDelEvento['type'];
       stand_id: string | null;
       stand_name: string | null;
+      zone_id: string | null;
+      zone_name: string | null;
     }>(
-      `SELECT t.type, t.stand_id, s.name AS stand_name
+      `SELECT t.type, t.stand_id, s.name AS stand_name, t.zone_id, z.name AS zone_name
        FROM nfc_tags AS t
        LEFT JOIN stands AS s ON t.type = 'STAND_POINT' AND s.id = t.stand_id
+       LEFT JOIN zones AS z ON t.type = 'ZONE_CHECKPOINT' AND z.id = t.zone_id
        WHERE t.evento_id = ? AND ${normalizedUidSql('t.uid')} = ? AND t.deleted_at IS NULL
        LIMIT 1`,
       eventoId,
       normalizeTagUid(uid) ?? uid,
     );
-    return row ? { type: row.type, standId: row.stand_id, standName: row.stand_name } : null;
+    if (!row) return null;
+    return row.type === 'ZONE_CHECKPOINT'
+      ? { type: row.type, standId: null, standName: null, zoneId: row.zone_id, zoneName: row.zone_name }
+      : { type: row.type, standId: row.stand_id, standName: row.stand_name };
   }
 
   async etiquetaActiva(standId: string): Promise<EtiquetaEstand | null> {
     const row = await this.database.getFirstAsync<EtiquetaRow>(
       `SELECT ${COLUMNAS} FROM nfc_tags
-       WHERE type = 'STAND_POINT' AND stand_id = ? AND deleted_at IS NULL
+       WHERE type = ? AND ${this.columna} = ? AND deleted_at IS NULL
        LIMIT 1`,
+      this.type,
       standId,
     );
     return row ? aEtiqueta(row) : null;
@@ -80,8 +98,9 @@ export class EtiquetaEstandRepository implements EtiquetaEstandRepositoryPort, E
   async ultimaEtiqueta(standId: string): Promise<EtiquetaEstand | null> {
     const row = await this.database.getFirstAsync<EtiquetaRow>(
       `SELECT ${COLUMNAS} FROM nfc_tags
-       WHERE type = 'STAND_POINT' AND stand_id = ?
+       WHERE type = ? AND ${this.columna} = ?
        ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+      this.type,
       standId,
     );
     return row ? aEtiqueta(row) : null;
@@ -94,10 +113,12 @@ export class EtiquetaEstandRepository implements EtiquetaEstandRepositoryPort, E
         `INSERT INTO nfc_tags (
            id, uid, type, user_id, stand_id, zone_id, evento_id, created_at, updated_at,
            deleted_at, sync_status, rechazo
-         ) VALUES (?, ?, 'STAND_POINT', NULL, ?, NULL, ?, ?, ?, NULL, 'pending', NULL)`,
+         ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, NULL, 'pending', NULL)`,
         nueva.id,
         normalizeTagUid(nueva.uid) ?? nueva.uid,
-        nueva.standId,
+        this.type,
+        this.type === 'STAND_POINT' ? nueva.standId : null,
+        this.type === 'ZONE_CHECKPOINT' ? nueva.standId : null,
         nueva.eventoId,
         ahora,
         ahora,
@@ -113,18 +134,20 @@ export class EtiquetaEstandRepository implements EtiquetaEstandRepositoryPort, E
     const resultado = await this.database.runAsync(
       `UPDATE nfc_tags
        SET deleted_at = ?, updated_at = ?, sync_status = 'pending'
-       WHERE type = 'STAND_POINT' AND stand_id = ? AND deleted_at IS NULL`,
+       WHERE type = ? AND ${this.columna} = ? AND deleted_at IS NULL`,
       ahora,
       ahora,
+      this.type,
       standId,
     );
     return resultado.changes;
   }
 
+  /** Pendientes del evento de los dos tipos (estands y salas), para la subida. */
   async pendientes(eventoId: string): Promise<EtiquetaEstand[]> {
     const rows = await this.database.getAllAsync<EtiquetaRow>(
       `SELECT ${COLUMNAS} FROM nfc_tags
-       WHERE type = 'STAND_POINT' AND evento_id = ? AND sync_status = 'pending'
+       WHERE type IN ('STAND_POINT', 'ZONE_CHECKPOINT') AND evento_id = ? AND sync_status = 'pending'
        ORDER BY created_at, rowid`,
       eventoId,
     );

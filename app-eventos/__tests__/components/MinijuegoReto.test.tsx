@@ -73,7 +73,7 @@ describe('[TASK-47] MinijuegoReto', () => {
   });
 
   it('con un juego desconocido muestra «no disponible» sin WebView ni onGameOver', async () => {
-    const { onGameOver, onSalir } = await montar({ juegoId: 'gloton' });
+    const { onGameOver, onSalir } = await montar({ juegoId: 'ranaria' });
 
     expect(screen.getByText('Este reto necesita una versión más reciente de la app.')).toBeTruthy();
     expect(screen.queryByTestId('minijuego-webview')).toBeNull();

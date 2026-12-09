@@ -1,6 +1,8 @@
 /**
- * Pegatina NFC de un estand (Spec 16, US-16.1 y US-16.2).
- * TypeScript puro: no depende de React Native ni de Expo.
+ * Pegatina NFC de un estand (Spec 16, US-16.1 y US-16.2) o de una sala (Spec 17: el asistente la
+ * escanea para conseguir los logros de la sala). TypeScript puro: no depende de React Native ni de
+ * Expo. Un «punto» es el estand o la sala dueños de la pegatina; las funciones `…Estand` son las
+ * del punto con `tipo: 'STAND'`.
  *
  * El `STAFF` o el `ADMIN` organizador lee la pegatina desde la ficha del estand. Solo cuenta el UID
  * de hardware: no se graba nada y un uid sacado de un texto NDEF no se acepta, porque se puede
@@ -20,14 +22,27 @@ export type MotivoRechazoEtiquetaEstand =
   | 'ETIQUETA_EN_USO'
   /** Otro móvil asignó antes otra pegatina a este estand. */
   | 'ESTAND_CON_OTRA_ETIQUETA'
+  /** Otro móvil asignó antes otra pegatina a esta sala (Spec 17). */
+  | 'SALA_CON_OTRA_ETIQUETA'
   /** La RLS o un CHECK la rechazan (p. ej. ya no se gestiona el evento). */
   | 'NO_PERMITIDA';
 
-/** Pegatina de un estand tal y como está en el `nfc_tags` local. */
+/** Dueño de una pegatina fija: un estand (`STAND_POINT`) o una sala (`ZONE_CHECKPOINT`). */
+export type TipoPunto = 'STAND' | 'SALA';
+
+export const TIPO_ETIQUETA_DE_PUNTO: Readonly<Record<TipoPunto, 'STAND_POINT' | 'ZONE_CHECKPOINT'>> = {
+  STAND: 'STAND_POINT',
+  SALA: 'ZONE_CHECKPOINT',
+};
+
+/** Pegatina de un estand o una sala tal y como está en el `nfc_tags` local. */
 export interface EtiquetaEstand {
   id: string;
   /** UID normalizado. */
   uid: string;
+  /** Estand o sala dueños de la pegatina (según `tipo`). */
+  tipo: TipoPunto;
+  /** Id del punto: el estand (`tipo` `STAND`) o la sala (`tipo` `SALA`). */
   standId: string;
   eventoId: string;
   createdAt: string;
@@ -36,16 +51,19 @@ export interface EtiquetaEstand {
   rechazo: MotivoRechazoEtiquetaEstand | null;
 }
 
-/** Etiqueta activa del evento con un UID dado, con el nombre de su estand si es una pegatina. */
+/** Etiqueta activa del evento con un UID dado, con el nombre de su estand o su sala. */
 export interface EtiquetaDelEvento {
   type: NfcTagType;
   standId: string | null;
   standName: string | null;
+  zoneId?: string | null;
+  zoneName?: string | null;
 }
 
 export interface NuevaEtiquetaEstand {
   id: string;
   uid: string;
+  /** Id del estand o de la sala (el tipo lo fija el repositorio). */
   standId: string;
   eventoId: string;
 }
@@ -67,7 +85,10 @@ export interface EtiquetaEstandRepositoryPort {
 
 export interface EstandDeLaEtiqueta {
   eventoId: string;
+  /** Id del estand o de la sala. */
   standId: string;
+  /** Por defecto, `STAND`. */
+  tipo?: TipoPunto;
 }
 
 export type ResultadoAsignacion =
@@ -79,7 +100,9 @@ export type ResultadoAsignacion =
   | { resultado: 'YA_ASIGNADA'; uid: string }
   | { resultado: 'PULSERA_DE_PERSONA'; uid: string }
   | { resultado: 'ETIQUETA_DE_OTRO_ESTAND'; uid: string; standName: string | null }
-  /** Otro punto fijo del evento (una sala). */
+  /** La pegatina de otra sala del evento (Spec 17). */
+  | { resultado: 'ETIQUETA_DE_OTRA_SALA'; uid: string; zoneName: string | null }
+  /** Otro punto fijo del evento sin dueño conocido. */
   | { resultado: 'ETIQUETA_EN_USO'; uid: string }
   /** Sin UID de hardware válido o con el uid sacado de un texto NDEF. */
   | { resultado: 'LECTURA_NO_VALIDA' }
@@ -119,7 +142,7 @@ async function leerUid(reader: NfcReader): Promise<{ uid: string } | EtiquetaNoA
 }
 
 /**
- * Comprueba con el `nfc_tags` local si el UID se puede asignar al estand (`standId` `null`: un
+ * Comprueba con el `nfc_tags` local si el UID se puede asignar al punto (`standId` `null`: un
  * estand que aún no está guardado). Devuelve `null` si está libre.
  */
 export async function comprobarEtiquetaLibre(
@@ -127,6 +150,7 @@ export async function comprobarEtiquetaLibre(
   eventoId: string,
   standId: string | null,
   uid: string,
+  tipo: TipoPunto = 'STAND',
 ): Promise<EtiquetaNoAsignable | null> {
   const etiqueta = await repositorio.etiquetaDelEvento(eventoId, uid);
   if (!etiqueta) return null;
@@ -134,9 +158,14 @@ export async function comprobarEtiquetaLibre(
     case 'USER_WRISTBAND':
       return { resultado: 'PULSERA_DE_PERSONA', uid };
     case 'ZONE_CHECKPOINT':
-      return { resultado: 'ETIQUETA_EN_USO', uid };
+      if (tipo === 'SALA' && standId !== null && etiqueta.zoneId === standId) {
+        return { resultado: 'YA_ASIGNADA', uid };
+      }
+      return etiqueta.zoneName !== undefined
+        ? { resultado: 'ETIQUETA_DE_OTRA_SALA', uid, zoneName: etiqueta.zoneName ?? null }
+        : { resultado: 'ETIQUETA_EN_USO', uid };
     case 'STAND_POINT':
-      return standId !== null && etiqueta.standId === standId
+      return tipo === 'STAND' && standId !== null && etiqueta.standId === standId
         ? { resultado: 'YA_ASIGNADA', uid }
         : { resultado: 'ETIQUETA_DE_OTRO_ESTAND', uid, standName: etiqueta.standName };
   }
@@ -154,7 +183,13 @@ export async function asignarEtiquetaEstand(
   if ('resultado' in lectura) return lectura;
   const { uid } = lectura;
 
-  const conflicto = await comprobarEtiquetaLibre(deps.repositorio, estand.eventoId, estand.standId, uid);
+  const conflicto = await comprobarEtiquetaLibre(
+    deps.repositorio,
+    estand.eventoId,
+    estand.standId,
+    uid,
+    estand.tipo ?? 'STAND',
+  );
   if (conflicto) return conflicto;
 
   const anterior = await deps.repositorio.etiquetaActiva(estand.standId);
@@ -236,6 +271,7 @@ export function calcularEstadoEtiqueta(
 const TEXTO_RECHAZO: Record<MotivoRechazoEtiquetaEstand, string> = {
   ETIQUETA_EN_USO: 'Esta pegatina ya está asignada en el evento. Asigna otra.',
   ESTAND_CON_OTRA_ETIQUETA: 'Otro móvil asignó antes otra pegatina a este estand.',
+  SALA_CON_OTRA_ETIQUETA: 'Otro móvil asignó antes otra pegatina a esta sala.',
   NO_PERMITIDA: 'No tienes permiso para asignar pegatinas en este evento.',
 };
 
@@ -244,12 +280,18 @@ export interface TextoEstadoEtiqueta {
   detalle: string;
 }
 
-export function describirEstadoEtiqueta(estado: EstadoEtiquetaEstand): TextoEstadoEtiqueta {
+export function describirEstadoEtiqueta(
+  estado: EstadoEtiquetaEstand,
+  tipo: TipoPunto = 'STAND',
+): TextoEstadoEtiqueta {
   switch (estado.estado) {
     case 'SIN_ETIQUETA':
       return {
         titulo: 'Sin etiqueta NFC',
-        detalle: 'Asigna la pegatina del estand para que los asistentes puedan sellarlo.',
+        detalle:
+          tipo === 'SALA'
+            ? 'Asigna la pegatina de la sala para que los asistentes consigan sus logros.'
+            : 'Asigna la pegatina del estand para que los asistentes puedan sellarlo.',
       };
     case 'PENDIENTE':
       return {
@@ -299,15 +341,19 @@ function respuesta(exito: boolean, haptic: HapticPattern, titulo: string, mensaj
 }
 
 /** Texto, vibración y anuncio de cada resultado: la vibración nunca es el único aviso. */
-export function describirAsignacion(resultado: ResultadoAsignacion): RespuestaAsignacion {
+export function describirAsignacion(
+  resultado: ResultadoAsignacion,
+  tipo: TipoPunto = 'STAND',
+): RespuestaAsignacion {
   const noAsignada = 'Etiqueta no asignada';
+  const este = tipo === 'SALA' ? 'esta sala' : 'este estand';
   switch (resultado.resultado) {
     case 'ASIGNADA':
       return respuesta(
         true,
         'success',
         'Etiqueta asignada',
-        `La pegatina ${finalUid(resultado.uid)} es la de este estand.${
+        `La pegatina ${finalUid(resultado.uid)} es la de ${este}.${
           resultado.cambiada ? ' La anterior ha dejado de funcionar.' : ''
         } Se confirmará con el servidor cuando haya conexión.`,
       );
@@ -316,10 +362,10 @@ export function describirAsignacion(resultado: ResultadoAsignacion): RespuestaAs
         true,
         'success',
         'Pegatina leída',
-        `La pegatina ${finalUid(resultado.uid)} se asignará a este estand al guardarlo.`,
+        `La pegatina ${finalUid(resultado.uid)} se asignará a ${este} al guardarlo.`,
       );
     case 'YA_ASIGNADA':
-      return respuesta(true, 'success', 'Etiqueta asignada', 'Esta pegatina ya es la de este estand.');
+      return respuesta(true, 'success', 'Etiqueta asignada', `Esta pegatina ya es la de ${este}.`);
     case 'PULSERA_DE_PERSONA':
       return respuesta(false, 'error', noAsignada, 'Es la pulsera de una persona del evento.');
     case 'ETIQUETA_DE_OTRO_ESTAND':
@@ -330,6 +376,15 @@ export function describirAsignacion(resultado: ResultadoAsignacion): RespuestaAs
         resultado.standName
           ? `Esta pegatina ya es la del estand «${resultado.standName}». Quítala de allí primero.`
           : 'Esta pegatina ya es la de otro estand. Quítala de allí primero.',
+      );
+    case 'ETIQUETA_DE_OTRA_SALA':
+      return respuesta(
+        false,
+        'error',
+        noAsignada,
+        resultado.zoneName
+          ? `Esta pegatina ya es la de la sala «${resultado.zoneName}». Quítala de allí primero.`
+          : 'Esta pegatina ya es la de otra sala. Quítala de allí primero.',
       );
     case 'ETIQUETA_EN_USO':
       return respuesta(false, 'error', noAsignada, 'Esta etiqueta ya está en uso en el evento.');

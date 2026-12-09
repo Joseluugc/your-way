@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { getOccupancyStatus } from '../domain/map/occupancyStatus';
 import type { OccupancyLevel } from '../domain/map/mapTypes';
 
+import { colores } from '../theme';
 interface OccupancyIndicatorProps {
   level: OccupancyLevel;
   /** Muestra también el texto del nivel junto al icono. */
@@ -44,10 +45,10 @@ const styles = StyleSheet.create({
   badge: {
     width: 20,
     height: 20,
-    borderRadius: 10,
+    borderRadius: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  icon: { color: '#FFFFFF', fontSize: 12, fontWeight: '800', lineHeight: 14 },
-  label: { color: '#26302C', fontSize: 12, fontWeight: '700' },
+  icon: { color: colores.sobreNeon, fontSize: 12, fontWeight: '800', lineHeight: 14 },
+  label: { color: colores.texto, fontSize: 12, fontWeight: '700' },
 });

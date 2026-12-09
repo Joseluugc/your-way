@@ -5,6 +5,8 @@ import {
   formatearFechaSello,
   type PassportStampCardData,
 } from '../domain/gamification/passportView';
+import { bordePixel, colores, fuentes } from '../theme';
+import EntradaAnimada from './ui/EntradaAnimada';
 
 interface PassportStampCardProps {
   card: PassportStampCardData;
@@ -22,6 +24,7 @@ export default function PassportStampCard({ card, indice, total, onPress }: Pass
   const bloqueada = card.estado === 'BLOQUEADO';
 
   return (
+    <EntradaAnimada indice={indice} style={styles.celda}>
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={etiquetaAccesibleSello(card, indice, total)}
@@ -48,44 +51,47 @@ export default function PassportStampCard({ card, indice, total, onPress }: Pass
         {bloqueada ? '🔒' : '🏅'}
       </Text>
       {card.estado === 'BLOQUEADO' ? (
-        <Text style={styles.textoBloqueado}>Bloqueado</Text>
+        <View style={styles.datos}>
+          <Text style={[styles.nombre, styles.nombreBloqueado]} numberOfLines={2}>
+            {card.standName}
+          </Text>
+          <Text style={styles.textoBloqueado}>Bloqueado</Text>
+        </View>
       ) : (
         <View style={styles.datos}>
           <Text style={styles.nombre} numberOfLines={2}>
             {card.standName}
           </Text>
           <Text style={styles.detalle}>{formatearFechaSello(card.scannedAt)}</Text>
-          <Text style={styles.xp}>+{card.xpGanada} XP</Text>
           <Text style={card.estrellas === null ? styles.sinValorar : styles.estrellas}>
             {card.estrellas === null ? 'Sin valorar' : formatearEstrellas(card.estrellas)}
           </Text>
         </View>
       )}
     </Pressable>
+    </EntradaAnimada>
   );
 }
 
 const styles = StyleSheet.create({
+  celda: { flex: 1, margin: 6 },
   tarjeta: {
     flex: 1,
     minHeight: 160,
     minWidth: 44,
-    margin: 6,
     padding: 12,
-    borderRadius: 12,
-    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tarjetaBloqueada: { backgroundColor: '#F2F4F3', borderColor: '#5A6A64', borderStyle: 'dashed' },
-  tarjetaDesbloqueada: { backgroundColor: '#E7F4EC', borderColor: '#13695F', borderStyle: 'solid' },
-  pulsada: { opacity: 0.75 },
+  tarjetaBloqueada: { backgroundColor: colores.superficie, ...bordePixel(colores.bordeControl), borderStyle: 'dashed' },
+  tarjetaDesbloqueada: { backgroundColor: colores.superficieAlta, ...bordePixel(colores.primario) },
+  pulsada: { opacity: 0.75, transform: [{ scale: 0.97 }] },
   icono: { fontSize: 32, marginBottom: 6 },
-  textoBloqueado: { fontSize: 15, fontWeight: '600', color: '#304A44' },
+  textoBloqueado: { fontSize: 13, fontFamily: fuentes.pixel, color: colores.textoSuave },
   datos: { alignItems: 'center' },
-  nombre: { fontSize: 15, fontWeight: '700', color: '#173A35', textAlign: 'center', marginBottom: 4 },
-  detalle: { fontSize: 13, color: '#304A44' },
-  xp: { fontSize: 14, fontWeight: '700', color: '#13695F', marginTop: 2 },
-  estrellas: { fontSize: 16, color: '#8A5A00', marginTop: 2 },
-  sinValorar: { fontSize: 13, fontStyle: 'italic', color: '#304A44', marginTop: 2 },
+  nombre: { fontSize: 15, fontWeight: '700', color: colores.texto, textAlign: 'center', marginBottom: 4 },
+  nombreBloqueado: { color: colores.textoSuave },
+  detalle: { fontSize: 13, color: colores.textoSuave },
+  estrellas: { fontSize: 16, color: colores.aviso, marginTop: 2 },
+  sinValorar: { fontSize: 13, fontStyle: 'italic', color: colores.textoSuave, marginTop: 2 },
 });

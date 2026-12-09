@@ -13,13 +13,19 @@
     },
     "android": {
       "package": "com.yourway.appeventos",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.NFC"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -49,7 +55,19 @@
         {
           "nfcPermission": "Your Way usa el NFC para leer las pulseras y los puntos NFC del evento."
         }
-      ]
-    ]
+      ],
+      "expo-font",
+      "expo-asset"
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "fdcef872-142d-458c-88b0-ad6c2f1235d1"
+      }
+    }
   }
 }

@@ -1,22 +1,26 @@
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import ValorarStandModal from '../components/ValorarStandModal';
-import type { StampScanTone } from '../domain/nfc/stampScan';
+import BotonArcade from '../components/ui/BotonArcade';
+import EntradaAnimada from '../components/ui/EntradaAnimada';
+import { textoIntentos, type StampScanTone } from '../domain/nfc/stampScan';
+import type { TipoReto } from '../domain/retos/reto';
 import { useStampScanner } from '../hooks/useStampScanner';
 
+import { bordePixel, colores, fuentes } from '../theme';
 const COLORS = {
-  primary: '#13695F',
-  text: '#1D2B28',
-  muted: '#5A6A64',
-  background: '#F4F7F6',
-  danger: '#A3261B',
+  primary: colores.primario,
+  text: colores.texto,
+  muted: colores.textoSuave,
+  background: colores.superficieAlta,
+  danger: colores.peligro,
 };
 
 /** Colores del resultado con contraste WCAG AA (texto ≥ 4,5:1 sobre su fondo). */
 const TONE: Record<StampScanTone, { background: string; border: string; text: string }> = {
-  success: { background: '#E7F4EC', border: '#23804F', text: '#17532F' },
-  info: { background: '#E8F0FB', border: '#2F5FA7', text: '#1E3F70' },
-  warning: { background: '#FDF1E2', border: '#A85F08', text: '#6B3D06' },
+  success: { background: colores.superficieAlta, border: colores.primario, text: colores.texto },
+  info: { background: colores.superficieAlta, border: colores.primario, text: colores.primario },
+  warning: { background: colores.superficieAlta, border: colores.aviso, text: colores.aviso },
 };
 
 /**
@@ -38,13 +42,14 @@ export default function ScannerScreen() {
     cerrarReto,
   } = useStampScanner();
 
-  // Spec 13: el reto se juega en su pantalla; al volver, el escáner queda listo para otro estand.
-  const empezarReto = () => {
+  // Spec 13 y 17: el reto elegido se juega en su pantalla; al volver, el escáner queda listo
+  // para otro estand.
+  const empezarReto = (tipo: TipoReto) => {
     if (!retoPendiente) return;
     const standId = retoPendiente.stand.id;
     cerrarReto();
     clearResult();
-    router.push({ pathname: '/reto/[standId]', params: { standId } });
+    router.push({ pathname: '/reto/[standId]', params: { standId, tipo } });
   };
 
   if (!canUse) {
@@ -70,8 +75,10 @@ export default function ScannerScreen() {
       </Text>
 
       {result && tone ? (
-        <View
-          style={[styles.result, { backgroundColor: tone.background, borderColor: tone.border }]}
+        // Spec 18: el resultado entra con un muelle; `key` lo reanima en cada lectura.
+        <EntradaAnimada
+          key={`${result.tone}-${result.title}`}
+          style={[styles.result, bordePixel(tone.border), { backgroundColor: tone.background }]}
           testID={`stamp-result-${result.tone}`}
         >
           {/* Texto e icono en una región anunciada; el botón queda fuera para poder enfocarlo. */}
@@ -94,50 +101,40 @@ export default function ScannerScreen() {
           </View>
           {/* TASK-53: tras un sello nuevo se ofrece valorar el estand (Spec 14b, US-14b.2). */}
           <ValorarStandModal stand={standParaValorar} onCerrar={cerrarValoracion} />
-          {retoPendiente ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Empezar el reto de ${retoPendiente.stand.name}`}
-              onPress={empezarReto}
-              style={styles.challengeButton}
-            >
-              <Text style={styles.challengeButtonText}>Empezar reto</Text>
-            </Pressable>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Escanear otro estand"
-            onPress={clearResult}
-            style={[styles.secondaryButton, { borderColor: tone.text }]}
-          >
-            <Text style={[styles.secondaryButtonText, { color: tone.text }]}>Escanear otro estand</Text>
-          </Pressable>
-        </View>
+          {retoPendiente?.opciones.map((opcion) => {
+            const unica = retoPendiente.opciones.length === 1;
+            const accion = opcion.reto.tipo === 'CUESTIONARIO' ? 'Hacer quiz' : 'Jugar';
+            const etiqueta = unica ? 'Empezar reto' : `${accion} (${textoIntentos(opcion.intentosRestantes)})`;
+            return (
+              <BotonArcade
+                key={opcion.reto.id}
+                texto={etiqueta}
+                variante={opcion.reto.tipo === 'CUESTIONARIO' ? 'primario' : 'acento'}
+                accessibilityLabel={
+                  unica
+                    ? `Empezar el reto de ${retoPendiente.stand.name}`
+                    : `${accion} en ${retoPendiente.stand.name}, ${textoIntentos(opcion.intentosRestantes)}`
+                }
+                onPress={() => empezarReto(opcion.reto.tipo)}
+              />
+            );
+          })}
+          <BotonArcade texto="Escanear otro estand" variante="secundario" onPress={clearResult} />
+        </EntradaAnimada>
       ) : null}
 
       {!result ? (
-        <Pressable
-          accessibilityRole="button"
+        <BotonArcade
+          texto={scanning ? 'Acerca el móvil al estand…' : 'Escanear estand'}
           accessibilityLabel={scanning ? 'Leyendo etiqueta' : 'Escanear estand'}
-          accessibilityState={{ disabled: scanning, busy: scanning }}
-          disabled={scanning}
+          cargando={scanning}
           onPress={() => void scan()}
-          style={[styles.primaryButton, scanning && styles.primaryButtonBusy]}
-        >
-          {scanning ? <ActivityIndicator color="#FFFFFF" /> : null}
-          <Text style={styles.primaryButtonText}>{scanning ? 'Acerca el móvil al estand…' : 'Escanear estand'}</Text>
-        </Pressable>
+          style={styles.escanear}
+        />
       ) : null}
 
       {scanning ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Cancelar lectura"
-          onPress={cancel}
-          style={styles.secondaryButton}
-        >
-          <Text style={styles.secondaryButtonText}>Cancelar</Text>
-        </Pressable>
+        <BotonArcade texto="Cancelar" accessibilityLabel="Cancelar lectura" variante="secundario" onPress={cancel} />
       ) : null}
 
       {error ? (
@@ -150,15 +147,6 @@ export default function ScannerScreen() {
 }
 
 const styles = StyleSheet.create({
-  challengeButton: {
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    backgroundColor: COLORS.primary,
-  },
-  challengeButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
   screen: { flex: 1, backgroundColor: COLORS.background },
   container: { padding: 16, gap: 16 },
   centered: {
@@ -169,34 +157,13 @@ const styles = StyleSheet.create({
     gap: 12,
     backgroundColor: COLORS.background,
   },
-  heading: { fontSize: 24, fontWeight: '700', color: COLORS.text },
+  heading: { fontSize: 22, fontFamily: fuentes.pixel, color: COLORS.text },
   text: { fontSize: 16, color: COLORS.muted, lineHeight: 22 },
-  primaryButton: {
-    minHeight: 56,
-    borderRadius: 12,
-    backgroundColor: COLORS.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    paddingHorizontal: 16,
-  },
-  primaryButtonBusy: { opacity: 0.85 },
-  primaryButtonText: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
-  secondaryButton: {
-    minHeight: 48,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: COLORS.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-  },
-  secondaryButtonText: { color: COLORS.primary, fontSize: 16, fontWeight: '600' },
-  result: { borderWidth: 2, borderRadius: 14, padding: 16, gap: 16 },
+  result: { padding: 16, gap: 16 },
+  escanear: { minHeight: 56 },
   resultCopy: { alignItems: 'center', gap: 6 },
   resultIcon: { fontSize: 40, fontWeight: '700' },
-  resultTitle: { fontSize: 22, fontWeight: '700', textAlign: 'center' },
+  resultTitle: { fontSize: 22, fontFamily: fuentes.pixel, textAlign: 'center' },
   resultMessage: { fontSize: 16, textAlign: 'center', lineHeight: 22 },
   error: { color: COLORS.danger, fontSize: 15 },
 });

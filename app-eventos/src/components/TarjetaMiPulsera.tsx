@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { describirEstadoPulsera, type EstadoPulsera } from '../domain/nfc/vincularPulsera';
 import { useEstadoPulsera } from '../hooks/useMiPulsera';
 
+import { colores, fuentes } from '../theme';
 /** Sin pulsera activa se invita a vincularla; con ella, se muestra su estado. */
 function necesitaVincular(estado: EstadoPulsera): boolean {
   return estado.estado === 'SIN_VINCULAR' || estado.estado === 'RECHAZADA';
@@ -49,17 +50,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    borderRadius: 12,
+    borderRadius: 2,
     borderWidth: 1,
     padding: 14,
     marginHorizontal: 6,
     marginVertical: 8,
     minHeight: 56,
   },
-  tarjetaAviso: { backgroundColor: '#FFF4E0', borderColor: '#E8C48A' },
-  tarjetaOk: { backgroundColor: '#FFFFFF', borderColor: '#D6E0DD' },
+  tarjetaAviso: { backgroundColor: colores.superficieAlta, borderColor: colores.aviso },
+  tarjetaOk: { backgroundColor: colores.superficie, borderColor: colores.borde },
   textos: { flex: 1, gap: 4 },
-  titulo: { fontSize: 16, fontWeight: '700', color: '#1D2B28' },
-  detalle: { fontSize: 14, color: '#304A44' },
-  flecha: { fontSize: 26, color: '#13695F' },
+  titulo: { fontSize: 16, fontFamily: fuentes.pixel, color: colores.texto },
+  detalle: { fontSize: 14, color: colores.textoSuave },
+  flecha: { fontSize: 26, color: colores.primario },
 });

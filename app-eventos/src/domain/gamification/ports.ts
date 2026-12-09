@@ -146,6 +146,11 @@ export interface GamificationRepositoryPort extends LogrosConseguidosPort {
   listPendingRetoIntentos(): Promise<RetoIntento[]>;
   /** Logros conseguidos bajados del servidor: `INSERT OR IGNORE` con `synced = 1` (Spec 12). */
   insertDownloadedUserAchievements(rows: readonly UserAchievement[]): Promise<void>;
+  /**
+   * Sellos propios bajados del servidor (Spec 17): `INSERT OR IGNORE` con `synced = 1`. Omite los
+   * de estands que aún no están en el móvil; no pisa un sello local de la misma pareja.
+   */
+  insertDownloadedUserStamps(rows: readonly RemoteUserStamp[]): Promise<void>;
   /** `INSERT OR IGNORE` con `synced = 1` (filas bajadas por el organizador). */
   insertDownloadedEventRatings(rows: readonly EventRating[]): Promise<void>;
   /** Borra y vuelve a insertar el ranking del evento y fija `local_sync_state`, en una transacción. */
@@ -216,6 +221,8 @@ export interface GamificationRemotePort {
   uploadUserAchievements(rows: readonly UserAchievement[]): Promise<UploadResult>;
   /** Logros configurables conseguidos por la persona en el evento (Spec 12, US-12.5). */
   downloadUserAchievements(userId: UUID, eventoId: UUID): Promise<UserAchievement[]>;
+  /** Sellos propios en el evento (Spec 17): la RLS de la 0017 deja leer los de uno mismo. */
+  downloadUserStamps(userId: UUID, eventoId: UUID): Promise<RemoteUserStamp[]>;
   uploadRouletteSpins(rows: readonly RouletteSpin[]): Promise<void>;
   updateRouletteSpinStatus(rows: readonly RouletteSpinStatusUpdate[]): Promise<void>;
   /** Siempre la última subida: referencia a las filas anteriores. */
@@ -243,6 +250,7 @@ export type RatingsRemotePort = Pick<
   | 'uploadRetoIntentos'
   | 'uploadUserAchievements'
   | 'downloadUserAchievements'
+  | 'downloadUserStamps'
   | 'downloadStandRanking'
   | 'downloadEventRatings'
 >;
@@ -275,4 +283,13 @@ export interface IRankingProjectionPort {
   getFactionScores(eventoId: string): Promise<FactionScore[]>;
   /** Hora de la última proyección bajada del servidor; null si nunca se ha sincronizado. */
   getLastUpdatedAt(eventoId: string): Promise<string | null>;
+}
+
+/** Sello propio tal como lo devuelve el servidor (Spec 17). */
+export interface RemoteUserStamp {
+  id: UUID;
+  user_id: UUID;
+  stand_id: UUID;
+  evento_id: UUID;
+  scanned_at: IsoDateTime;
 }

@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { ESTAND_FUERA_DE_SALA_VIP } from './sqlLogrosVip.ts';
 import { enTransaccion } from './transaccion.ts';
 import type {
   EventRating,
@@ -6,6 +7,7 @@ import type {
   GamificationRepositoryPort,
   GamificationStand,
   RemoteStandRankingRow,
+  RemoteUserStamp,
   SyncableGamificationTable,
 } from '../domain/gamification/ports.ts';
 import type { EventAchievement, OrigenLogro } from '../domain/gamification/logrosEvento.ts';
@@ -372,12 +374,47 @@ export class GamificationRepository implements GamificationRepositoryPort {
         ? `SELECT a.id, a.evento_id, a.stand_id, a.zone_id, a.nombre, a.descripcion
            FROM event_achievements a JOIN stands s ON s.id = a.stand_id
            WHERE a.stand_id = ? AND a.deleted_at IS NULL AND s.deleted_at IS NULL
+             AND ${ESTAND_FUERA_DE_SALA_VIP}
            ORDER BY a.nombre COLLATE NOCASE, a.id`
         : `SELECT a.id, a.evento_id, a.stand_id, a.zone_id, a.nombre, a.descripcion
            FROM event_achievements a JOIN zones z ON z.id = a.zone_id
            WHERE a.zone_id = ? AND a.deleted_at IS NULL AND z.deleted_at IS NULL
+             AND (z.required_role IS NULL OR z.required_role <> 'VIP')
            ORDER BY a.nombre COLLATE NOCASE, a.id`;
     return this.database.getAllAsync<EventAchievement>(sql, origen.id);
+  }
+
+  /** Spec 17: logros de estands sellados que la persona aún no tiene (`reconciliarLogrosDeSellos`). */
+  listLogrosDeEstandsSellados(userId: UUID, eventoId: UUID): Promise<EventAchievement[]> {
+    return this.database.getAllAsync<EventAchievement>(
+      `SELECT a.id, a.evento_id, a.stand_id, a.zone_id, a.nombre, a.descripcion
+       FROM user_stamps st
+       JOIN stands s ON s.id = st.stand_id
+       JOIN event_achievements a ON a.stand_id = st.stand_id
+       WHERE st.user_id = ? AND a.evento_id = ?
+         AND a.deleted_at IS NULL AND s.deleted_at IS NULL
+         AND ${ESTAND_FUERA_DE_SALA_VIP}
+         AND NOT EXISTS (
+           SELECT 1 FROM user_achievements u WHERE u.user_id = st.user_id AND u.achievement_id = a.id
+         )
+       ORDER BY st.scanned_at, a.nombre COLLATE NOCASE, a.id`,
+      userId,
+      eventoId,
+    );
+  }
+
+  /** Spec 17: sala activa del evento para la visita del asistente (`visitarSala`). */
+  async getSalaDelEvento(
+    zoneId: UUID,
+    eventoId: UUID,
+  ): Promise<{ id: UUID; name: string; vip: boolean } | null> {
+    const row = await this.database.getFirstAsync<{ id: string; name: string; required_role: string | null }>(
+      `SELECT id, name, required_role FROM zones
+       WHERE id = ? AND evento_id = ? AND deleted_at IS NULL`,
+      zoneId,
+      eventoId,
+    );
+    return row ? { id: row.id, name: row.name, vip: row.required_role === 'VIP' } : null;
   }
 
   /** `INSERT OR IGNORE`: el índice único `(user_id, achievement_id)` evita el duplicado. */
@@ -410,6 +447,29 @@ export class GamificationRepository implements GamificationRepositoryPort {
           row.code,
           row.achievement_id,
           row.unlocked_at,
+        );
+      }
+    });
+  }
+
+  async insertDownloadedUserStamps(rows: readonly RemoteUserStamp[]): Promise<void> {
+    if (rows.length === 0) return;
+    await enTransaccion(this.database, async () => {
+      for (const row of rows) {
+        // `stand_id` tiene FK local: un estand que aún no bajó el mapa se omite hasta la próxima.
+        await this.database.runAsync(
+          `INSERT OR IGNORE INTO user_stamps (
+             id, user_id, stand_id, evento_id, scanned_at, zone_level_at_scan,
+             applied_multiplier, trivia_result, trivia_answered_at, synced
+           )
+           SELECT ?, ?, ?, ?, ?, NULL, 1.0, 'SKIPPED', NULL, 1
+           WHERE EXISTS (SELECT 1 FROM stands WHERE id = ?)`,
+          row.id,
+          row.user_id,
+          row.stand_id,
+          row.evento_id,
+          row.scanned_at,
+          row.stand_id,
         );
       }
     });

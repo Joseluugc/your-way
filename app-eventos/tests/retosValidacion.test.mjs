@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  MAX_INTENTOS_RETO,
+  MAX_INTENTOS_POR_TIPO,
   RetoError,
   assertPuedeEditarReto,
   puedeEditarReto,
@@ -43,8 +43,8 @@ function rechaza(reto, code) {
   );
 }
 
-test('MAX_INTENTOS_RETO es 3 [US-13.4]', () => {
-  assert.equal(MAX_INTENTOS_RETO, 3);
+test('[US-17.2] el quiz tiene 1 intento y el juego 3', () => {
+  assert.deepEqual({ ...MAX_INTENTOS_POR_TIPO }, { CUESTIONARIO: 1, MINIJUEGO: 3 });
 });
 
 test('acepta un cuestionario y un minijuego válidos [US-13.2]', () => {

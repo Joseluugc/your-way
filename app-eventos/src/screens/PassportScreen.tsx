@@ -16,12 +16,13 @@ import { usePassport } from '../hooks/usePassport';
 import { useStandRanking, type RankingStandsData } from '../hooks/useStandRanking';
 import { useAuth } from '../providers/AuthProvider';
 
+import { colores, fuentes } from '../theme';
 interface PassportViewProps {
   data: PassportScreenData;
   /** «Stands mejor valorados» (Spec 14b, US-14b.4); `null` mientras carga. */
   ranking?: RankingStandsData | null;
-  /** Contenido tras los sellos (los logros del evento, Spec 12). */
-  pie?: ReactNode;
+  /** Logros del evento, tras el progreso (Spec 12; arriba desde la Spec 17, US-17.6). */
+  logros?: ReactNode;
   /** Contenido al principio de la cabecera (el acceso a «Mi pulsera», Spec 15). */
   aviso?: ReactNode;
 }
@@ -30,7 +31,7 @@ interface PassportViewProps {
  * Vista presentacional del pasaporte (Spec 09a). Recibe sus datos por props desde
  * `usePassport` (Spec 14b), lo que permite probarla con datos de prueba.
  */
-export function PassportView({ data, ranking = null, pie, aviso }: PassportViewProps) {
+export function PassportView({ data, ranking = null, logros, aviso }: PassportViewProps) {
   const [seleccionado, setSeleccionado] = useState<PassportStampCardData | null>(null);
   const [paraValorar, setParaValorar] = useState<StandAValorar | null>(null);
   const progreso = calcularProgreso(data.sellos, data.tramos);
@@ -48,7 +49,8 @@ export function PassportView({ data, ranking = null, pie, aviso }: PassportViewP
   const cabecera = (
     <View>
       {aviso}
-      <PassportHeader xpTotal={data.xpTotal} progreso={progreso} />
+      <PassportHeader progreso={progreso} />
+      {logros}
       {/* Sin stands no hay insignia (Spec 14b). */}
       {!sinEstands ? <InsigniaCriticoStands progreso={data.critico} /> : null}
       {!sinEstands && ranking ? <RankingStands {...ranking} /> : null}
@@ -66,7 +68,6 @@ export function PassportView({ data, ranking = null, pie, aviso }: PassportViewP
         <View style={styles.vacio}>
           <Text style={styles.textoVacio}>Aún no hay stands</Text>
         </View>
-        {pie ? <View style={styles.lista}>{pie}</View> : null}
       </View>
     );
   }
@@ -78,7 +79,6 @@ export function PassportView({ data, ranking = null, pie, aviso }: PassportViewP
         keyExtractor={(sello) => sello.standId}
         numColumns={2}
         ListHeaderComponent={cabecera}
-        ListFooterComponent={pie ? <>{pie}</> : undefined}
         contentContainerStyle={styles.lista}
         renderItem={({ item, index }) => (
           <PassportStampCard
@@ -97,7 +97,7 @@ export function PassportView({ data, ranking = null, pie, aviso }: PassportViewP
 
 /**
  * Contenedor de la pestaña Pasaporte: lee SQLite con `usePassport` (Spec 14b, US-14b.1) y
- * muestra los logros del evento al pie (Spec 12, US-12.5).
+ * muestra los logros del evento arriba, tras el progreso (Spec 12, US-12.5; Spec 17, US-17.6).
  */
 export default function PassportScreen() {
   const { perfil } = useAuth();
@@ -124,7 +124,7 @@ export default function PassportScreen() {
   if (loading && !data) {
     return (
       <View style={[styles.contenedor, styles.vacio]}>
-        <ActivityIndicator size="large" color="#13695F" accessibilityLabel="Cargando el pasaporte" />
+        <ActivityIndicator size="large" color={colores.primario} accessibilityLabel="Cargando el pasaporte" />
         <Text style={styles.textoVacio}>Cargando pasaporte…</Text>
       </View>
     );
@@ -155,26 +155,26 @@ export default function PassportScreen() {
           <TarjetaMiPulsera />
         </>
       }
-      pie={<PassportLogros logros={logros} />}
+      logros={<PassportLogros logros={logros} />}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  contenedor: { flex: 1, backgroundColor: '#FFFFFF' },
+  contenedor: { flex: 1, backgroundColor: colores.superficie },
   lista: { padding: 10 },
   bienvenida: { paddingHorizontal: 6, paddingTop: 8, paddingBottom: 4 },
-  saludo: { fontSize: 22, fontWeight: '800', color: '#173A35' },
-  evento: { fontSize: 15, color: '#304A44', marginTop: 2 },
-  aviso: { fontSize: 15, color: '#304A44', textAlign: 'center', marginHorizontal: 6, marginVertical: 8 },
+  saludo: { fontSize: 22, fontFamily: fuentes.pixel, color: colores.texto },
+  evento: { fontSize: 15, color: colores.textoSuave, marginTop: 2 },
+  aviso: { fontSize: 15, color: colores.textoSuave, textAlign: 'center', marginHorizontal: 6, marginVertical: 8 },
   vacio: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
-  textoVacio: { fontSize: 16, color: '#304A44', textAlign: 'center' },
+  textoVacio: { fontSize: 16, color: colores.textoSuave, textAlign: 'center' },
   boton: {
     minHeight: 44,
     paddingHorizontal: 16,
-    borderRadius: 8,
-    backgroundColor: '#13695F',
+    borderRadius: 2,
+    backgroundColor: colores.primario,
     justifyContent: 'center',
   },
-  textoBoton: { fontSize: 16, color: '#FFFFFF', fontWeight: '700' },
+  textoBoton: { fontSize: 15, color: colores.sobreNeon, fontFamily: fuentes.pixel },
 });

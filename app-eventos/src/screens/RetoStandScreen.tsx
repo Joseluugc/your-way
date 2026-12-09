@@ -1,17 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import ValorarStandModal from '../components/ValorarStandModal';
 import MinijuegoReto from '../components/minijuegos/MinijuegoReto';
-import { textoLogrosConseguidos } from '../domain/nfc/stampScan';
+import BotonArcade from '../components/ui/BotonArcade';
+import EntradaAnimada from '../components/ui/EntradaAnimada';
+import { usePop } from '../components/ui/usePop';
+import { textoAgotado, textoLogrosConseguidos } from '../domain/nfc/stampScan';
 import { condicionReto } from '../domain/retos/condicion';
-import { preguntaActual } from '../domain/retos/partidaCuestionario';
-import { MAX_INTENTOS_RETO } from '../domain/retos/reto';
+import { preguntaEnPantalla, ultimaRespondida, type PartidaCuestionario } from '../domain/retos/partidaCuestionario';
+import { MAX_INTENTOS_POR_TIPO, type TipoReto } from '../domain/retos/reto';
 import { useRetoStand } from '../hooks/useRetoStand';
+import { bordePixel, colores, fuentes } from '../theme';
 
 /** Segundos restantes a partir de los que se anuncia la cuenta atrás al lector de pantalla. */
 const AVISO_SEGUNDOS = 5;
+
+/** Tipo de reto elegido en el escáner (`?tipo=`), o `null` si falta o no es válido. */
+function tipoDeRuta(tipo: string | undefined): TipoReto | null {
+  return tipo === 'CUESTIONARIO' || tipo === 'MINIJUEGO' ? tipo : null;
+}
 
 function volver() {
   if (router.canGoBack()) router.back();
@@ -24,8 +33,8 @@ function volver() {
  * se consigue el sello. Funciona sin conexión.
  */
 export default function RetoStandScreen() {
-  const { standId } = useLocalSearchParams<{ standId?: string }>();
-  const reto = useRetoStand(typeof standId === 'string' ? standId : null);
+  const { standId, tipo } = useLocalSearchParams<{ standId?: string; tipo?: string }>();
+  const reto = useRetoStand(typeof standId === 'string' ? standId : null, tipoDeRuta(tipo));
   const { fase } = reto;
   // Tras superar el reto con un sello nuevo se ofrece valorar el estand, como en el escáner (TASK-53).
   // La valoración pide la sincronización (`useGamification().useCases.submitStandRating`).
@@ -62,30 +71,33 @@ export default function RetoStandScreen() {
 
         {fase.fase === 'cargando' || fase.fase === 'guardando' ? (
           <View style={styles.centrado}>
-            <ActivityIndicator color="#13695F" accessibilityLabel={fase.fase === 'cargando' ? 'Cargando el reto' : 'Guardando el resultado'} />
+            <ActivityIndicator color={colores.primario} accessibilityLabel={fase.fase === 'cargando' ? 'Cargando el reto' : 'Guardando el resultado'} />
           </View>
         ) : null}
 
         {fase.fase === 'no_disponible' ? (
-          <View style={styles.bloque}>
+          <EntradaAnimada style={styles.bloque}>
             <Text style={styles.titulo}>{fase.titulo}</Text>
             <Text style={styles.texto}>{fase.mensaje}</Text>
             <Boton etiqueta="Volver al escáner" principal onPress={volver} />
-          </View>
+          </EntradaAnimada>
         ) : null}
 
         {fase.fase === 'intro' && reto.reto ? (
-          <View style={styles.bloque}>
+          <EntradaAnimada style={styles.bloque}>
             <Text style={styles.texto}>{condicionReto(reto.reto)}</Text>
             <Text style={styles.intento}>
-              Intento {fase.intento} de {MAX_INTENTOS_RETO}
+              Intento {fase.intento} de {fase.maxIntentos}
             </Text>
+            {fase.bloqueaOtro ? (
+              <Text style={styles.nota}>Si empiezas este reto, no podrás jugar el otro de este estand.</Text>
+            ) : null}
             <Text style={styles.nota}>
               Al empezar se gasta el intento, también si sales a mitad o cierras la app.
             </Text>
             <Boton etiqueta="Empezar" principal onPress={reto.empezar} />
             <Boton etiqueta="Ahora no" onPress={volver} />
-          </View>
+          </EntradaAnimada>
         ) : null}
 
         {fase.fase === 'cuestionario' && reto.reto?.tipo === 'CUESTIONARIO' ? (
@@ -93,12 +105,13 @@ export default function RetoStandScreen() {
             partida={fase.partida}
             segundos={reto.reto.segundosPorPregunta}
             onResponder={reto.responder}
+            onSiguiente={reto.siguiente}
             onSalir={salir}
           />
         ) : null}
 
         {fase.fase === 'resultado' && reto.reto ? (
-          <View style={styles.bloque}>
+          <EntradaAnimada style={styles.bloque}>
             <Text style={styles.titulo}>{fase.resultado === 'ABANDONADO' ? 'Reto abandonado' : 'Reto no superado'}</Text>
             {fase.aciertos !== null && reto.reto.tipo === 'CUESTIONARIO' ? (
               <Text style={styles.texto}>
@@ -113,69 +126,105 @@ export default function RetoStandScreen() {
             <Text style={styles.intento}>
               {fase.intentosRestantes > 0
                 ? `Te ${fase.intentosRestantes === 1 ? 'queda 1 intento' : `quedan ${fase.intentosRestantes} intentos`}.`
-                : `Has agotado los ${MAX_INTENTOS_RETO} intentos de este reto.`}
+                : textoAgotado(MAX_INTENTOS_POR_TIPO[reto.reto.tipo])}
             </Text>
             {fase.intentosRestantes > 0 ? <Boton etiqueta="Jugar otra vez" principal onPress={reto.jugarOtraVez} /> : null}
             <Boton etiqueta="Volver al escáner" onPress={volver} />
-          </View>
+          </EntradaAnimada>
         ) : null}
 
         {fase.fase === 'superado' ? (
-          <View style={styles.bloque}>
-            <Text style={styles.titulo}>¡Reto superado!</Text>
+          <EntradaAnimada style={styles.bloque}>
+            <Celebracion texto="¡Reto superado!" />
+            {fase.aciertos !== null && reto.reto?.tipo === 'CUESTIONARIO' ? (
+              <Text style={styles.texto}>
+                Has acertado {fase.aciertos} de {reto.reto.preguntas.length}.
+              </Text>
+            ) : null}
             <Text style={styles.texto}>
-              Has conseguido el sello de {fase.stand.name}.{fase.xp !== null ? ` +${fase.xp} XP.` : ''}
+              Has conseguido el sello de {fase.stand.name}.
               {textoLogrosConseguidos(fase.logros)}
             </Text>
             <ValorarStandModal stand={standParaValorar} onCerrar={() => setValoracionCerrada(true)} />
             <Boton etiqueta="Volver al escáner" principal onPress={volver} />
-          </View>
+          </EntradaAnimada>
         ) : null}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
+/** Texto de la revisión de una respuesta (Spec 17, US-17.3). */
+function textoRevision(revision: NonNullable<PartidaCuestionario['revision']>): string {
+  if (revision.acierto) return '¡Correcto!';
+  return revision.opcionElegida === null ? 'Se acabó el tiempo' : 'Incorrecto';
+}
+
 function Pregunta({
   partida,
   segundos,
   onResponder,
+  onSiguiente,
   onSalir,
 }: {
-  partida: Parameters<typeof preguntaActual>[0];
+  partida: PartidaCuestionario;
   segundos: number | null;
   onResponder(opcion: number | null): void;
+  onSiguiente(): void;
   onSalir(): void;
 }) {
-  const actual = preguntaActual(partida);
+  const actual = preguntaEnPantalla(partida);
   if (!actual) return null;
   const { indice, pregunta } = actual;
+  const { revision } = partida;
 
   return (
     <View style={styles.bloque}>
       <Text style={styles.intento}>
         Pregunta {indice + 1} de {partida.preguntas.length}
       </Text>
-      {segundos !== null ? (
-        // `key`: cada pregunta reinicia la cuenta atrás.
+      {segundos !== null && !revision ? (
+        // `key`: cada pregunta reinicia la cuenta atrás. Se para mientras se revisa la respuesta.
         <CuentaAtras key={indice} segundos={segundos} onAgotada={() => onResponder(null)} />
       ) : null}
       <Text style={styles.titulo} accessibilityRole="header">
         {pregunta.enunciado}
       </Text>
-      {pregunta.opciones.map((opcion, o) => (
-        <Pressable
-          key={`${indice}-${o}`}
-          accessibilityRole="button"
-          accessibilityLabel={opcion}
-          accessibilityState={{ selected: false }}
-          onPress={() => onResponder(o)}
-          style={styles.opcion}
-        >
-          <Text style={styles.textoOpcion}>{opcion}</Text>
-        </Pressable>
-      ))}
-      <Boton etiqueta="Salir del reto" accesibilidad="Salir del reto. Gasta el intento" onPress={onSalir} />
+      {pregunta.opciones.map((opcion, o) => {
+        const esCorrecta = revision !== null && o === revision.opcionCorrecta;
+        const esFallada = revision !== null && !revision.acierto && o === revision.opcionElegida;
+        const sufijo = esCorrecta ? ', respuesta correcta' : esFallada ? ', tu respuesta, incorrecta' : '';
+        return (
+          <OpcionQuiz
+            key={`${indice}-${o}`}
+            indice={o}
+            texto={opcion}
+            sufijo={sufijo}
+            elegida={revision !== null && o === revision.opcionElegida}
+            enRevision={revision !== null}
+            esCorrecta={esCorrecta}
+            esFallada={esFallada}
+            onPress={() => onResponder(o)}
+          />
+        );
+      })}
+      {revision ? (
+        <>
+          <Text
+            style={[styles.revision, revision.acierto ? styles.revisionAcierto : styles.revisionFallo]}
+            accessibilityLiveRegion="polite"
+          >
+            {textoRevision(revision)}
+          </Text>
+          <Boton
+            etiqueta={ultimaRespondida(partida) ? 'Ver resultado' : 'Siguiente'}
+            principal
+            onPress={onSiguiente}
+          />
+        </>
+      ) : (
+        <Boton etiqueta="Salir del reto" accesibilidad="Salir del reto. Gasta el intento" onPress={onSalir} />
+      )}
     </View>
   );
 }
@@ -204,6 +253,77 @@ function CuentaAtras({ segundos, onAgotada }: { segundos: number; onAgotada(): v
   );
 }
 
+/**
+ * Opción del quiz (Spec 17, US-17.3) con la estética arcade (Spec 18): al revisar, la correcta hace
+ * un «pop» y la fallada una sacudida corta. El estado se dice también con ✓/✗, color y etiqueta.
+ */
+function OpcionQuiz({
+  indice,
+  texto,
+  sufijo,
+  elegida,
+  enRevision,
+  esCorrecta,
+  esFallada,
+  onPress,
+}: {
+  indice: number;
+  texto: string;
+  sufijo: string;
+  elegida: boolean;
+  enRevision: boolean;
+  esCorrecta: boolean;
+  esFallada: boolean;
+  onPress(): void;
+}) {
+  const { pop, sacudir, estilo } = usePop();
+  useEffect(() => {
+    if (esCorrecta) pop();
+  }, [esCorrecta, pop]);
+  useEffect(() => {
+    if (esFallada) sacudir();
+  }, [esFallada, sacudir]);
+
+  return (
+    <Animated.View style={estilo}>
+      <Pressable
+        testID={`opcion-${indice}`}
+        accessibilityRole="button"
+        accessibilityLabel={`${texto}${sufijo}`}
+        accessibilityState={{ selected: elegida, disabled: enRevision }}
+        disabled={enRevision}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.opcion,
+          pressed && styles.opcionPulsada,
+          esCorrecta && styles.opcionCorrecta,
+          esFallada && styles.opcionFallada,
+        ]}
+      >
+        <Text style={styles.textoOpcion}>
+          {esCorrecta ? '✓ ' : esFallada ? '✗ ' : ''}
+          {texto}
+        </Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+/** Título de celebración con «pop» al aparecer (Spec 18). */
+function Celebracion({ texto }: { texto: string }) {
+  const { pop, estilo } = usePop();
+  useEffect(() => {
+    pop();
+  }, [pop]);
+  return (
+    <Animated.View style={estilo}>
+      <Text style={styles.celebracion} accessibilityRole="header">
+        {texto}
+      </Text>
+    </Animated.View>
+  );
+}
+
 function Boton({
   etiqueta,
   accesibilidad,
@@ -216,52 +336,42 @@ function Boton({
   onPress(): void;
 }) {
   return (
-    <Pressable
-      accessibilityRole="button"
+    <BotonArcade
+      texto={etiqueta}
       accessibilityLabel={accesibilidad ?? etiqueta}
+      variante={principal ? 'primario' : 'secundario'}
       onPress={onPress}
-      style={[styles.boton, principal && styles.botonPrincipal]}
-    >
-      <Text style={[styles.textoBoton, principal && styles.textoBotonPrincipal]}>{etiqueta}</Text>
-    </Pressable>
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  pantalla: { flex: 1, backgroundColor: '#F6F8F7' },
-  juego: { flex: 1, backgroundColor: '#0a0a0f' },
+  pantalla: { flex: 1, backgroundColor: colores.fondo },
+  juego: { flex: 1, backgroundColor: colores.fondo },
   contenido: { padding: 16, gap: 16 },
   centrado: { paddingVertical: 32, alignItems: 'center' },
   bloque: { gap: 12 },
-  estand: { color: '#1F2A27', fontSize: 20, fontWeight: '700' },
-  titulo: { color: '#1F2A27', fontSize: 18, fontWeight: '700' },
-  texto: { color: '#1F2A27', fontSize: 16 },
-  intento: { color: '#13695F', fontSize: 16, fontWeight: '600' },
-  nota: { color: '#3D4D47', fontSize: 14 },
-  cuenta: { color: '#1F2A27', fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  cuentaUrgente: { color: '#A12622' },
+  estand: { color: colores.primario, fontSize: 18, fontFamily: fuentes.pixel },
+  celebracion: { color: colores.exito, fontSize: 24, fontFamily: fuentes.pixel, textAlign: 'center' },
+  titulo: { color: colores.texto, fontSize: 18, fontFamily: fuentes.pixel },
+  texto: { color: colores.texto, fontSize: 16 },
+  intento: { color: colores.primario, fontSize: 16, fontWeight: '600' },
+  nota: { color: colores.textoSuave, fontSize: 14 },
+  cuenta: { color: colores.texto, fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  cuentaUrgente: { color: colores.peligro },
   opcion: {
     minHeight: 48,
     justifyContent: 'center',
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#6B7B75',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colores.superficie,
+    ...bordePixel(colores.bordeControl),
   },
-  textoOpcion: { color: '#1F2A27', fontSize: 16 },
-  boton: {
-    minHeight: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#13695F',
-    backgroundColor: '#FFFFFF',
-  },
-  botonPrincipal: { backgroundColor: '#13695F' },
-  textoBoton: { color: '#13695F', fontSize: 16, fontWeight: '600' },
-  textoBotonPrincipal: { color: '#FFFFFF' },
+  opcionPulsada: { backgroundColor: colores.superficieAlta },
+  opcionCorrecta: { backgroundColor: colores.superficieAlta, borderColor: colores.exito, borderTopColor: colores.exito, borderLeftColor: colores.exito },
+  opcionFallada: { backgroundColor: colores.superficieAlta, borderColor: colores.peligro, borderTopColor: colores.peligro, borderLeftColor: colores.peligro },
+  textoOpcion: { color: colores.texto, fontSize: 16 },
+  revision: { fontSize: 18, fontFamily: fuentes.pixel },
+  revisionAcierto: { color: colores.exito },
+  revisionFallo: { color: colores.peligro },
 });

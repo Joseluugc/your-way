@@ -48,6 +48,84 @@ export async function desbloquearLogros(
   return nuevos;
 }
 
+/** Persistencia de la reconciliación. La implementa `GamificationRepository`. */
+export interface ReconciliarLogrosPort extends Pick<LogrosConseguidosPort, 'insertUserAchievement'> {
+  /**
+   * Logros activos de los estands activos del evento que la persona ya tiene sellados y que aún
+   * no ha conseguido.
+   */
+  listLogrosDeEstandsSellados(userId: UUID, eventoId: UUID): Promise<EventAchievement[]>;
+}
+
+/**
+ * Da los logros de estand que faltan a partir de los sellos ya guardados (Spec 17): un logro
+ * creado después del sello, o que llegó al móvil con el mapa después, también se consigue. Cada
+ * logro sigue dándose una sola vez (`INSERT OR IGNORE`); una segunda pasada no inserta nada.
+ * Devuelve los logros nuevos, para anunciarlos.
+ */
+export async function reconciliarLogrosDeSellos(
+  deps: { repository: ReconciliarLogrosPort; ids: IdGeneratorPort },
+  input: { userId: UUID; eventoId: UUID; ahora: IsoDateTime },
+): Promise<EventAchievement[]> {
+  const faltan = await deps.repository.listLogrosDeEstandsSellados(input.userId, input.eventoId);
+  const nuevos: EventAchievement[] = [];
+  for (const logro of faltan) {
+    const insertado = await deps.repository.insertUserAchievement({
+      id: deps.ids.uuid(),
+      user_id: input.userId,
+      evento_id: logro.evento_id,
+      code: null,
+      achievement_id: logro.id,
+      unlocked_at: input.ahora,
+    });
+    if (insertado) nuevos.push(logro);
+  }
+  return nuevos;
+}
+
+/** Sala escaneada por el asistente (Spec 17). */
+export interface SalaVisitada {
+  id: UUID;
+  name: string;
+  /** Las salas VIP no tienen logros ni pegatina. */
+  vip: boolean;
+}
+
+/** Persistencia de la visita a una sala. La implementa `GamificationRepository`. */
+export interface VisitaSalaPort extends LogrosConseguidosPort {
+  /** Sala activa del evento, o `null` si no está en el móvil, se borró o es de otro evento. */
+  getSalaDelEvento(zoneId: UUID, eventoId: UUID): Promise<SalaVisitada | null>;
+  withTransaction<T>(operation: () => Promise<T>): Promise<T>;
+}
+
+export type ResultadoVisitaSala =
+  | { kind: 'SALA_NO_DISPONIBLE' }
+  /** La sala no tiene logros (o es VIP): no se guarda nada. */
+  | { kind: 'SALA_SIN_LOGROS'; sala: SalaVisitada }
+  /** `nuevos`: los conseguidos ahora; vacío si ya los tenía todos. */
+  | { kind: 'SALA_VISITADA'; sala: SalaVisitada; nuevos: EventAchievement[] };
+
+/**
+ * El asistente escanea la pegatina de una sala (Spec 17): consigue en una transacción los logros
+ * de la sala que aún no tenía. Sin sello y sin red; se suben con `syncGamification`.
+ */
+export async function visitarSala(
+  deps: { repository: VisitaSalaPort; ids: IdGeneratorPort },
+  input: { userId: UUID; eventoId: UUID; zoneId: UUID; at: IsoDateTime },
+): Promise<ResultadoVisitaSala> {
+  const sala = await deps.repository.getSalaDelEvento(input.zoneId, input.eventoId);
+  if (!sala) return { kind: 'SALA_NO_DISPONIBLE' };
+  if (sala.vip) return { kind: 'SALA_SIN_LOGROS', sala };
+  const origen = { tipo: 'SALA' as const, id: sala.id };
+  if ((await deps.repository.listLogrosActivosDeOrigen(origen)).length === 0) {
+    return { kind: 'SALA_SIN_LOGROS', sala };
+  }
+  const nuevos = await deps.repository.withTransaction(() =>
+    desbloquearLogros(deps, { userId: input.userId, origen, unlockedAt: input.at }),
+  );
+  return { kind: 'SALA_VISITADA', sala, nuevos };
+}
+
 /** Avisa (vibración) de que se ha conseguido al menos un logro. */
 export function anunciarLogrosConseguidos(
   bus: Pick<EventBusPort, 'publish'>,

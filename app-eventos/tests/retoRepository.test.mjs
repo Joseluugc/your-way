@@ -80,7 +80,8 @@ probar('la migración deja la BD en user_version >= 18 con stand_retos y reto_in
 probar('guarda un cuestionario recortado y PENDING, y lo vuelve a leer [US-13.2]', async ({ sqlite, repo }) => {
   await repo.guardarReto(cuestionario(), EVENTO, CARLOS);
 
-  const reto = await repo.getRetoDeStand(STAND);
+  const [reto, ...resto] = await repo.getRetosDeStand(STAND);
+  assert.deepEqual(resto, []);
   assert.deepEqual(reto, {
     id: RETO,
     standId: STAND,
@@ -101,7 +102,7 @@ probar('editar cambia el tipo del reto sin cambiar el autor ni la fecha de creac
   const otroRepo = new RetoRepository(database, relojFijo('2026-12-04T11:00:00.000Z'));
   await otroRepo.guardarReto(minijuego({ limiteSegundos: 60 }), EVENTO, ANA);
 
-  assert.deepEqual(await repo.getRetoDeStand(STAND), minijuego({ limiteSegundos: 60 }));
+  assert.deepEqual(await repo.getRetosDeStand(STAND), [minijuego({ limiteSegundos: 60 })]);
   const fila = sqlite.prepare('SELECT * FROM stand_retos WHERE id = ?').get(RETO);
   assert.equal(fila.preguntas_json, null);
   assert.equal(fila.creado_por, CARLOS);
@@ -117,34 +118,37 @@ probar('no guarda un reto inválido [US-13.2]', async ({ sqlite, repo }) => {
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM stand_retos').get().n, 0);
 });
 
-probar('un stand tiene como mucho un reto activo [US-13.2]', async ({ repo }) => {
+probar('[US-17.1] un stand tiene como mucho un reto activo de cada tipo: un quiz y un juego', async ({ repo }) => {
   await repo.guardarReto(cuestionario(), EVENTO, CARLOS);
+  await repo.guardarReto(minijuego({ id: 'e1300000-0000-4000-8000-000000000099' }), EVENTO, CARLOS);
+  assert.deepEqual((await repo.getRetosDeStand(STAND)).map((reto) => reto.tipo), ['CUESTIONARIO', 'MINIJUEGO']);
+
   await assert.rejects(
-    repo.guardarReto(minijuego({ id: 'e1300000-0000-4000-8000-000000000099' }), EVENTO, CARLOS),
+    repo.guardarReto(cuestionario({ id: 'e1300000-0000-4000-8000-000000000098' }), EVENTO, CARLOS),
     (error) => error instanceof RetoRepositoryError && error.code === 'STAND_CON_OTRO_RETO',
   );
-  await repo.guardarReto(minijuego({ id: 'e1300000-0000-4000-8000-000000000099', standId: OTRO_STAND }), EVENTO, CARLOS);
-  assert.equal((await repo.getRetosDeEvento(EVENTO)).length, 2);
+  await repo.guardarReto(cuestionario({ id: 'e1300000-0000-4000-8000-000000000097', standId: OTRO_STAND }), EVENTO, CARLOS);
+  assert.equal((await repo.getRetosDeEvento(EVENTO)).length, 3);
 });
 
 probar('quitar el reto lo borra lógicamente y permite crear otro [US-13.4]', async ({ sqlite, repo }) => {
   await repo.guardarReto(cuestionario(), EVENTO, CARLOS);
   await repo.quitarReto(RETO);
 
-  assert.equal(await repo.getRetoDeStand(STAND), null);
+  assert.deepEqual(await repo.getRetosDeStand(STAND), []);
   const fila = sqlite.prepare('SELECT deleted_at, sync_status FROM stand_retos WHERE id = ?').get(RETO);
   assert.equal(fila.deleted_at, '2026-12-04T10:00:00.000Z');
   assert.equal(fila.sync_status, 'PENDING');
   await assert.rejects(repo.quitarReto(RETO), RetoRepositoryError);
 
-  await repo.guardarReto(minijuego({ id: 'e1300000-0000-4000-8000-000000000098' }), EVENTO, CARLOS);
-  assert.equal((await repo.getRetoDeStand(STAND)).tipo, 'MINIJUEGO');
+  await repo.guardarReto(cuestionario({ id: 'e1300000-0000-4000-8000-000000000098' }), EVENTO, CARLOS);
+  assert.deepEqual((await repo.getRetosDeStand(STAND)).map((reto) => reto.id), ['e1300000-0000-4000-8000-000000000098']);
 });
 
 probar('una fila corrupta no se devuelve [US-13.3]', async ({ sqlite, repo }) => {
   await repo.guardarReto(cuestionario(), EVENTO, CARLOS);
   sqlite.prepare(`UPDATE stand_retos SET preguntas_json = '[{"enunciado": 3}]' WHERE id = ?`).run(RETO);
-  assert.equal(await repo.getRetoDeStand(STAND), null);
+  assert.deepEqual(await repo.getRetosDeStand(STAND), []);
   assert.deepEqual(await repo.getRetosDeEvento(EVENTO), []);
 });
 
@@ -153,7 +157,7 @@ probar('un intento nace ABANDONADO y en curso, y se cierra una sola vez [US-13.4
   const inicio = { retoId: RETO, standId: STAND, eventoId: EVENTO, userId: ANA };
 
   const id = await repo.iniciarIntento(inicio);
-  assert.deepEqual(await repo.getResultadosIntentos(ANA, STAND), ['ABANDONADO']);
+  assert.deepEqual(await repo.getIntentosDelStand(ANA, STAND), [{ tipo: 'CUESTIONARIO', resultado: 'ABANDONADO' }]);
   let fila = sqlite.prepare('SELECT * FROM reto_intentos WHERE id = ?').get(id);
   assert.equal(fila.en_curso, 1);
   assert.equal(fila.synced, 0);
@@ -166,18 +170,22 @@ probar('un intento nace ABANDONADO y en curso, y se cierra una sola vez [US-13.4
   assert.equal(fila.en_curso, 0);
 });
 
-probar('los intentos se cuentan por persona y stand aunque cambie el reto [US-13.4]', async ({ repo }) => {
+probar('[US-17.2] los intentos se leen por persona y stand con el tipo de su reto, también si se quitó', async ({ repo }) => {
+  const JUEGO = 'e1300000-0000-4000-8000-000000000099';
   await repo.guardarReto(cuestionario(), EVENTO, CARLOS);
-  const primero = await repo.iniciarIntento({ retoId: RETO, standId: STAND, eventoId: EVENTO, userId: ANA });
-  await repo.cerrarIntento(primero, { resultado: 'FALLADO', aciertos: 0 });
-
-  await repo.guardarReto(minijuego(), EVENTO, CARLOS);
+  await repo.guardarReto(minijuego({ id: JUEGO }), EVENTO, CARLOS);
+  const primero = await repo.iniciarIntento({ retoId: JUEGO, standId: STAND, eventoId: EVENTO, userId: ANA });
+  await repo.cerrarIntento(primero, { resultado: 'FALLADO', puntuacion: 10 });
   const segundo = await repo.iniciarIntento({ retoId: RETO, standId: STAND, eventoId: EVENTO, userId: ANA });
-  await repo.cerrarIntento(segundo, { resultado: 'SUPERADO', puntuacion: 70 });
+  await repo.cerrarIntento(segundo, { resultado: 'SUPERADO', aciertos: 1 });
   await repo.iniciarIntento({ retoId: RETO, standId: STAND, eventoId: EVENTO, userId: CARLOS });
+  await repo.quitarReto(JUEGO);
 
-  assert.deepEqual(await repo.getResultadosIntentos(ANA, STAND), ['FALLADO', 'SUPERADO']);
-  assert.deepEqual(await repo.getResultadosIntentos(ANA, OTRO_STAND), []);
+  assert.deepEqual(await repo.getIntentosDelStand(ANA, STAND), [
+    { tipo: 'MINIJUEGO', resultado: 'FALLADO' },
+    { tipo: 'CUESTIONARIO', resultado: 'SUPERADO' },
+  ]);
+  assert.deepEqual(await repo.getIntentosDelStand(ANA, OTRO_STAND), []);
 });
 
 probar('al abrir la app, los intentos a medias quedan ABANDONADO [US-13.4]', async ({ sqlite, repo }) => {

@@ -26,6 +26,7 @@ import { useAuth } from '../providers/AuthProvider';
 import { useSync } from '../providers/SyncProvider';
 import { showMessage } from '../utils/dialogs';
 
+import { colores, fuentes } from '../theme';
 interface Props {
   evento: Evento;
   onClose: () => void;
@@ -248,51 +249,51 @@ export default function EditEventScreen({ evento, onClose }: Props) {
 
 const styles = StyleSheet.create({
   content: { padding: 20, gap: 10 },
-  eventTitle: { color: '#173A35', fontSize: 18, fontWeight: '700', marginBottom: 8 },
-  label: { color: '#243E39', fontSize: 14, fontWeight: '700', marginTop: 8 },
+  eventTitle: { color: colores.texto, fontSize: 18, fontFamily: fuentes.pixel, marginBottom: 8 },
+  label: { color: colores.texto, fontSize: 14, fontWeight: '700', marginTop: 8 },
   input: {
     borderWidth: 1,
-    borderColor: '#A8B9B2',
-    borderRadius: 8,
-    backgroundColor: '#FFFFFF',
-    color: '#173A35',
+    borderColor: colores.bordeControl,
+    borderRadius: 2,
+    backgroundColor: colores.superficie,
+    color: colores.texto,
     paddingHorizontal: 12,
     paddingVertical: 11,
     fontSize: 15,
   },
-  preview: { width: '100%', height: 190, borderRadius: 10, backgroundColor: '#E8EFEB' },
-  hint: { color: '#5A6A64', fontSize: 12, lineHeight: 18 },
-  error: { color: '#B3261E', fontSize: 13 },
+  preview: { width: '100%', height: 190, borderRadius: 2, backgroundColor: colores.superficieAlta },
+  hint: { color: colores.textoSuave, fontSize: 12, lineHeight: 18 },
+  error: { color: colores.peligro, fontSize: 13 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 5 },
   secondaryButton: {
     minHeight: 42,
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#13695F',
-    borderRadius: 8,
+    borderColor: colores.primario,
+    borderRadius: 2,
     paddingHorizontal: 13,
   },
-  secondaryText: { color: '#13695F', fontSize: 13, fontWeight: '600' },
+  secondaryText: { color: colores.primario, fontSize: 13, fontWeight: '600' },
   removeButton: {
     minHeight: 42,
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#B3261E',
-    borderRadius: 8,
+    borderColor: colores.peligro,
+    borderRadius: 2,
     paddingHorizontal: 13,
   },
-  removeText: { color: '#B3261E', fontSize: 13, fontWeight: '600' },
+  removeText: { color: colores.peligro, fontSize: 13, fontWeight: '600' },
   saveButton: {
     minHeight: 46,
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#13695F',
-    borderRadius: 8,
+    backgroundColor: colores.primario,
+    borderRadius: 2,
     paddingHorizontal: 16,
   },
-  saveText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  saveText: { color: colores.sobreNeon, fontSize: 15, fontWeight: '700' },
   cancelButton: { minHeight: 46, justifyContent: 'center', paddingHorizontal: 14 },
-  cancelText: { color: '#13695F', fontSize: 14, fontWeight: '600' },
+  cancelText: { color: colores.primario, fontSize: 14, fontWeight: '600' },
   disabled: { opacity: 0.55 },
 });

@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { MiembroEvento } from '../domain/eventos/membresia';
 
+import { colores } from '../theme';
 interface SelectorExpositorProps {
   /** Sin red no se puede listar a los miembros: solo se muestra el valor actual. */
   conectado: boolean;
@@ -106,18 +107,18 @@ export default function SelectorExpositor({
 
 const styles = StyleSheet.create({
   bloque: { gap: 6, marginVertical: 6 },
-  etiqueta: { color: '#1F2A27', fontSize: 15, fontWeight: '600' },
-  aviso: { color: '#5A6A64', fontSize: 14 },
-  error: { color: '#A12622', fontSize: 14 },
+  etiqueta: { color: colores.texto, fontSize: 15, fontWeight: '600' },
+  aviso: { color: colores.textoSuave, fontSize: 14 },
+  error: { color: colores.peligro, fontSize: 14 },
   opcion: {
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 12,
-    borderRadius: 8,
+    borderRadius: 2,
     borderWidth: 1,
-    borderColor: '#6B7B75',
+    borderColor: colores.bordeControl,
   },
-  opcionElegida: { borderColor: '#13695F', backgroundColor: '#E6F2EF' },
-  textoOpcion: { color: '#1F2A27', fontSize: 15 },
-  textoElegido: { color: '#13695F', fontWeight: '600' },
+  opcionElegida: { borderColor: colores.primario, backgroundColor: colores.superficieAlta },
+  textoOpcion: { color: colores.texto, fontSize: 15 },
+  textoElegido: { color: colores.primario, fontWeight: '600' },
 });

@@ -4,6 +4,7 @@ import type { RolEvento } from '../domain/auth/authTypes';
 import { filtrarMiembros, MENSAJE_SIN_RED_MIEMBROS } from '../domain/eventos/membresia';
 import { useMiembrosEvento } from '../hooks/useMiembrosEvento';
 
+import { colores, fuentes } from '../theme';
 const ETIQUETAS_ROL: Record<RolEvento, string> = {
   STAFF: 'Staff',
   ATTENDEE: 'Asistente',
@@ -65,7 +66,7 @@ export default function ListaMiembros({
       {!conectado ? (
         <Text style={styles.aviso}>{MENSAJE_SIN_RED_MIEMBROS}</Text>
       ) : cargando && miembros.length === 0 ? (
-        <ActivityIndicator color="#13695F" />
+        <ActivityIndicator color={colores.primario} />
       ) : error ? (
         <View style={styles.filaError}>
           <Text style={styles.error}>{error}</Text>
@@ -82,7 +83,7 @@ export default function ListaMiembros({
             value={busqueda}
             onChangeText={setBusqueda}
             placeholder="Buscar por nombre o correo"
-            placeholderTextColor="#5A6A64"
+            placeholderTextColor={colores.textoSuave}
             autoCapitalize="none"
             autoCorrect={false}
             clearButtonMode="while-editing"
@@ -135,29 +136,29 @@ export default function ListaMiembros({
 }
 
 const styles = StyleSheet.create({
-  miembros: { backgroundColor: '#FFFFFF', borderRadius: 8, padding: 16, borderWidth: 1, borderColor: '#E5EBE8', gap: 12 },
-  recuento: { color: '#13695F', fontSize: 14, fontWeight: '700' },
-  aviso: { color: '#7A4A00', backgroundColor: '#FFF4E0', padding: 12, borderRadius: 8, fontSize: 14 },
-  vacio: { color: '#5A6A64', fontSize: 14 },
+  miembros: { backgroundColor: colores.superficie, borderRadius: 2, padding: 16, borderWidth: 1, borderColor: colores.borde, gap: 12 },
+  recuento: { color: colores.primario, fontSize: 14, fontWeight: '700' },
+  aviso: { color: colores.aviso, backgroundColor: colores.superficieAlta, padding: 12, borderRadius: 2, fontSize: 14 },
+  vacio: { color: colores.textoSuave, fontSize: 14 },
   filaError: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  error: { color: '#B3261E', fontSize: 14 },
-  botonTexto: { paddingVertical: 8, paddingHorizontal: 4 },
-  enlace: { color: '#13695F', fontWeight: '600', fontSize: 14 },
+  error: { color: colores.peligro, fontSize: 14 },
+  botonTexto: { paddingVertical: 8, paddingHorizontal: 4, fontFamily: fuentes.pixel },
+  enlace: { color: colores.primario, fontWeight: '600', fontSize: 14 },
   buscador: {
     borderWidth: 1,
-    borderColor: '#7E8E88',
-    borderRadius: 8,
+    borderColor: colores.bordeControl,
+    borderRadius: 2,
     padding: 12,
     fontSize: 15,
-    backgroundColor: '#F8FAF9',
-    color: '#173A35',
+    backgroundColor: colores.superficieAlta,
+    color: colores.texto,
   },
-  miembro: { gap: 6, borderTopWidth: 1, borderTopColor: '#E5EBE8', paddingTop: 12 },
-  nombre: { fontSize: 15, color: '#173A35', fontWeight: '600' },
-  email: { fontSize: 13, color: '#5A6A64' },
+  miembro: { gap: 6, borderTopWidth: 1, borderTopColor: colores.borde, paddingTop: 12 },
+  nombre: { fontSize: 15, color: colores.texto, fontWeight: '600' },
+  email: { fontSize: 13, color: colores.textoSuave },
   roles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  rol: { borderWidth: 1, borderColor: '#13695F', borderRadius: 16, paddingVertical: 8, paddingHorizontal: 12, minHeight: 40, justifyContent: 'center' },
-  rolElegido: { backgroundColor: '#13695F' },
-  rolTexto: { color: '#13695F', fontSize: 13, fontWeight: '600' },
-  rolTextoElegido: { color: '#FFFFFF' },
+  rol: { borderWidth: 1, borderColor: colores.primario, borderRadius: 2, paddingVertical: 8, paddingHorizontal: 12, minHeight: 40, justifyContent: 'center' },
+  rolElegido: { backgroundColor: colores.primario },
+  rolTexto: { color: colores.primario, fontSize: 13, fontWeight: '600' },
+  rolTextoElegido: { color: colores.sobreNeon },
 });

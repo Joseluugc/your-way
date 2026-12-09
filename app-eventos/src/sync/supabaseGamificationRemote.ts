@@ -2,6 +2,7 @@ import type {
   EventRating,
   RatingsRemotePort,
   RemoteStandRankingRow,
+  RemoteUserStamp,
   UploadResult,
 } from '../domain/gamification/ports';
 import type {
@@ -192,6 +193,23 @@ export const supabaseRatingsRemote: RatingsRemotePort = {
         .range(desde, desde + PAGINA - 1);
       if (error) throw error;
       const pagina = (data ?? []) as UserAchievement[];
+      filas.push(...pagina);
+      if (pagina.length < PAGINA) return filas;
+    }
+  },
+
+  async downloadUserStamps(userId, eventoId) {
+    const filas: RemoteUserStamp[] = [];
+    for (let desde = 0; ; desde += PAGINA) {
+      const { data, error } = await supabase
+        .from('user_stamps')
+        .select('id, user_id, stand_id, evento_id, scanned_at')
+        .eq('user_id', userId)
+        .eq('evento_id', eventoId)
+        .order('id', { ascending: true })
+        .range(desde, desde + PAGINA - 1);
+      if (error) throw error;
+      const pagina = (data ?? []) as RemoteUserStamp[];
       filas.push(...pagina);
       if (pagina.length < PAGINA) return filas;
     }

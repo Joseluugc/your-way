@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { showMessage } from '../utils/dialogs';
 
+import { colores } from '../theme';
 type Mode = 'date' | 'time';
 
 interface DateTimeFieldProps {
@@ -137,38 +138,38 @@ export default function DateTimeField({
 }
 
 const styles = StyleSheet.create({
-  label: { fontSize: 13, marginBottom: 6, fontWeight: '600', color: '#304A44' },
+  label: { fontSize: 13, marginBottom: 6, fontWeight: '600', color: colores.textoSuave },
   input: {
     borderWidth: 1,
-    borderColor: '#7E8E88',
-    borderRadius: 8,
+    borderColor: colores.bordeControl,
+    borderRadius: 2,
     padding: 12,
     marginBottom: 16,
-    backgroundColor: '#F8FAF9',
+    backgroundColor: colores.superficieAlta,
   },
-  inputPressed: { borderColor: '#13695F' },
-  inputText: { fontSize: 15, color: '#173A35' },
+  inputPressed: { borderColor: colores.primario },
+  inputText: { fontSize: 15, color: colores.texto },
   iosPicker: {
     marginTop: -8,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#7E8E88',
-    borderRadius: 8,
-    backgroundColor: '#FFFFFF',
+    borderColor: colores.bordeControl,
+    borderRadius: 2,
+    backgroundColor: colores.superficie,
   },
   doneButton: { alignSelf: 'flex-end', paddingHorizontal: 16, paddingVertical: 10 },
-  doneText: { color: '#13695F', fontSize: 15, fontWeight: '700' },
+  doneText: { color: colores.primario, fontSize: 15, fontWeight: '700' },
 });
 
 const webInputStyle = {
   boxSizing: 'border-box',
   width: '100%',
-  border: '1px solid #7E8E88',
-  borderRadius: 8,
+  border: `2px solid ${colores.bordeControl}`,
+  borderRadius: 2,
   padding: 12,
   marginBottom: 16,
   fontSize: 15,
-  backgroundColor: '#F8FAF9',
-  color: '#173A35',
+  backgroundColor: colores.superficieAlta,
+  color: colores.texto,
   fontFamily: 'inherit',
 };

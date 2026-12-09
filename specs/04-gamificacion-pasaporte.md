@@ -4,6 +4,8 @@
 **Rama:** `Samu`
 **Prioridad:** Alta
 **Estado:** 🔵 To Do
+
+> **Nota (Spec 17, 2026-12-08):** el sello, el reto y las valoraciones ya no dan XP, y la app no muestra XP. Se mantienen el ranking de stands y la insignia «Crítico de stands».
 **Depende de:** Spec 03 (estands, zonas y aforo), Spec 05 (lectura NFC y pulseras), Spec 07 (patrón de sincronización)
 **Épica en GitHub Projects:** #Epic-04
 

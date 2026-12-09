@@ -15,15 +15,16 @@ import { nombreCompleto, type MiPerfil } from '../domain/auth/perfilUsuario';
 import { MENSAJE_SIN_RED_PERFIL, useMiPerfil } from '../hooks/useMiPerfil';
 import { useAuth } from '../providers/AuthProvider';
 
+import { colores, fuentes } from '../theme';
 const COLORS = {
-  primary: '#13695F',
-  text: '#173A35',
-  muted: '#5A6A64',
-  background: '#F4F7F6',
-  surface: '#FFFFFF',
-  border: '#D6E0DD',
-  danger: '#B3261E',
-  success: '#17532F',
+  primary: colores.primario,
+  text: colores.texto,
+  muted: colores.textoSuave,
+  background: colores.superficieAlta,
+  surface: colores.superficie,
+  border: colores.borde,
+  danger: colores.peligro,
+  success: colores.exito,
 };
 
 /**
@@ -163,7 +164,7 @@ function FormularioPerfil({
           value={compartir}
           onValueChange={setCompartir}
           accessibilityLabel="Compartir mi contacto"
-          trackColor={{ true: COLORS.primary, false: '#7E8E88' }}
+          trackColor={{ true: COLORS.primary, false: colores.bordeControl }}
         />
       </View>
 
@@ -181,7 +182,7 @@ function FormularioPerfil({
         accessibilityState={{ disabled: guardando, busy: guardando }}
         style={[styles.boton, guardando && styles.deshabilitado]}
       >
-        {guardando ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.botonTexto}>Guardar</Text>}
+        {guardando ? <ActivityIndicator color={colores.sobreNeon} /> : <Text style={styles.botonTexto}>Guardar</Text>}
       </Pressable>
     </View>
   );
@@ -195,37 +196,37 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderColor: COLORS.border,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 2,
     padding: 16,
     gap: 6,
   },
   nombre: { fontSize: 22, fontWeight: '700', color: COLORS.text },
   texto: { fontSize: 15, color: COLORS.muted },
   desplegable: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
-  desplegableTitulo: { fontSize: 17, fontWeight: '700', color: COLORS.text },
+  desplegableTitulo: { fontSize: 17, fontFamily: fuentes.pixel, color: COLORS.text },
   desplegableIcono: { fontSize: 14, color: COLORS.primary },
   formulario: { marginTop: 8 },
-  label: { fontSize: 13, marginBottom: 6, fontWeight: '600', color: '#304A44' },
+  label: { fontSize: 13, marginBottom: 6, fontWeight: '600', color: colores.textoSuave },
   input: {
     borderWidth: 1,
-    borderColor: '#7E8E88',
-    borderRadius: 8,
+    borderColor: colores.bordeControl,
+    borderRadius: 2,
     padding: 12,
     marginBottom: 16,
     fontSize: 15,
-    backgroundColor: '#F8FAF9',
+    backgroundColor: colores.superficieAlta,
     color: COLORS.text,
   },
   soloLectura: { fontSize: 15, color: COLORS.text, marginBottom: 16 },
   filaInterruptor: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
   interruptorTitulo: { fontSize: 15, fontWeight: '600', color: COLORS.text },
-  aviso: { color: '#7A4A00', backgroundColor: '#FFF4E0', padding: 12, borderRadius: 8, fontSize: 14, marginTop: 8 },
+  aviso: { color: colores.aviso, backgroundColor: colores.superficieAlta, padding: 12, borderRadius: 2, fontSize: 14, marginTop: 8 },
   filaError: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
   error: { color: COLORS.danger, fontSize: 14, marginBottom: 12 },
   exito: { color: COLORS.success, fontSize: 14, marginBottom: 12 },
-  botonTexto: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  botonTexto: { color: colores.sobreNeon, fontSize: 15, fontFamily: fuentes.pixel },
   reintentar: { paddingVertical: 8, paddingHorizontal: 4 },
   enlace: { color: COLORS.primary, fontWeight: '600', fontSize: 14 },
-  boton: { backgroundColor: COLORS.primary, paddingVertical: 14, borderRadius: 8, alignItems: 'center' },
+  boton: { backgroundColor: COLORS.primary, paddingVertical: 14, borderRadius: 2, alignItems: 'center' },
   deshabilitado: { opacity: 0.6 },
 });

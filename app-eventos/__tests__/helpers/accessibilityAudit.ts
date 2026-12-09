@@ -1,4 +1,5 @@
 import { StyleSheet } from 'react-native';
+import { colores } from '../../src/theme';
 import {
   contrastRatio,
   isLargeText,
@@ -17,8 +18,11 @@ export interface HostNode {
   children: (HostNode | string)[];
 }
 
-/** Fondo de la app cuando ningún contenedor define uno (pantallas y hojas son claras). */
-const DEFAULT_BACKGROUND = '#FFFFFF';
+/**
+ * Fondo de la app cuando ningún contenedor define uno: el fondo arcade del tema (Spec 18), que
+ * ponen el tema de navegación y `contentStyle` en toda la app.
+ */
+const DEFAULT_BACKGROUND = colores.fondo;
 /** Color de texto por defecto de React Native. */
 const DEFAULT_TEXT_COLOR = '#000000';
 const DEFAULT_FONT_SIZE = 14;

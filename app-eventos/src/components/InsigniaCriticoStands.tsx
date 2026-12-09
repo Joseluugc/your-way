@@ -6,6 +6,7 @@ import {
 } from '../domain/gamification/criticoStands';
 import { textoProgresoCritico } from '../domain/gamification/passportData';
 
+import { colores, fuentes } from '../theme';
 interface InsigniaCriticoStandsProps {
   /** Resultado de `progresoCritico`, ya calculado por `toPassportViewData`. */
   progreso: ProgresoCritico;
@@ -13,11 +14,11 @@ interface InsigniaCriticoStandsProps {
 
 /** Color de apoyo del borde: el nivel siempre se nombra con texto (US-14b.7). */
 const COLOR_NIVEL: Readonly<Record<NivelCritico, string>> = {
-  BRONCE: '#8C5A2B',
-  PLATA: '#6B7280',
-  ORO: '#A16207',
+  BRONCE: colores.aviso,
+  PLATA: colores.textoSuave,
+  ORO: colores.exito,
 };
-const COLOR_SIN_NIVEL = '#5A6A64';
+const COLOR_SIN_NIVEL = colores.bordeControl;
 
 /**
  * Bloque de la insignia «Crítico de stands» del pasaporte (Spec 14b, US-14b.3), p. ej.
@@ -45,12 +46,12 @@ const styles = StyleSheet.create({
     marginHorizontal: 6,
     marginVertical: 8,
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 2,
     borderWidth: 1,
-    borderColor: '#DCE5E2',
+    borderColor: colores.borde,
     borderLeftWidth: 6,
-    backgroundColor: '#F4F8F7',
+    backgroundColor: colores.superficieAlta,
   },
-  titulo: { fontSize: 16, fontWeight: '700', color: '#173A35', marginBottom: 4 },
-  progreso: { fontSize: 15, color: '#304A44' },
+  titulo: { fontSize: 16, fontFamily: fuentes.pixel, color: colores.texto, marginBottom: 4 },
+  progreso: { fontSize: 15, color: colores.textoSuave },
 });

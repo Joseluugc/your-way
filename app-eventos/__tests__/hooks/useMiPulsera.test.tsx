@@ -19,7 +19,7 @@ jest.mock('expo-router', () => ({ useFocusEffect: (efecto: () => void) => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
   useEffect(efecto, [efecto]);
 } }));
-jest.mock('../../src/lib/haptics', () => ({ playHaptic: jest.fn(async () => undefined) }));
+jest.mock('../../src/lib/haptics', () => ({ toqueLigero: async () => undefined, playHaptic: jest.fn(async () => undefined) }));
 jest.mock('../../src/providers/AuthProvider', () => ({
   useAuth: () => ({
     perfil: { id: 'ana', nombre: 'Ana', email: 'a@t.com', rol: 'USER', evento: { id: 'e1', titulo: 'E', rol: 'ATTENDEE' } },

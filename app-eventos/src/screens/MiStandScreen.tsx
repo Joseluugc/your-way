@@ -1,27 +1,30 @@
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { MapRepository } from '../database/MapRepository';
 import { RetoRepository } from '../database/RetoRepository';
 import EditorRetoModal from '../components/retos/EditorRetoModal';
+import RetosDelEstand from '../components/retos/RetosDelEstand';
 import { syncMapAndOccupancy } from '../domain/map/syncMapAndOccupancy';
 import { ensureSession } from '../lib/supabase';
 import { SupabaseMapDataSource } from '../sync/supabaseMapDataSource';
 import type { Stand } from '../domain/map/mapTypes';
-import { resumenReto, standsDelExpositor } from '../domain/retos/expositor';
-import { puedeEditarReto, type RetoStand } from '../domain/retos/reto';
+import { standsDelExpositor } from '../domain/retos/expositor';
+import { puedeEditarReto, type RetoStand, type TipoReto } from '../domain/retos/reto';
 import { useAuth } from '../providers/AuthProvider';
 
-interface StandConReto {
+import { colores, fuentes } from '../theme';
+interface StandConRetos {
   stand: Stand;
-  reto: RetoStand | null;
+  /** Quiz y juego del stand (Spec 17): como mucho uno de cada. */
+  retos: RetoStand[];
 }
 
 /**
  * «Mi stand» (Spec 13, US-13.1): el EXHIBITOR ve los stands del evento de los que es expositor
- * (`stands.owner_id`) y el reto de cada uno, y lo configura (TASK-48). Lee y escribe en SQLite:
+ * (`stands.owner_id`) y el quiz y el juego de cada uno, y los configura (TASK-48, Spec 17). Lee y escribe en SQLite:
  * funciona sin conexión. Tras guardar se intenta subir; si no hay red, lo sube la próxima
  * sincronización del mapa.
  */
@@ -30,9 +33,10 @@ export default function MiStandScreen() {
   const { perfil } = useAuth();
   const eventoId = perfil?.evento?.id ?? null;
   const userId = perfil?.id ?? null;
-  const [stands, setStands] = useState<StandConReto[] | null>(null);
+  const [stands, setStands] = useState<StandConRetos[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [editando, setEditando] = useState<StandConReto | null>(null);
+  const [editando, setEditando] = useState<{ standId: string; tipo: TipoReto } | null>(null);
+  const enEdicion = editando ? (stands?.find((s) => s.stand.id === editando.standId) ?? null) : null;
 
   const cargar = useCallback(async () => {
     if (!eventoId || !userId) {
@@ -44,9 +48,11 @@ export default function MiStandScreen() {
         new MapRepository(database).getStands(eventoId),
         new RetoRepository(database).getRetosDeEvento(eventoId),
       ]);
-      const retoPorStand = new Map(retos.map((reto) => [reto.standId, reto]));
       setStands(
-        standsDelExpositor(todos, userId).map((stand) => ({ stand, reto: retoPorStand.get(stand.id) ?? null })),
+        standsDelExpositor(todos, userId).map((stand) => ({
+          stand,
+          retos: retos.filter((reto) => reto.standId === stand.id),
+        })),
       );
       setError(null);
     } catch (cargaError: unknown) {
@@ -99,29 +105,25 @@ export default function MiStandScreen() {
             </Text>
           </View>
         ) : null}
-        {stands?.map(({ stand, reto }) => (
+        {stands?.map(({ stand, retos }) => (
           <View
             key={stand.id}
             style={styles.tarjeta}
           >
             <Text style={styles.titulo}>{stand.name}</Text>
-            <Text style={styles.reto}>{resumenReto(reto)}</Text>
-            {puedeEditarReto(perfil, stand) ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={reto ? `Editar el reto de ${stand.name}` : `Crear el reto de ${stand.name}`}
-                onPress={() => setEditando({ stand, reto })}
-                style={styles.boton}
-              >
-                <Text style={styles.textoBoton}>{reto ? 'Editar reto' : 'Crear reto'}</Text>
-              </Pressable>
-            ) : null}
+            <RetosDelEstand
+              retos={retos}
+              standName={stand.name}
+              puedeEditar={puedeEditarReto(perfil, stand)}
+              onEditar={(tipo) => setEditando({ standId: stand.id, tipo })}
+            />
           </View>
         ))}
       </ScrollView>
       <EditorRetoModal
-        stand={editando?.stand ?? null}
-        reto={editando?.reto ?? null}
+        stand={enEdicion?.stand ?? null}
+        tipo={editando?.tipo ?? 'CUESTIONARIO'}
+        reto={enEdicion?.retos.find((reto) => reto.tipo === editando?.tipo) ?? null}
         onCerrar={() => setEditando(null)}
         onCambiado={() => {
           void cargar();
@@ -133,16 +135,16 @@ export default function MiStandScreen() {
 }
 
 const styles = StyleSheet.create({
-  pantalla: { flex: 1, backgroundColor: '#F6F8F7' },
+  pantalla: { flex: 1, backgroundColor: colores.superficieAlta },
   contenido: { padding: 16, gap: 12 },
   vacio: { gap: 6, paddingVertical: 24 },
   tarjeta: {
     gap: 4,
     padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    borderRadius: 2,
+    backgroundColor: colores.superficie,
     borderWidth: 1,
-    borderColor: '#DCE3E0',
+    borderColor: colores.borde,
   },
   boton: {
     alignSelf: 'flex-start',
@@ -150,12 +152,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 8,
     paddingHorizontal: 14,
-    borderRadius: 8,
-    backgroundColor: '#13695F',
+    borderRadius: 2,
+    backgroundColor: colores.primario,
   },
-  textoBoton: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
-  titulo: { color: '#1F2A27', fontSize: 17, fontWeight: '700' },
-  reto: { color: '#3D4D47', fontSize: 15 },
-  aviso: { color: '#5A6A64', fontSize: 15 },
-  error: { color: '#A12622', fontSize: 15 },
+  textoBoton: { color: colores.sobreNeon, fontSize: 15, fontFamily: fuentes.pixel },
+  titulo: { color: colores.texto, fontSize: 17, fontFamily: fuentes.pixel },
+  reto: { color: colores.textoSuave, fontSize: 15 },
+  aviso: { color: colores.textoSuave, fontSize: 15 },
+  error: { color: colores.peligro, fontSize: 15 },
 });

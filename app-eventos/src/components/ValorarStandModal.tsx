@@ -4,6 +4,7 @@ import type { EstrellasValoracion } from '../domain/gamification/passportView';
 import { useValorarStand } from '../hooks/useValorarStand';
 import SelectorEstrellas from './SelectorEstrellas';
 
+import { colores, fuentes } from '../theme';
 /** Stand que se valora: mismo contenido que `StampedStand` (escáner) y `StandSinValorar` (pasaporte). */
 export interface StandAValorar {
   id: string;
@@ -84,15 +85,15 @@ function FormularioValoracion({ stand, onCerrar }: { stand: StandAValorar; onCer
 
 const styles = StyleSheet.create({
   fondo: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'center', padding: 24 },
-  ventana: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 20, gap: 12 },
-  titulo: { fontSize: 20, fontWeight: '800', color: '#173A35', textAlign: 'center' },
-  texto: { fontSize: 15, color: '#304A44', textAlign: 'center' },
-  error: { fontSize: 15, color: '#9B1C1C', textAlign: 'center', fontWeight: '600' },
+  ventana: { backgroundColor: colores.superficie, borderRadius: 2, padding: 20, gap: 12 },
+  titulo: { fontSize: 20, fontFamily: fuentes.pixel, color: colores.texto, textAlign: 'center' },
+  texto: { fontSize: 15, color: colores.textoSuave, textAlign: 'center' },
+  error: { fontSize: 15, color: colores.peligro, textAlign: 'center', fontWeight: '600' },
   botones: { flexDirection: 'row', gap: 12, marginTop: 4 },
-  boton: { flex: 1, minHeight: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  primario: { backgroundColor: '#13695F' },
-  secundario: { borderWidth: 1, borderColor: '#13695F' },
-  desactivado: { backgroundColor: '#5A6A64' },
-  textoPrimario: { fontSize: 16, color: '#FFFFFF', fontWeight: '700' },
-  textoSecundario: { fontSize: 16, color: '#13695F', fontWeight: '700' },
+  boton: { flex: 1, minHeight: 44, borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
+  primario: { backgroundColor: colores.primario },
+  secundario: { borderWidth: 1, borderColor: colores.primario },
+  desactivado: { backgroundColor: colores.bordeControl },
+  textoPrimario: { fontSize: 16, color: colores.sobreNeon, fontWeight: '700' },
+  textoSecundario: { fontSize: 16, color: colores.primario, fontWeight: '700' },
 });

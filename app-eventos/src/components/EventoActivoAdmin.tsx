@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import CodigoEventoQr from './CodigoEventoQr';
 
+import { colores, fuentes } from '../theme';
 /** Lo que necesita el bloque del evento activo. */
 export interface EventoConCodigos {
   id: string;
@@ -55,7 +56,7 @@ export default function EventoActivoAdmin({
             style={[styles.botonAbrir, abriendo && styles.deshabilitado]}
           >
             {abriendo ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colores.sobreNeon} />
             ) : (
               <Text style={styles.botonAbrirTexto}>Abrir evento</Text>
             )}
@@ -75,7 +76,7 @@ export default function EventoActivoAdmin({
         style={[styles.botonFinalizar, finalizando && styles.deshabilitado]}
       >
         {finalizando ? (
-          <ActivityIndicator color="#FFFFFF" />
+          <ActivityIndicator color={colores.sobreNeon} />
         ) : (
           <Text style={styles.botonFinalizarTexto}>Finalizar evento</Text>
         )}
@@ -86,14 +87,14 @@ export default function EventoActivoAdmin({
 
 const styles = StyleSheet.create({
   bloque: { marginBottom: 24, gap: 16 },
-  titulo: { fontSize: 18, fontWeight: '700', color: '#173A35' },
-  nota: { color: '#5A6A64', fontSize: 14 },
+  titulo: { fontSize: 18, fontFamily: fuentes.pixel, color: colores.texto },
+  nota: { color: colores.textoSuave, fontSize: 14 },
   qrs: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  botonFinalizar: { backgroundColor: '#B3261E', paddingVertical: 14, borderRadius: 8, alignItems: 'center' },
-  botonFinalizarTexto: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  botonFinalizar: { backgroundColor: colores.peligro, paddingVertical: 14, borderRadius: 2, alignItems: 'center' },
+  botonFinalizarTexto: { color: colores.sobreNeon, fontSize: 15, fontWeight: '700' },
   preparacion: { gap: 8 },
-  avisoPreparacion: { color: '#7A4A00', fontSize: 14, fontWeight: '600' },
-  botonAbrir: { backgroundColor: '#13695F', paddingVertical: 14, borderRadius: 8, alignItems: 'center' },
-  botonAbrirTexto: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  avisoPreparacion: { color: colores.aviso, fontSize: 14, fontWeight: '600' },
+  botonAbrir: { backgroundColor: colores.primario, paddingVertical: 14, borderRadius: 2, alignItems: 'center' },
+  botonAbrirTexto: { color: colores.sobreNeon, fontSize: 15, fontWeight: '700' },
   deshabilitado: { opacity: 0.6 },
 });

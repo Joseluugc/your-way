@@ -133,7 +133,7 @@ test('rechaza la pulsera de una persona, la pegatina de otro estand y el punto d
     assert.equal(deOtro.resultado, 'ETIQUETA_DE_OTRO_ESTAND');
     assert.equal(deOtro.standName, AI_LAB.name);
     assert.match(describirAsignacion(deOtro).mensaje, /AI & Data Lab/);
-    assert.equal((await asignarCon(repositorio, TECH.id, PUNTO_SALA.uid)).resultado, 'ETIQUETA_EN_USO');
+    assert.equal((await asignarCon(repositorio, TECH.id, PUNTO_SALA.uid)).resultado, 'ETIQUETA_DE_OTRA_SALA');
     assert.deepEqual(pegatinasDe(sqlite, TECH.id), antes);
   });
 });
@@ -255,7 +255,7 @@ test('estand nuevo: leer una pegatina libre no guarda nada; las ocupadas se rech
     assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM nfc_tags').get().n, antes);
     assert.equal((await leer(PEGATINA_TECH.uid)).resultado, 'ETIQUETA_DE_OTRO_ESTAND');
     assert.equal((await leer(PULSERA.uid)).resultado, 'PULSERA_DE_PERSONA');
-    assert.equal((await leer(PUNTO_SALA.uid)).resultado, 'ETIQUETA_EN_USO');
+    assert.equal((await leer(PUNTO_SALA.uid)).resultado, 'ETIQUETA_DE_OTRA_SALA');
     assert.equal((await leer(NUEVA, 'NDEF')).resultado, 'LECTURA_NO_VALIDA');
   });
 });

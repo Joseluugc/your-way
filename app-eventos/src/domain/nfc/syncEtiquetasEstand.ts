@@ -50,7 +50,9 @@ const DESCARTABLES = new Set(['42501', '23514']);
  */
 export function motivoRechazoEtiqueta(error: ErrorRemotoPulsera): MotivoRechazoEtiquetaEstand | null {
   if (error.code === '23505') {
-    return error.message.includes('nfc_tags_punto_por_stand') ? 'ESTAND_CON_OTRA_ETIQUETA' : 'ETIQUETA_EN_USO';
+    if (error.message.includes('nfc_tags_punto_por_stand')) return 'ESTAND_CON_OTRA_ETIQUETA';
+    if (error.message.includes('nfc_tags_punto_por_zona')) return 'SALA_CON_OTRA_ETIQUETA';
+    return 'ETIQUETA_EN_USO';
   }
   return error.code && DESCARTABLES.has(error.code) ? 'NO_PERMITIDA' : null;
 }

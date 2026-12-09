@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import EditorReto from '../../src/components/retos/EditorReto';
-import type { RetoStand } from '../../src/domain/retos/reto';
+import type { RetoStand, TipoReto } from '../../src/domain/retos/reto';
 import {
   findContrastIssues,
   findUnlabeledInteractive,
@@ -18,9 +18,10 @@ const CUESTIONARIO: RetoStand = {
   segundosPorPregunta: null,
 };
 
-function props(reto: RetoStand | null = null) {
+function props(reto: RetoStand | null = null, tipo: TipoReto = reto?.tipo ?? 'CUESTIONARIO') {
   return {
     standId: 's1',
+    tipo,
     reto,
     onGuardar: jest.fn(async (_reto: RetoStand) => undefined),
     onQuitar: jest.fn(async () => undefined),
@@ -62,17 +63,18 @@ describe('[US-13.2] editor del reto', () => {
     expect(p.onGuardar).not.toHaveBeenCalled();
   });
 
-  it('cambia a minijuego y guarda con el mismo id', async () => {
-    const p = props(CUESTIONARIO);
+  it('[US-17.1] «Añadir juego» abre el editor de minijuego sin elegir tipo', async () => {
+    const p = props(null, 'MINIJUEGO');
     await render(<EditorReto {...p} />);
 
-    await fireEvent.press(screen.getByRole('radio', { name: 'Minijuego' }));
+    expect(screen.getByText('Nuevo juego')).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'Cuestionario' })).toBeNull();
     await fireEvent.press(screen.getByRole('radio', { name: 'Caída' }));
     await fireEvent.changeText(screen.getByLabelText('Puntuación mínima'), '40');
     await fireEvent.press(screen.getByRole('button', { name: 'Guardar reto' }));
 
     expect(p.onGuardar).toHaveBeenCalledWith({
-      id: 'r1',
+      id: expect.any(String),
       standId: 's1',
       tipo: 'MINIJUEGO',
       minijuegoId: 'caida',
@@ -83,19 +85,20 @@ describe('[US-13.2] editor del reto', () => {
 
   it('muestra el error al guardar (p. ej. del repositorio)', async () => {
     const p = props(CUESTIONARIO);
-    p.onGuardar.mockRejectedValueOnce(new Error('Este stand ya tiene un reto.'));
+    p.onGuardar.mockRejectedValueOnce(new Error('Este stand ya tiene un reto de este tipo.'));
     await render(<EditorReto {...p} />);
 
     await fireEvent.press(screen.getByRole('button', { name: 'Guardar reto' }));
 
-    expect(await screen.findByText('Este stand ya tiene un reto.')).toBeTruthy();
+    expect(await screen.findByText('Este stand ya tiene un reto de este tipo.')).toBeTruthy();
   });
 
   it('quitar el reto pide confirmación', async () => {
     const p = props(CUESTIONARIO);
     await render(<EditorReto {...p} />);
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Quitar reto' }));
+    expect(screen.getByText('Editar quiz')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Quitar quiz' }));
     expect(p.onQuitar).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole('button', { name: 'Sí, quitar el reto' }));
 
@@ -105,7 +108,7 @@ describe('[US-13.2] editor del reto', () => {
   it('un stand sin reto no ofrece quitarlo', async () => {
     await render(<EditorReto {...props()} />);
 
-    expect(screen.queryByRole('button', { name: 'Quitar reto' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Quitar quiz' })).toBeNull();
   });
 
   it('añade preguntas y opciones hasta los límites', async () => {

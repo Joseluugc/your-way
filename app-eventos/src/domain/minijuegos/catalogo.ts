@@ -6,7 +6,7 @@
  */
 
 /** Ids de los juegos incluidos en esta versión de la app. */
-export type IdMinijuego = 'serpentina' | 'caida';
+export type IdMinijuego = 'serpentina' | 'caida' | 'bloque-buster' | 'gloton' | 'invasores' | 'rocas';
 
 /** Teclas (`KeyboardEvent.code`) que los botones táctiles pueden enviar a un juego. */
 export const CODIGOS_TECLA = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'] as const;
@@ -58,6 +58,48 @@ export const MINIJUEGOS: readonly MinijuegoMeta[] = [
       { id: 'derecha', etiqueta: '▶', accesibilidad: 'Mover a la derecha', tecla: 'ArrowRight', zona: 'izquierda' },
       { id: 'rotar', etiqueta: 'Rotar', accesibilidad: 'Rotar la pieza', tecla: 'ArrowUp', zona: 'derecha' },
       { id: 'soltar', etiqueta: 'Soltar', accesibilidad: 'Soltar la pieza', tecla: 'Space', zona: 'derecha' },
+    ],
+  },
+  {
+    id: 'bloque-buster',
+    titulo: 'Bloque Buster',
+    descripcion: 'Rebota la pelota con la paleta y destruye los muros de bloques de neón.',
+    controles: [
+      { id: 'izquierda', etiqueta: '◀', accesibilidad: 'Mover a la izquierda', tecla: 'ArrowLeft', zona: 'izquierda' },
+      { id: 'derecha', etiqueta: '▶', accesibilidad: 'Mover a la derecha', tecla: 'ArrowRight', zona: 'izquierda' },
+      { id: 'lanzar', etiqueta: 'Lanzar', accesibilidad: 'Lanzar la pelota', tecla: 'Space', zona: 'derecha' },
+    ],
+  },
+  {
+    id: 'gloton',
+    titulo: 'Glotón',
+    descripcion: 'Devora los puntos del laberinto y escapa de los fantasmas.',
+    controles: [
+      { id: 'arriba', etiqueta: '▲', accesibilidad: 'Arriba', tecla: 'ArrowUp', zona: 'izquierda' },
+      { id: 'izquierda', etiqueta: '◀', accesibilidad: 'Izquierda', tecla: 'ArrowLeft', zona: 'izquierda' },
+      { id: 'derecha', etiqueta: '▶', accesibilidad: 'Derecha', tecla: 'ArrowRight', zona: 'izquierda' },
+      { id: 'abajo', etiqueta: '▼', accesibilidad: 'Abajo', tecla: 'ArrowDown', zona: 'izquierda' },
+    ],
+  },
+  {
+    id: 'invasores',
+    titulo: 'Invasores',
+    descripcion: 'Defiende el planeta de las filas alienígenas antes de que lleguen abajo.',
+    controles: [
+      { id: 'izquierda', etiqueta: '◀', accesibilidad: 'Mover a la izquierda', tecla: 'ArrowLeft', zona: 'izquierda' },
+      { id: 'derecha', etiqueta: '▶', accesibilidad: 'Mover a la derecha', tecla: 'ArrowRight', zona: 'izquierda' },
+      { id: 'disparar', etiqueta: 'Disparar', accesibilidad: 'Disparar', tecla: 'Space', zona: 'derecha' },
+    ],
+  },
+  {
+    id: 'rocas',
+    titulo: 'Rocas',
+    descripcion: 'Pilota la nave y pulveriza los asteroides en gravedad cero.',
+    controles: [
+      { id: 'izquierda', etiqueta: '◀', accesibilidad: 'Girar a la izquierda', tecla: 'ArrowLeft', zona: 'izquierda' },
+      { id: 'impulso', etiqueta: '▲', accesibilidad: 'Impulso', tecla: 'ArrowUp', zona: 'izquierda' },
+      { id: 'derecha', etiqueta: '▶', accesibilidad: 'Girar a la derecha', tecla: 'ArrowRight', zona: 'izquierda' },
+      { id: 'disparar', etiqueta: 'Disparar', accesibilidad: 'Disparar', tecla: 'Space', zona: 'derecha' },
     ],
   },
 ];

@@ -55,7 +55,9 @@
         {
           "nfcPermission": "Your Way usa el NFC para leer las pulseras y los puntos NFC del evento."
         }
-      ]
+      ],
+      "expo-font",
+      "expo-asset"
     ],
     "extra": {
       "router": {

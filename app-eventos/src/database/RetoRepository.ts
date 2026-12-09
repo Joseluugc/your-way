@@ -8,6 +8,7 @@ import {
   type ResultadoIntento,
   type RetoStand,
 } from '../domain/retos/reto.ts';
+import type { IntentoDelAsistente } from '../domain/retos/intentos.ts';
 import {
   columnasDeReto,
   retoDesdeColumnas,
@@ -16,7 +17,8 @@ import {
 import { cryptoIds, systemClock } from '../lib/systemAdapters.ts';
 
 /**
- * Retos de los stands e intentos de los asistentes en SQLite (Spec 13). Escribe primero en local:
+ * Retos de los stands e intentos de los asistentes en SQLite (Spec 13). Un stand tiene como mucho
+ * un reto activo de cada tipo (Spec 17). Escribe primero en local:
  * los retos quedan `PENDING` y los intentos `synced = 0`; la subida es de la sincronización.
  * Solo `import type` de `expo-sqlite`: los tests lo ejecutan con Node.
  */
@@ -44,7 +46,7 @@ export class RetoRepositoryError extends Error {
   constructor(code: RetoRepositoryError['code']) {
     super(
       code === 'STAND_CON_OTRO_RETO'
-        ? 'Este stand ya tiene un reto.'
+        ? 'Este stand ya tiene un reto de este tipo.'
         : 'El reto no existe o ya se quitó.',
     );
     this.name = 'RetoRepositoryError';
@@ -121,13 +123,15 @@ export class RetoRepository {
     this.ids = ids;
   }
 
-  /** Reto activo del stand, o `null` si no tiene. */
-  async getRetoDeStand(standId: UUID): Promise<RetoStand | null> {
-    const row = await this.db.getFirstAsync<RetoRow>(
-      `SELECT ${RETO_COLUMNS} FROM stand_retos WHERE stand_id = ? AND deleted_at IS NULL`,
+  /** Retos activos del stand (como mucho uno por tipo); vacío si no tiene. */
+  async getRetosDeStand(standId: UUID): Promise<RetoStand[]> {
+    const rows = await this.db.getAllAsync<RetoRow>(
+      `SELECT ${RETO_COLUMNS} FROM stand_retos
+       WHERE stand_id = ? AND deleted_at IS NULL
+       ORDER BY tipo, created_at, id`,
       standId,
     );
-    return row ? toReto(row) : null;
+    return rows.map(toReto).filter((reto): reto is RetoStand => reto !== null);
   }
 
   /** Retos activos de los stands del evento. */
@@ -144,8 +148,8 @@ export class RetoRepository {
   /**
    * Crea o edita el reto del stand y lo deja `PENDING`. Valida con `validarReto` (lanza
    * `RetoError`); los permisos los comprueba quien llama con `puedeEditarReto`. Un stand solo
-   * tiene un reto activo: si ya tiene otro con distinto id, lanza `RetoRepositoryError`.
-   * Editar no reinicia los intentos (se cuentan por stand).
+   * tiene un reto activo de cada tipo: si ya tiene otro del mismo tipo con distinto id, lanza
+   * `RetoRepositoryError`. Editar no reinicia los intentos (se cuentan por stand y tipo).
    */
   async guardarReto(reto: RetoStand, eventoId: UUID, creadoPor: UUID | null): Promise<RetoStand> {
     const normalizado: RetoStand =
@@ -158,8 +162,9 @@ export class RetoRepository {
 
     await enTransaccion(this.db, async () => {
       const otro = await this.db.getFirstAsync<{ id: string }>(
-        'SELECT id FROM stand_retos WHERE stand_id = ? AND deleted_at IS NULL AND id <> ?',
+        'SELECT id FROM stand_retos WHERE stand_id = ? AND tipo = ? AND deleted_at IS NULL AND id <> ?',
         normalizado.standId,
+        normalizado.tipo,
         normalizado.id,
       );
       if (otro) throw new RetoRepositoryError('STAND_CON_OTRO_RETO');
@@ -241,8 +246,8 @@ export class RetoRepository {
   /**
    * Aplica los retos bajados de Supabase. No abre transacción: lo llama `MapRepository` dentro de
    * la suya. Los quitados van primero, para liberar el stand antes de su reto nuevo. Un reto
-   * `PENDING` local no se pisa. Si el stand ya tiene otro reto activo en local, el bajado se
-   * omite (se resolverá en la siguiente sincronización).
+   * `PENDING` local no se pisa. Si el stand ya tiene otro reto activo del mismo tipo en local, el
+   * bajado se omite (se resolverá en la siguiente sincronización).
    */
   async aplicarRetosRemotos(retos: readonly RetoSincronizable[]): Promise<void> {
     const ordenados = [...retos].sort(
@@ -252,8 +257,9 @@ export class RetoRepository {
       const { reto } = remoto;
       if (remoto.deletedAt === null) {
         const otro = await this.db.getFirstAsync<{ id: string }>(
-          'SELECT id FROM stand_retos WHERE stand_id = ? AND deleted_at IS NULL AND id <> ?',
+          'SELECT id FROM stand_retos WHERE stand_id = ? AND tipo = ? AND deleted_at IS NULL AND id <> ?',
           reto.standId,
+          reto.tipo,
           reto.id,
         );
         if (otro) continue;
@@ -300,18 +306,22 @@ export class RetoRepository {
   }
 
   /**
-   * Resultados de los intentos del usuario en el stand, del más antiguo al más reciente. Un
-   * intento en curso aparece como `ABANDONADO`: ya está gastado.
+   * Intentos del usuario en el stand con el tipo de su reto, del más antiguo al más reciente
+   * (Spec 17). Un intento en curso aparece como `ABANDONADO`: ya está gastado. El tipo sale del
+   * reto aunque esté quitado; un intento sin reto en local cuenta como de minijuego, el tipo con
+   * más intentos, para no perderlo.
    */
-  async getResultadosIntentos(userId: UUID, standId: UUID): Promise<ResultadoIntento[]> {
-    const rows = await this.db.getAllAsync<{ resultado: ResultadoIntento }>(
-      `SELECT resultado FROM reto_intentos
-       WHERE user_id = ? AND stand_id = ?
-       ORDER BY created_at, id`,
+  async getIntentosDelStand(userId: UUID, standId: UUID): Promise<IntentoDelAsistente[]> {
+    const rows = await this.db.getAllAsync<{ tipo: IntentoDelAsistente['tipo']; resultado: ResultadoIntento }>(
+      `SELECT COALESCE(r.tipo, 'MINIJUEGO') AS tipo, i.resultado
+       FROM reto_intentos i
+       LEFT JOIN stand_retos r ON r.id = i.reto_id
+       WHERE i.user_id = ? AND i.stand_id = ?
+       ORDER BY i.created_at, i.id`,
       userId,
       standId,
     );
-    return rows.map((row) => row.resultado);
+    return rows.map((row) => ({ tipo: row.tipo, resultado: row.resultado }));
   }
 
   /** Registra el intento al empezar, como `ABANDONADO` y en curso. Devuelve su id. */

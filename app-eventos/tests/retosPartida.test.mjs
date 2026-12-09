@@ -4,8 +4,11 @@ import {
   cuestionarioTerminado,
   iniciarPartidaCuestionario,
   preguntaActual,
+  preguntaEnPantalla,
   responder,
   resultadoCuestionario,
+  siguiente,
+  ultimaRespondida,
 } from '../src/domain/retos/partidaCuestionario.ts';
 
 const RETO = {
@@ -26,10 +29,13 @@ const sinBarajar = () => 0.9999;
 test('[US-13.3] se responde pregunta a pregunta y se corrige al final', () => {
   let partida = iniciarPartidaCuestionario(RETO, sinBarajar);
   assert.deepEqual(preguntaActual(partida), { indice: 0, pregunta: RETO.preguntas[0] });
-  partida = responder(partida, 1);
+  partida = siguiente(responder(partida, 1));
   assert.equal(preguntaActual(partida).indice, 1);
   assert.equal(cuestionarioTerminado(partida), false);
   partida = responder(partida, 2);
+  assert.equal(ultimaRespondida(partida), true);
+  assert.equal(cuestionarioTerminado(partida), false); // falta cerrar la revisión
+  partida = siguiente(partida);
   assert.equal(cuestionarioTerminado(partida), true);
   assert.equal(preguntaActual(partida), null);
   assert.deepEqual(resultadoCuestionario(RETO, partida), { resultado: 'SUPERADO', aciertos: 2 });
@@ -39,8 +45,8 @@ test('[US-13.3] se responde pregunta a pregunta y se corrige al final', () => {
 
 test('[US-13.3] el tiempo agotado o una opción inexistente cuentan como falladas', () => {
   let partida = iniciarPartidaCuestionario(RETO, sinBarajar);
-  partida = responder(partida, null);
-  partida = responder(partida, 7);
+  partida = siguiente(responder(partida, null));
+  partida = siguiente(responder(partida, 7));
   assert.deepEqual(partida.respuestas, [null, null]);
   assert.deepEqual(resultadoCuestionario(RETO, partida), { resultado: 'FALLADO', aciertos: 0 });
 });
@@ -49,6 +55,26 @@ test('[US-13.3] la corrección usa el orden barajado de la partida', () => {
   const partida = iniciarPartidaCuestionario(RETO, () => 0);
   const correctas = partida.preguntas.map((p) => p.correcta);
   let jugada = partida;
-  for (const correcta of correctas) jugada = responder(jugada, correcta);
+  for (const correcta of correctas) jugada = siguiente(responder(jugada, correcta));
   assert.deepEqual(resultadoCuestionario(RETO, jugada), { resultado: 'SUPERADO', aciertos: 2 });
+});
+
+test('[US-17.3] tras responder, la partida queda en revisión con la correcta y no avanza', () => {
+  let partida = iniciarPartidaCuestionario(RETO, sinBarajar);
+  partida = responder(partida, 0);
+  assert.deepEqual(partida.revision, { indice: 0, opcionElegida: 0, opcionCorrecta: 1, acierto: false });
+  // En pantalla sigue la pregunta revisada; un segundo toque no cambia nada.
+  assert.equal(preguntaEnPantalla(partida).indice, 0);
+  assert.deepEqual(responder(partida, 1), partida);
+
+  partida = siguiente(partida);
+  assert.equal(partida.revision, null);
+  assert.equal(preguntaEnPantalla(partida).indice, 1);
+  partida = responder(partida, 2);
+  assert.deepEqual(partida.revision, { indice: 1, opcionElegida: 2, opcionCorrecta: 2, acierto: true });
+});
+
+test('[US-17.3] el tiempo agotado se revisa como fallo sin opción elegida', () => {
+  const partida = responder(iniciarPartidaCuestionario(RETO, sinBarajar), null);
+  assert.deepEqual(partida.revision, { indice: 0, opcionElegida: null, opcionCorrecta: 1, acierto: false });
 });

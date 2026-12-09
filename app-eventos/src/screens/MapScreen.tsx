@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -17,16 +17,18 @@ import EventMapCanvas, {
 import { MapRepository } from '../database/MapRepository';
 import { createOrUpdateStand, generateUuidV4 } from '../domain/map/manageStand';
 import type { MapAreaPoint, Stand, Zone } from '../domain/map/mapTypes';
+import { estandEnSalaVip, salaAdmiteLogrosYPegatina } from '../domain/map/salaVip';
 import { createOrUpdateZone, type ZoneManagementActor } from '../domain/map/manageZone';
 import { SupabaseMapDataSource } from '../sync/supabaseMapDataSource';
 import NotificationCenter from '../components/NotificationCenter';
 import SelectorExpositor from '../components/SelectorExpositor';
 import type { MiembroEvento } from '../domain/eventos/membresia';
 import { puedeGestionarEvento } from '../domain/eventos/permisosEvento';
-import { expositoresDelEvento, resumenReto } from '../domain/retos/expositor';
-import { puedeEditarReto, type RetoStand } from '../domain/retos/reto';
+import { expositoresDelEvento } from '../domain/retos/expositor';
+import { puedeEditarReto, type RetoStand, type TipoReto } from '../domain/retos/reto';
 import { RetoRepository } from '../database/RetoRepository';
 import EditorRetoModal from '../components/retos/EditorRetoModal';
+import RetosDelEstand from '../components/retos/RetosDelEstand';
 import EtiquetaNfcEstand, { EtiquetaNfcEstandNuevo } from '../components/EtiquetaNfcEstand';
 import { EtiquetaEstandRepository } from '../database/EtiquetaEstandRepository';
 import {
@@ -50,6 +52,7 @@ import { useMapData } from '../hooks/useMapData';
 import { useAuth } from '../providers/AuthProvider';
 import { useEventNotifications } from '../providers/NotificationProvider';
 
+import { colores, fuentes } from '../theme';
 interface StandDraft {
   id?: string;
   name: string;
@@ -63,6 +66,10 @@ interface StandDraft {
   logros: BorradorLogroUi[];
   /** Spec 16: UID de la pegatina leída en un estand nuevo; se asigna al guardarlo. */
   etiquetaUid?: string | null;
+  /** Spec 17: id que tendrá un estand nuevo, para que sus retos lo lleven desde el borrador. */
+  nuevoId?: string;
+  /** Spec 17: quiz y juego añadidos a un estand nuevo; se guardan al crearlo. */
+  retosNuevos?: RetoStand[];
 }
 
 interface ZoneDraft {
@@ -137,9 +144,9 @@ export default function MapScreen() {
   const [pendingDelete, setPendingDelete] = useState<PendingMapDelete | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  // Spec 13 (TASK-48): reto del stand abierto en la ficha y editor del reto.
-  const [retoDelStand, setRetoDelStand] = useState<{ standId: string; reto: RetoStand | null } | null>(null);
-  const [editandoReto, setEditandoReto] = useState(false);
+  // Spec 13 (TASK-48) y 17: quiz y juego del stand abierto en la ficha y tipo que se edita.
+  const [retoDelStand, setRetoDelStand] = useState<{ standId: string; retos: RetoStand[] } | null>(null);
+  const [editandoReto, setEditandoReto] = useState<TipoReto | null>(null);
   const [retoVersion, setRetoVersion] = useState(0);
   // Spec 12 (TASK-41): logros configurables del evento.
   const [logrosVersion, setLogrosVersion] = useState(0);
@@ -161,14 +168,31 @@ export default function MapScreen() {
   const standEnFicha = standDraft?.id ? (mapStands.find((stand) => stand.id === standDraft.id) ?? null) : null;
   const standEnFichaId = standEnFicha?.id ?? null;
   const retoEnFicha = retoDelStand && retoDelStand.standId === standEnFichaId ? retoDelStand : null;
+  // Spec 17: en «Nuevo estand» el editor del reto trabaja sobre el borrador, sin SQLite.
+  const nuevoStandId = standDraft && !standDraft.id ? (standDraft.nuevoId ?? null) : null;
+  const borradorReto = useMemo(
+    () =>
+      editandoReto && nuevoStandId
+        ? {
+            standId: nuevoStandId,
+            onCambiar: (reto: RetoStand | null) =>
+              setStandDraft((draft) => {
+                if (!draft) return draft;
+                const otros = (draft.retosNuevos ?? []).filter((r) => r.tipo !== editandoReto);
+                return { ...draft, retosNuevos: reto ? [...otros, reto] : otros };
+              }),
+          }
+        : null,
+    [editandoReto, nuevoStandId],
+  );
 
   useEffect(() => {
     if (!standEnFichaId) return;
     let activo = true;
     new RetoRepository(database)
-      .getRetoDeStand(standEnFichaId)
-      .then((reto) => {
-        if (activo) setRetoDelStand({ standId: standEnFichaId, reto });
+      .getRetosDeStand(standEnFichaId)
+      .then((retos) => {
+        if (activo) setRetoDelStand({ standId: standEnFichaId, retos });
       })
       .catch((lectura: unknown) => console.warn('No se pudo leer el reto del estand.', lectura));
     return () => {
@@ -191,7 +215,15 @@ export default function MapScreen() {
 
   const startNewStand = () => {
     setStandFormError(null);
-    setStandDraft({ name: '', ownerId: null, map_x: null, map_y: null, logros: [] });
+    setStandDraft({
+      name: '',
+      ownerId: null,
+      map_x: null,
+      map_y: null,
+      logros: [],
+      nuevoId: generateUuidV4(),
+      retosNuevos: [],
+    });
     setPlacingStandLocation(false);
   };
 
@@ -223,7 +255,7 @@ export default function MapScreen() {
     try {
       const repository = new MapRepository(database);
       // Los logros se validan antes de guardar nada, para no dejar el stand a medias.
-      const standId = standDraft.id ?? generateUuidV4();
+      const standId = standDraft.id ?? standDraft.nuevoId ?? generateUuidV4();
       const cambiosLogros = calcularCambiosLogros(
         logrosEvento,
         standDraft.logros,
@@ -263,6 +295,14 @@ export default function MapScreen() {
         repository,
       );
       await new LogroEventoRepository(database).guardarCambios(cambiosLogros);
+      // Spec 17: quiz y juego añadidos en «Nuevo estand» (ya validados por el editor).
+      const retosNuevos = standDraft.id ? [] : (standDraft.retosNuevos ?? []);
+      if (retosNuevos.length > 0) {
+        const retos = new RetoRepository(database);
+        for (const reto of retosNuevos) {
+          await retos.guardarReto({ ...reto, standId }, activeEventId, perfil?.id ?? null);
+        }
+      }
       if (etiquetaUid) {
         const asignacion = await guardarEtiquetaEstandNuevo(
           { repositorio: etiquetas, now: systemClock.now, newId: generateUuidV4 },
@@ -332,7 +372,8 @@ export default function MapScreen() {
       const zoneId = zoneDraft.id ?? generateUuidV4();
       const cambiosLogros = calcularCambiosLogros(
         logrosEvento,
-        zoneDraft.logros,
+        // Spec 17: una sala VIP no tiene logros; si pasa a VIP, se quitan los que tuviera.
+        salaAdmiteLogrosYPegatina(zoneDraft.requiredRole) ? zoneDraft.logros : [],
         { tipo: 'SALA', id: zoneId },
         activeEventId,
         generateUuidV4,
@@ -527,24 +568,21 @@ export default function MapScreen() {
               }
               onReintentar={miembrosEvento.recargar}
             />
+            {/* Spec 17: quiz y juego del estand; en uno nuevo se guardan al crearlo. */}
             {standEnFicha ? (
-              <View style={styles.retoFicha}>
-                <Text style={styles.coordinateLabel}>
-                  Reto: {retoEnFicha ? resumenReto(retoEnFicha.reto) : 'cargando…'}
-                </Text>
-                {retoEnFicha && puedeEditarReto(perfil, standEnFicha) ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={retoEnFicha.reto ? 'Editar el reto del estand' : 'Crear el reto del estand'}
-                    onPress={() => setEditandoReto(true)}
-                    style={styles.cancelStandButton}
-                  >
-                    <Text style={styles.cancelStandText}>{retoEnFicha.reto ? 'Editar reto' : 'Crear reto'}</Text>
-                  </Pressable>
-                ) : null}
-              </View>
+              <RetosDelEstand
+                retos={retoEnFicha ? retoEnFicha.retos : null}
+                standName={standEnFicha.name}
+                puedeEditar={puedeEditarReto(perfil, standEnFicha)}
+                onEditar={setEditandoReto}
+              />
             ) : standDraft.id ? null : (
-              <Text style={styles.coordinateLabel}>Guarda el estand para configurar su reto.</Text>
+              <RetosDelEstand
+                retos={standDraft.retosNuevos ?? []}
+                standName={standDraft.name.trim() || 'el estand nuevo'}
+                puedeEditar={staff}
+                onEditar={setEditandoReto}
+              />
             )}
             {/* Spec 16: pegatina NFC que leen los asistentes para sellar (solo quien gestiona); en un
                 estand nuevo se lee aquí y se asigna al guardarlo. */}
@@ -559,10 +597,15 @@ export default function MapScreen() {
                 />
               )
             ) : null}
-            <EditorLogros
-              logros={standDraft.logros}
-              onCambiar={(logros) => setStandDraft((draft) => (draft ? { ...draft, logros } : draft))}
-            />
+            {/* Spec 17: un estand dentro de una sala VIP no tiene logros. */}
+            {estandEnSalaVip(standDraft, mapZones.map((ocupacion) => ocupacion.zone)) ? (
+              <Text style={styles.coordinateLabel}>Los estands de una sala VIP no tienen logros.</Text>
+            ) : (
+              <EditorLogros
+                logros={standDraft.logros}
+                onCambiar={(logros) => setStandDraft((draft) => (draft ? { ...draft, logros } : draft))}
+              />
+            )}
             <Text style={styles.coordinateLabel}>
               Ubicación:{' '}
               {standDraft.map_x === null || standDraft.map_y === null
@@ -751,10 +794,26 @@ export default function MapScreen() {
                 </Pressable>
               </View>
             ))}
-            <EditorLogros
-              logros={zoneDraft.logros}
-              onCambiar={(logros) => setZoneDraft((draft) => (draft ? { ...draft, logros } : draft))}
-            />
+            {salaAdmiteLogrosYPegatina(zoneDraft.requiredRole) ? (
+              <>
+                {/* Spec 17: pegatina NFC de la sala; el asistente la escanea para sus logros. Solo
+                    en una sala ya guardada (la FK local de `nfc_tags.zone_id` exige que exista). */}
+                {staff && activeEventId && zoneDraft.id ? (
+                  <EtiquetaNfcEstand
+                    key={zoneDraft.id}
+                    eventoId={activeEventId}
+                    standId={zoneDraft.id}
+                    tipo="SALA"
+                  />
+                ) : null}
+                <EditorLogros
+                  logros={zoneDraft.logros}
+                  onCambiar={(logros) => setZoneDraft((draft) => (draft ? { ...draft, logros } : draft))}
+                />
+              </>
+            ) : (
+              <Text style={styles.coordinateLabel}>Las salas VIP no tienen logros ni pegatina NFC.</Text>
+            )}
             <View style={styles.standFormActions}>
               <Pressable
                 accessibilityRole="button"
@@ -1079,9 +1138,14 @@ export default function MapScreen() {
         </View>
       </Modal>
       <EditorRetoModal
-        stand={editandoReto ? standEnFicha : null}
-        reto={retoEnFicha?.reto ?? null}
-        onCerrar={() => setEditandoReto(false)}
+        stand={editandoReto && !borradorReto ? standEnFicha : null}
+        tipo={editandoReto ?? 'CUESTIONARIO'}
+        reto={
+          (borradorReto ? standDraft?.retosNuevos : retoEnFicha?.retos)?.find((reto) => reto.tipo === editandoReto) ??
+          null
+        }
+        borrador={borradorReto}
+        onCerrar={() => setEditandoReto(null)}
         onCambiado={() => {
           setRetoVersion((version) => version + 1);
           // Sincroniza el mapa: sube el reto PENDING si hay red.
@@ -1093,7 +1157,7 @@ export default function MapScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#F3F6F4' },
+  safeArea: { flex: 1, backgroundColor: colores.superficieAlta },
   content: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 30 },
   header: {
     flexDirection: 'row',
@@ -1103,148 +1167,148 @@ const styles = StyleSheet.create({
   },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   selectorCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 13,
+    backgroundColor: colores.superficie,
+    borderRadius: 2,
     borderWidth: 1,
-    borderColor: '#7E8E88',
+    borderColor: colores.bordeControl,
     padding: 12,
     marginTop: 10,
     marginBottom: 8,
   },
-  selectorLabel: { color: '#526B63', fontSize: 10, fontWeight: '700' },
+  selectorLabel: { color: colores.textoSuave, fontSize: 10, fontWeight: '700' },
   selectorOptions: { gap: 7, paddingVertical: 8 },
   selectorOption: {
-    borderColor: '#7E8E88',
+    borderColor: colores.bordeControl,
     borderWidth: 1,
-    borderRadius: 9,
+    borderRadius: 2,
     paddingHorizontal: 10,
     paddingVertical: 8,
   },
-  selectedSelectorOption: { backgroundColor: '#E2EFEB', borderColor: '#13695F' },
-  selectorOptionText: { color: '#526B63', fontSize: 11, fontWeight: '600' },
-  selectedSelectorOptionText: { color: '#13695F', fontWeight: '700' },
+  selectedSelectorOption: { backgroundColor: colores.superficieAlta, borderColor: colores.primario },
+  selectorOptionText: { color: colores.textoSuave, fontSize: 11, fontWeight: '600' },
+  selectedSelectorOptionText: { color: colores.primario, fontWeight: '700' },
   managementButtons: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   addStandButton: {
     alignSelf: 'flex-start',
     marginTop: 10,
-    backgroundColor: '#13695F',
-    borderRadius: 8,
+    backgroundColor: colores.primario,
+    borderRadius: 2,
     paddingHorizontal: 11,
     paddingVertical: 8,
   },
-  addStandButtonText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
+  addStandButtonText: { color: colores.sobreNeon, fontSize: 11, fontFamily: fuentes.pixel },
   standForm: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#C9D8D1',
+    backgroundColor: colores.superficie,
+    borderColor: colores.borde,
     borderWidth: 1,
-    borderRadius: 13,
+    borderRadius: 2,
     padding: 13,
     marginBottom: 12,
   },
-  standFormTitle: { color: '#173A35', fontSize: 14, fontWeight: '700', marginBottom: 8 },
+  standFormTitle: { color: colores.texto, fontSize: 14, fontWeight: '700', marginBottom: 8 },
   standInput: {
-    color: '#243E39',
-    backgroundColor: '#FBFDFC',
-    borderColor: '#7E8E88',
+    color: colores.texto,
+    backgroundColor: colores.superficieAlta,
+    borderColor: colores.bordeControl,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 2,
     fontSize: 12,
     marginTop: 7,
     paddingHorizontal: 10,
     paddingVertical: 9,
   },
-  coordinateLabel: { color: '#526B63', fontSize: 11, marginTop: 9 },
+  coordinateLabel: { color: colores.textoSuave, fontSize: 11, marginTop: 9 },
   retoFicha: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 6 },
   standFormActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7, marginTop: 10 },
   locationButton: {
-    backgroundColor: '#FFF0D7',
-    borderRadius: 8,
+    backgroundColor: colores.superficieAlta,
+    borderRadius: 2,
     paddingHorizontal: 10,
     paddingVertical: 9,
   },
-  locationButtonActive: { backgroundColor: '#E89A2C' },
-  locationButtonText: { color: '#704B11', fontSize: 10, fontWeight: '700' },
-  saveStandButton: { backgroundColor: '#13695F', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9 },
-  saveStandText: { color: '#FFFFFF', fontSize: 10, fontWeight: '700' },
+  locationButtonActive: { backgroundColor: colores.aviso },
+  locationButtonText: { color: colores.aviso, fontSize: 10, fontFamily: fuentes.pixel },
+  saveStandButton: { backgroundColor: colores.primario, borderRadius: 2, paddingHorizontal: 12, paddingVertical: 9 },
+  saveStandText: { color: colores.sobreNeon, fontSize: 10, fontWeight: '700' },
   cancelStandButton: { paddingHorizontal: 8, paddingVertical: 9 },
-  cancelStandText: { color: '#526B63', fontSize: 10, fontWeight: '700' },
-  standFormError: { color: '#913C32', fontSize: 11, lineHeight: 16, marginTop: 8 },
-  eyebrow: { color: '#56736D', fontSize: 10, fontWeight: '700', letterSpacing: 0.7 },
-  title: { color: '#173A35', fontSize: 25, fontWeight: '700', marginTop: 4 },
+  cancelStandText: { color: colores.textoSuave, fontSize: 10, fontWeight: '700' },
+  standFormError: { color: colores.peligro, fontSize: 11, lineHeight: 16, marginTop: 8 },
+  eyebrow: { color: colores.textoSuave, fontSize: 10, fontWeight: '700', letterSpacing: 0.7 },
+  title: { color: colores.texto, fontSize: 22, fontFamily: fuentes.pixel, marginTop: 4 },
   bellButton: {
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderColor: '#7E8E88',
+    backgroundColor: colores.superficie,
+    borderColor: colores.bordeControl,
     borderRadius: 18,
     borderWidth: 1,
     height: 38,
     justifyContent: 'center',
     width: 42,
   },
-  bellIcon: { fontSize: 17 },
+  bellIcon: { fontSize: 17, color: colores.texto },
   unreadBadge: {
     position: 'absolute',
     right: -5,
     top: -5,
     minWidth: 17,
     height: 17,
-    borderRadius: 9,
-    backgroundColor: '#C94F43',
+    borderRadius: 2,
+    backgroundColor: colores.peligro,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3,
   },
-  unreadBadgeText: { color: '#FFFFFF', fontSize: 8, fontWeight: '700' },
+  unreadBadgeText: { color: colores.sobreNeon, fontSize: 8, fontWeight: '700' },
   networkBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#E2EFEB',
-    borderRadius: 16,
+    backgroundColor: colores.superficieAlta,
+    borderRadius: 2,
     paddingHorizontal: 8,
     paddingVertical: 7,
   },
-  offlineBadge: { backgroundColor: '#FFF0D7' },
-  networkDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#13695F', marginRight: 5 },
-  offlineDot: { backgroundColor: '#C78219' },
-  networkLabel: { color: '#25635A', fontSize: 10, fontWeight: '600' },
-  offlineLabel: { color: '#825510' },
-  syncLabel: { color: '#5A6A64', fontSize: 11, marginTop: 4, marginBottom: 16 },
+  offlineBadge: { backgroundColor: colores.superficieAlta },
+  networkDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colores.primario, marginRight: 5 },
+  offlineDot: { backgroundColor: colores.aviso },
+  networkLabel: { color: colores.primario, fontSize: 10, fontWeight: '600' },
+  offlineLabel: { color: colores.aviso },
+  syncLabel: { color: colores.textoSuave, fontSize: 11, marginTop: 4, marginBottom: 16 },
   syncButton: {
     alignSelf: 'flex-start',
-    backgroundColor: '#13695F',
-    borderRadius: 9,
+    backgroundColor: colores.primario,
+    borderRadius: 2,
     marginBottom: 12,
     paddingHorizontal: 13,
     paddingVertical: 9,
   },
-  disabledSyncButton: { backgroundColor: '#91A7A0' },
-  syncButtonText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
-  sectionTitle: { color: '#173A35', fontSize: 17, fontWeight: '700' },
-  sectionSubtitle: { color: '#5A6A64', fontSize: 11, marginTop: 3 },
+  disabledSyncButton: { backgroundColor: colores.bordeControl },
+  syncButtonText: { color: colores.sobreNeon, fontSize: 11, fontFamily: fuentes.pixel },
+  sectionTitle: { color: colores.texto, fontSize: 17, fontFamily: fuentes.pixel },
+  sectionSubtitle: { color: colores.textoSuave, fontSize: 11, marginTop: 3 },
   errorCard: {
     borderLeftWidth: 3,
-    borderLeftColor: '#C94F43',
-    backgroundColor: '#FCEBE7',
+    borderLeftColor: colores.peligro,
+    backgroundColor: colores.superficieAlta,
     padding: 12,
     marginTop: 12,
   },
-  errorText: { color: '#7D322B', fontSize: 12 },
+  errorText: { color: colores.peligro, fontSize: 12 },
   retryButton: { alignSelf: 'flex-start', marginTop: 8 },
-  retryText: { color: '#913C32', fontSize: 12, fontWeight: '700' },
+  retryText: { color: colores.peligro, fontSize: 12, fontWeight: '700' },
   syncErrorCard: {
-    backgroundColor: '#FFF0D7',
-    borderLeftColor: '#C78219',
+    backgroundColor: colores.superficieAlta,
+    borderLeftColor: colores.aviso,
     borderLeftWidth: 3,
     marginTop: 8,
     padding: 11,
   },
-  syncErrorText: { color: '#825510', fontSize: 11, lineHeight: 16 },
+  syncErrorText: { color: colores.aviso, fontSize: 11, lineHeight: 16 },
   notificationCard: {
     padding: 15,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    backgroundColor: colores.superficie,
+    borderRadius: 2,
     borderWidth: 1,
-    borderColor: '#7E8E88',
+    borderColor: colores.bordeControl,
     marginTop: 4,
   },
   notificationHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
@@ -1252,40 +1316,40 @@ const styles = StyleSheet.create({
   viewNotificationsButton: {
     paddingHorizontal: 11,
     paddingVertical: 9,
-    borderRadius: 9,
-    backgroundColor: '#E2EFEB',
+    borderRadius: 2,
+    backgroundColor: colores.superficieAlta,
   },
-  viewNotificationsText: { color: '#13695F', fontSize: 11, fontWeight: '700' },
-  permissionEnabled: { color: '#13695F', fontSize: 11, fontWeight: '700', marginTop: 8 },
-  permissionHint: { color: '#5A6A64', fontSize: 10, lineHeight: 15, marginTop: 9 },
-  warningText: { color: '#8B5C13', fontSize: 11, lineHeight: 16, marginTop: 8 },
+  viewNotificationsText: { color: colores.primario, fontSize: 11, fontWeight: '700' },
+  permissionEnabled: { color: colores.primario, fontSize: 11, fontWeight: '700', marginTop: 8 },
+  permissionHint: { color: colores.textoSuave, fontSize: 10, lineHeight: 15, marginTop: 9 },
+  warningText: { color: colores.aviso, fontSize: 11, lineHeight: 16, marginTop: 8 },
   permissionActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   enableButton: {
     alignSelf: 'flex-start',
     paddingHorizontal: 12,
     paddingVertical: 9,
-    borderRadius: 9,
-    backgroundColor: '#13695F',
+    borderRadius: 2,
+    backgroundColor: colores.primario,
   },
-  enableButtonText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
+  enableButtonText: { color: colores.sobreNeon, fontSize: 11, fontFamily: fuentes.pixel },
   settingsButton: {
     paddingHorizontal: 11,
     paddingVertical: 8,
-    borderRadius: 9,
-    borderColor: '#CBD8D2',
+    borderRadius: 2,
+    borderColor: colores.borde,
     borderWidth: 1,
   },
-  settingsButtonText: { color: '#526B63', fontSize: 11, fontWeight: '700' },
+  settingsButtonText: { color: colores.textoSuave, fontSize: 11, fontFamily: fuentes.pixel },
   rationaleBackdrop: {
     flex: 1,
     justifyContent: 'center',
     backgroundColor: 'rgba(13, 35, 31, 0.5)',
     padding: 22,
   },
-  rationaleCard: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 18 },
-  rationaleTitle: { color: '#173A35', fontSize: 18, fontWeight: '700' },
-  rationaleText: { color: '#526B63', fontSize: 13, lineHeight: 20, marginTop: 9 },
+  rationaleCard: { backgroundColor: colores.superficie, borderRadius: 2, padding: 18 },
+  rationaleTitle: { color: colores.texto, fontSize: 18, fontFamily: fuentes.pixel },
+  rationaleText: { color: colores.textoSuave, fontSize: 13, lineHeight: 20, marginTop: 9 },
   rationaleActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 9, marginTop: 18 },
-  cancelButton: { borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9 },
-  cancelButtonText: { color: '#526B63', fontSize: 11, fontWeight: '700' },
+  cancelButton: { borderRadius: 2, paddingHorizontal: 12, paddingVertical: 9 },
+  cancelButtonText: { color: colores.textoSuave, fontSize: 11, fontFamily: fuentes.pixel },
 });

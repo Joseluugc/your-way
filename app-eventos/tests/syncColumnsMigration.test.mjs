@@ -266,10 +266,12 @@ test('[US-06.1] el seed de la demo deja una zona en verde, otra en naranja y otr
   }
 });
 
-test('[US-06.1] el seed tiene etiqueta NFC para cada pulsera, estand y puerta', () => {
+test('[US-06.1] el seed tiene etiqueta NFC para cada pulsera, estand y sala no VIP (Spec 17)', () => {
   const tagged = (type, key) =>
     new Set(DEMO_NFC_TAGS.filter((tag) => tag.type === type).map((tag) => tag[key]));
   assert.ok(DEMO_USERS.every((user) => tagged('USER_WRISTBAND', 'user_id').has(user.id)));
   assert.ok(DEMO_STANDS.every((stand) => tagged('STAND_POINT', 'stand_id').has(stand.id)));
-  assert.ok(DEMO_ZONES.every((zone) => tagged('ZONE_CHECKPOINT', 'zone_id').has(zone.id)));
+  for (const zone of DEMO_ZONES) {
+    assert.equal(tagged('ZONE_CHECKPOINT', 'zone_id').has(zone.id), zone.required_role !== 'VIP', zone.name);
+  }
 });

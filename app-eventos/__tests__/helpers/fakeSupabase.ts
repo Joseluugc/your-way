@@ -364,7 +364,7 @@ export const fakeSupabaseModule = {
     },
     from: (table: string) => {
       if (table === 'stand_ratings' || table === 'event_ratings') return new ValoracionesQuery(table);
-      if (table === 'user_achievements') return new EmptyRowsQuery();
+      if (table === 'user_achievements' || table === 'user_stamps') return new EmptyRowsQuery();
       if (table !== 'eventos') throw new Error(`Tabla no simulada: ${table}`);
       return new QueryBuilder();
     },

@@ -9,6 +9,14 @@
 **Fecha:** 2026-12-04
 **Objetivo:** Que cada stand pueda tener un reto (cuestionario o minijuego) que el asistente debe superar, en como mucho 3 intentos y sin conexión, para conseguir su sello.
 
+> **Modificada por la [Spec 17](17-ajustes-retos-logros-avisos.md) (2026-12-08):**
+> - Un stand tiene cero o un reto **de cada tipo**, y el asistente elige cuál jugar.
+> - El quiz tiene 1 intento y el juego 3. El primer intento bloquea el otro tipo.
+> - El quiz muestra si cada respuesta es correcta.
+> - El sello ya no da XP.
+>
+> Donde este documento diga otra cosa, manda la Spec 17.
+
 ## 1. Descripción Funcional
 
 ### Reto de un stand

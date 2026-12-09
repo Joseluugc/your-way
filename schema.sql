@@ -1128,6 +1128,9 @@ BEGIN
   v_deleted_at := now();
   UPDATE zones SET deleted_at = v_deleted_at WHERE id = p_zone_id;
   UPDATE stands SET zone_id = NULL WHERE zone_id = p_zone_id AND deleted_at IS NULL;
+  -- Spec 17 (0024): libera la pegatina NFC de la sala.
+  UPDATE nfc_tags SET deleted_at = v_deleted_at
+  WHERE type = 'ZONE_CHECKPOINT' AND zone_id = p_zone_id AND deleted_at IS NULL;
   IF to_regclass('public.event_achievements') IS NOT NULL THEN
     EXECUTE
       'UPDATE public.event_achievements
@@ -1285,8 +1288,9 @@ CREATE TABLE public.stand_retos (
        AND preguntas_json IS NULL AND aciertos_minimos IS NULL AND segundos_por_pregunta IS NULL)
   )
 );
-CREATE UNIQUE INDEX stand_retos_stand_key
-  ON public.stand_retos (stand_id) WHERE deleted_at IS NULL;
+-- Un reto activo por estand y tipo (Spec 17, 0023).
+CREATE UNIQUE INDEX stand_retos_stand_tipo_key
+  ON public.stand_retos (stand_id, tipo) WHERE deleted_at IS NULL;
 CREATE INDEX idx_stand_retos_evento ON public.stand_retos (evento_id);
 ALTER TABLE public.stand_retos ENABLE ROW LEVEL SECURITY;
 
@@ -1838,6 +1842,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS nfc_tags_pulsera_por_miembro
 CREATE UNIQUE INDEX IF NOT EXISTS nfc_tags_punto_por_stand
   ON public.nfc_tags (stand_id)
   WHERE type = 'STAND_POINT' AND deleted_at IS NULL;
+-- Una sala, una sola pegatina activa (Spec 17, 0024). Las salas VIP no tienen pegatina.
+CREATE UNIQUE INDEX IF NOT EXISTS nfc_tags_punto_por_zona
+  ON public.nfc_tags (zone_id)
+  WHERE type = 'ZONE_CHECKPOINT' AND deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_nfc_tags_evento_id ON public.nfc_tags (evento_id);
 
 -- ── 2. nfc_tags: triggers ───────────────────────────────────────────────

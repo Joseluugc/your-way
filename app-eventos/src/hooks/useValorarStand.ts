@@ -8,7 +8,7 @@ const ERROR_GENERICO = 'No se pudo guardar la valoración. Inténtalo de nuevo.'
 
 /**
  * Valorar un stand sellado (Spec 14b, US-14b.2). Llama a `submitStandRating`, que guarda la
- * valoración, el XP y la insignia en una transacción y pide la sincronización. Devuelve `true`
+ * valoración y la insignia en una transacción y pide la sincronización. Devuelve `true`
  * si se guardó; si no, deja en `error` el mensaje del `RatingError` o uno genérico.
  */
 export function useValorarStand() {

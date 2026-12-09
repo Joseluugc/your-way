@@ -147,12 +147,16 @@ export const DEMO_RETOS: RetoStand[] = [
 ];
 
 /**
- * Logros de la demo (Spec 12): uno en el estand «Tech Solutions» y otro en la «Zona VIP & Lounge».
- * El Pabellón General y el Backstage son salas informativas, sin logros.
+ * Logros de la demo (Spec 12 y 17): uno por estand y uno por sala, con nombres representativos,
+ * salvo en la «Zona VIP & Lounge»: ni ella ni su estand («Lounge Partners») tienen logros, y la
+ * sala tampoco pegatina (Spec 17 retiró el «Invitado VIP», `d8…02`, que no se reutiliza).
  */
 export const DEMO_LOGROS: EventAchievement[] = [
   { id: uuid('d8', 1), evento_id: DEMO_EVENTO.id, stand_id: uuid('d3', 1), zone_id: null, nombre: 'Primer contacto', descripcion: 'Sella el estand de Tech Solutions.' },
-  { id: uuid('d8', 2), evento_id: DEMO_EVENTO.id, stand_id: null, zone_id: uuid('d2', 2), nombre: 'Invitado VIP', descripcion: 'Entra en la Zona VIP & Lounge.' },
+  { id: uuid('d8', 3), evento_id: DEMO_EVENTO.id, stand_id: uuid('d3', 2), zone_id: null, nombre: 'Mente artificial', descripcion: 'Supera el quiz de AI & Data Lab.' },
+  { id: uuid('d8', 4), evento_id: DEMO_EVENTO.id, stand_id: uuid('d3', 3), zone_id: null, nombre: 'Huella verde', descripcion: 'Sella el estand de Rincón Sostenible.' },
+  { id: uuid('d8', 6), evento_id: DEMO_EVENTO.id, stand_id: null, zone_id: uuid('d2', 1), nombre: 'Explorador del pabellón', descripcion: 'Escanea la pegatina del Pabellón General.' },
+  { id: uuid('d8', 7), evento_id: DEMO_EVENTO.id, stand_id: null, zone_id: uuid('d2', 3), nombre: 'Detrás del telón', descripcion: 'Escanea la pegatina del Backstage Staff.' },
 ];
 
 /** Tramos de premio de la demo (Spec 12, TASK-44): 0 %, 50 % y 100 %. */
@@ -189,7 +193,8 @@ export const DEMO_NFC_TAGS: DemoNfcTag[] = [
     zone_id: null,
     evento_id: DEMO_EVENTO.id,
   })),
-  ...DEMO_ZONES.map((zone, index) => ({
+  // Spec 17: las salas VIP no tienen pegatina.
+  ...DEMO_ZONES.flatMap((zone, index) => (zone.required_role === 'VIP' ? [] : [{
     id: uuid('d4', 201 + index),
     uid: nfcUid('C1', index + 1),
     type: 'ZONE_CHECKPOINT' as const,
@@ -197,7 +202,7 @@ export const DEMO_NFC_TAGS: DemoNfcTag[] = [
     stand_id: null,
     zone_id: zone.id,
     evento_id: DEMO_EVENTO.id,
-  })),
+  }])),
 ];
 
 /**

@@ -7,13 +7,18 @@ import {
   useRef,
   type PropsWithChildren,
 } from 'react';
-import { useSQLiteContext } from 'expo-sqlite';
+import { addDatabaseChangeListener, useSQLiteContext } from 'expo-sqlite';
 import { GamificationRepository } from '../database/GamificationRepository';
 import { RetoRepository } from '../database/RetoRepository';
 import { SqliteRankingProjection } from '../database/SqliteRankingProjection';
 import { getEventos } from '../database/eventQueries';
 import { createEventBus } from '../domain/events/eventBus';
 import type { GamificationEventMap } from '../domain/gamification/events';
+import {
+  anunciarLogrosConseguidos,
+  reconciliarLogrosDeSellos,
+} from '../domain/gamification/logrosConseguidos';
+import { anunciarRecompensas, recompensasDeLogros } from '../domain/gamification/recompensas';
 import type { EventBusPort, EventRating, IRankingProjectionPort } from '../domain/gamification/ports';
 import {
   registerGamificationModule,
@@ -39,7 +44,7 @@ import { useAuth } from './AuthProvider';
 /** Casos de uso expuestos a la UI. Cada historia (US1…US5) añade los suyos. */
 export interface GamificationUseCases {
   /**
-   * Valora un stand sellado: valoración, +25 XP e insignia en una transacción (Spec 14b).
+   * Valora un stand sellado: valoración e insignia en una transacción (Spec 14b).
    * Lanza `RatingError` si no se puede valorar. Al terminar pide la sincronización.
    */
   submitStandRating: (input: SubmitStandRatingInput) => Promise<SubmitStandRatingResult>;
@@ -109,6 +114,60 @@ export function GamificationProvider({ children }: PropsWithChildren) {
       console.warn('No se pudieron cerrar los intentos de reto a medias.', error);
     });
   }, [database]);
+
+  // Spec 17: los logros de estand que faltan a partir de los sellos guardados (un logro creado
+  // después del sello, o que llegó con el mapa después). Al montar, al cambiar de evento y cuando
+  // cambian los logros o los sellos; con un pequeño retraso para no cruzarse con la transacción
+  // del sello y de una en una. Solo para miembros del evento: el ADMIN no sella.
+  const userIdMiembro = perfil && perfil.rol !== 'ADMIN' && perfil.evento ? perfil.id : null;
+  const eventoIdMiembro = userIdMiembro ? (perfil?.evento?.id ?? null) : null;
+  useEffect(() => {
+    if (!userIdMiembro || !eventoIdMiembro) return;
+    const repositorio = new GamificationRepository(database);
+    let activo = true;
+    let enCurso = false;
+    let repetir = false;
+    let temporizador: ReturnType<typeof setTimeout> | null = null;
+
+    const reconciliar = async () => {
+      if (enCurso) {
+        repetir = true;
+        return;
+      }
+      enCurso = true;
+      try {
+        do {
+          repetir = false;
+          const nuevos = await reconciliarLogrosDeSellos(
+            { repository: repositorio, ids: deps.ids },
+            { userId: userIdMiembro, eventoId: eventoIdMiembro, ahora: deps.clock.now().toISOString() },
+          );
+          if (activo && nuevos.length > 0) {
+            anunciarLogrosConseguidos(deps.bus, deps.clock, nuevos);
+            anunciarRecompensas(deps.bus, deps.clock, recompensasDeLogros(nuevos));
+          }
+        } while (activo && repetir);
+      } catch (error: unknown) {
+        console.warn('No se pudieron comprobar los logros de los estands sellados.', error);
+      } finally {
+        enCurso = false;
+      }
+    };
+    const programar = () => {
+      if (temporizador) clearTimeout(temporizador);
+      temporizador = setTimeout(() => void reconciliar(), 300);
+    };
+
+    programar();
+    const subscription = addDatabaseChangeListener(({ tableName }) => {
+      if (tableName === 'user_stamps' || tableName === 'event_achievements') programar();
+    });
+    return () => {
+      activo = false;
+      if (temporizador) clearTimeout(temporizador);
+      subscription.remove();
+    };
+  }, [database, deps, userIdMiembro, eventoIdMiembro]);
 
   const syncGamification = useMemo(
     () =>

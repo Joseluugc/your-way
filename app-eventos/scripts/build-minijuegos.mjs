@@ -18,7 +18,7 @@ const DIRECTORIO_SCRIPT =
 const RAIZ = join(DIRECTORIO_SCRIPT, '..');
 
 /** Juegos incluidos. Cada uno tiene su entrada en `minijuegos/entradas/<id>.ts`. */
-export const JUEGOS = ['serpentina', 'caida'];
+export const JUEGOS = ['serpentina', 'caida', 'bloque-buster', 'gloton', 'invasores', 'rocas'];
 
 export const RUTA_MODULO = join(RAIZ, 'src', 'minijuegos', 'generado', 'juegosHtml.ts');
 
@@ -67,7 +67,7 @@ export async function generarModulo() {
   ];
   for (const id of JUEGOS) {
     const html = plantillaHtml(id, await empaquetar(id));
-    lineas.push(`  ${id}: ${JSON.stringify(html)},`);
+    lineas.push(`  ${/^[a-z]+$/.test(id) ? id : `'${id}'`}: ${JSON.stringify(html)},`);
   }
   lineas.push('};', '');
   return lineas.join('\n');

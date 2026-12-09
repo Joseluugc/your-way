@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
-import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import { obtenerMinijuego, type CodigoTecla, type MinijuegoMeta } from '../../domain/minijuegos/catalogo';
 import {
   acabaDeTerminar,
@@ -16,7 +15,9 @@ import {
 } from '../../domain/minijuegos/mensajes';
 import { JUEGOS_HTML } from '../../minijuegos/generado/juegosHtml';
 import ControlesTactiles from './ControlesTactiles';
+import LienzoMinijuego, { type LienzoMinijuegoHandle } from './LienzoMinijuego';
 
+import { colores, fuentes } from '../../theme';
 export interface ConfiguracionMinijuego {
   /** Entero mayor que 0. Sin valor = sin límite. */
   limiteSegundos?: number;
@@ -39,11 +40,6 @@ export interface MinijuegoRetoProps {
 }
 
 const FONDO = '#0a0a0f';
-
-/** Solo se permite la carga inicial del HTML incluido: nunca se navega a otra URL. */
-function esCargaInicial(peticion: WebViewNavigation): boolean {
-  return peticion.url === 'about:blank' || peticion.url.startsWith('data:');
-}
 
 function formatearTiempo(segundos: number): string {
   const minutos = Math.floor(segundos / 60);
@@ -86,7 +82,7 @@ function Partida({ meta, configuracion, onGameOver, onHud, onListo, onSalir, onR
     { juegoDisponible: true, limiteSegundos: configuracion?.limiteSegundos },
     crearEstadoInicial,
   );
-  const webView = useRef<WebView<object>>(null);
+  const lienzo = useRef<LienzoMinijuegoHandle>(null);
   const estadoPrevio = useRef(estado);
   const onGameOverRef = useRef(onGameOver);
   const onHudRef = useRef(onHud);
@@ -98,8 +94,7 @@ function Partida({ meta, configuracion, onGameOver, onHud, onListo, onSalir, onR
   });
 
   const enviar = useCallback((mensaje: MensajeHaciaJuego) => {
-    const datos = JSON.stringify(serializarMensajeHaciaJuego(mensaje));
-    webView.current?.injectJavaScript(`window.__minijuego&&window.__minijuego.recibir(${datos});true;`);
+    lienzo.current?.enviar(serializarMensajeHaciaJuego(mensaje));
   }, []);
 
   // onGameOver: solo en la transición que fija finalScore.
@@ -138,8 +133,8 @@ function Partida({ meta, configuracion, onGameOver, onHud, onListo, onSalir, onR
     return () => suscripcion.remove();
   }, []);
 
-  const alMensaje = useCallback((evento: WebViewMessageEvent) => {
-    const mensaje = parsearMensajeDesdeJuego(evento.nativeEvent.data);
+  const alMensaje = useCallback((texto: string) => {
+    const mensaje = parsearMensajeDesdeJuego(texto);
     if (!mensaje) return;
     if (mensaje.tipo === 'hud') {
       const { score, lives, level } = mensaje;
@@ -180,32 +175,19 @@ function Partida({ meta, configuracion, onGameOver, onHud, onListo, onSalir, onR
       </View>
 
       <View style={styles.juego}>
-        {/* `WebView<object>`: con el `P = undefined` por defecto, `WebViewProps & undefined`
-            es `never` en TypeScript 6 y no admite ninguna prop. */}
-        <WebView<object>
-          ref={webView}
-          source={{ html: JUEGOS_HTML[meta.id] }}
-          // El filtro real es onShouldStartLoadWithRequest. Con una lista más corta, una URL que
-          // no encajara se abriría fuera de la app.
-          originWhitelist={['*']}
-          onShouldStartLoadWithRequest={esCargaInicial}
-          setSupportMultipleWindows={false}
-          allowFileAccess={false}
-          javaScriptEnabled
-          scrollEnabled={false}
-          bounces={false}
-          overScrollMode="never"
-          onMessage={alMensaje}
+        {/* WebView en el móvil; iframe en web (`LienzoMinijuego.web.tsx`). */}
+        <LienzoMinijuego
+          ref={lienzo}
+          html={JUEGOS_HTML[meta.id]}
+          onMensaje={alMensaje}
           onError={() => dispatch({ tipo: 'error_webview' })}
-          onContentProcessDidTerminate={() => dispatch({ tipo: 'error_webview' })}
-          onRenderProcessGone={() => dispatch({ tipo: 'error_webview' })}
           style={styles.webView}
           testID="minijuego-webview"
         />
 
         {estado.fase === 'cargando' && (
           <Capa>
-            <ActivityIndicator color="#e6e9ff" />
+            <ActivityIndicator color={colores.texto} />
             <Text style={styles.texto}>Cargando el juego…</Text>
           </Capa>
         )}
@@ -262,23 +244,23 @@ const styles = StyleSheet.create({
   contenedor: { flex: 1, backgroundColor: FONDO },
   centrado: { alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   cabecera: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 8 },
-  tituloCabecera: { flex: 1, color: '#e6e9ff', fontSize: 18, fontWeight: '700' },
-  dato: { color: '#e6e9ff', fontSize: 16, fontVariant: ['tabular-nums'] },
+  tituloCabecera: { flex: 1, color: colores.texto, fontSize: 18, fontFamily: fuentes.pixel },
+  dato: { color: colores.texto, fontSize: 16, fontVariant: ['tabular-nums'] },
   juego: { flex: 1 },
   webView: { flex: 1, backgroundColor: FONDO },
   capa: { backgroundColor: 'rgba(10, 10, 15, 0.85)' },
-  titulo: { color: '#e6e9ff', fontSize: 22, fontWeight: '700', textAlign: 'center' },
-  texto: { color: '#e6e9ff', fontSize: 16, textAlign: 'center' },
+  titulo: { color: colores.texto, fontSize: 22, fontFamily: fuentes.pixel, textAlign: 'center' },
+  texto: { color: colores.texto, fontSize: 16, textAlign: 'center' },
   boton: {
     minHeight: 48,
     minWidth: 120,
     paddingHorizontal: 20,
-    borderRadius: 8,
-    backgroundColor: '#00f5ff',
+    borderRadius: 2,
+    backgroundColor: colores.superficieAlta,
     alignItems: 'center',
     justifyContent: 'center',
   },
   botonCompacto: { minWidth: 72, paddingHorizontal: 12 },
   botonPulsado: { opacity: 0.7 },
-  textoBoton: { color: FONDO, fontSize: 16, fontWeight: '700' },
+  textoBoton: { color: FONDO, fontSize: 15, fontFamily: fuentes.pixel },
 });

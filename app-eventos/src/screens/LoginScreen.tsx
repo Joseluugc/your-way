@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,6 +16,8 @@ import { useAuth } from '../providers/AuthProvider';
 
 import { colores, fuentes, tamanos } from '../theme';
 import EntradaAnimada from '../components/ui/EntradaAnimada';
+
+const LOGO = require('../../assets/images/logo.png');
 type Modo = 'entrar' | 'registro';
 
 /**
@@ -73,6 +76,7 @@ export default function LoginScreen() {
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
           {/* Spec 18: logotipo arcade que entra con un muelle. */}
           <EntradaAnimada desde={16}>
+            <Image source={LOGO} style={styles.logo} resizeMode="contain" accessible={false} />
             <Text style={styles.titulo} accessibilityRole="header">
               Your Way
             </Text>
@@ -197,6 +201,7 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colores.superficie },
   flex: { flex: 1 },
   container: { padding: 24, flexGrow: 1, justifyContent: 'center' },
+  logo: { width: 160, height: 160, alignSelf: 'center', marginBottom: 8 },
   titulo: {
     fontSize: tamanos.numero,
     fontFamily: fuentes.display,

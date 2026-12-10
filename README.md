@@ -87,7 +87,7 @@ Arquitectura hexagonal con DDD: la lógica de negocio (`src/domain`) no depende 
 
 ## Base de datos
 
-Mismo modelo en SQLite local y en Supabase; esquema completo en [`schema.sql`](schema.sql) (equivale a aplicar `supabase/migrations/0001` a `0011`).
+Mismo modelo en SQLite local y en Supabase; esquema completo en [`schema.sql`](schema.sql) (equivale a aplicar `supabase/migrations/0001` a `0024`). Los diagramas, con su imagen exportada para la memoria, también están en [`docs/diagramas/entidad-relacion.md`](docs/diagramas/entidad-relacion.md).
 
 ### Núcleo, accesos y autenticación
 
@@ -113,6 +113,10 @@ erDiagram
     stands ||--o{ ratings : "recibe"
     zones ||--o{ nfc_tags : "checkpoint"
     zones ||--o{ access_logs : "registra"
+    eventos ||--o{ notifications : "avisa"
+    users |o--o{ notifications : "recibe"
+    zones |o--o{ notifications : "aforo de la sala"
+    users ||--o{ device_push_tokens : "registra"
 
     users {
         uuid id PK "= auth.uid()"
@@ -173,8 +177,8 @@ erDiagram
         string uid "UID físico; único por evento entre las activas"
         enum type "USER_WRISTBAND | STAND_POINT | ZONE_CHECKPOINT"
         uuid user_id FK "dueño de la pulsera; una activa por evento"
-        uuid stand_id FK
-        uuid zone_id FK
+        uuid stand_id FK "pegatina: una activa por estand (0021)"
+        uuid zone_id FK "pegatina: una activa por sala (0024)"
         uuid evento_id FK "trigger: estand, sala o membresía"
     }
     stamps {
@@ -202,11 +206,28 @@ erDiagram
         uuid user_id FK
         uuid zone_id FK
         enum action "ENTRY | EXIT"
-        timestamp timestamp
+        timestamp timestamp "UTC, sin zona"
+    }
+    notifications {
+        uuid id PK
+        uuid evento_id FK
+        uuid recipient_user_id FK "NULL = aviso general"
+        enum type "ORGANIZATION_NOTICE | SCHEDULE_CHANGE | CAPACITY_ALERT"
+        string title
+        string content
+        uuid related_zone_id FK
+    }
+    device_push_tokens {
+        uuid id PK
+        uuid user_id FK "UK con expo_push_token"
+        string expo_push_token
+        string platform "android | ios | web"
     }
 ```
 
 Autenticación y roles (Spec 08 y 09b): cada cuenta de Supabase Auth tiene su fila en `users` (trigger `handle_new_user`, siempre como `USER`); solo un `ADMIN` puede cambiar `role` (`proteger_role`). El rol en cada evento está en `evento_miembros.rol`: se entra con `codigo` (`ATTENDEE`) o `codigo_staff` (`STAFF`) mediante la RPC `unirse_a_evento`, se sale con `abandonar_evento` y el organizador cierra el evento con `finalizar_evento`. RLS: `eventos`, `stands` y `evento_miembros` solo visibles para el organizador y los miembros activos; sin `INSERT` en `evento_miembros` desde el cliente; el resto de tablas, `SELECT`/`INSERT`/`UPDATE` para `authenticated`. Nunca `DELETE`.
+
+Pegatinas de estands y salas (Spec 16 y 17, `0021` y `0024`): `nfc_tags` guarda también las pegatinas (`STAND_POINT` con `stand_id`, `ZONE_CHECKPOINT` con `zone_id`); los índices únicos parciales `nfc_tags_punto_por_stand` y `nfc_tags_punto_por_zona` permiten una sola activa por estand y por sala, y las salas VIP no tienen pegatina. Accesos (`0022`): la RPC `accesos_de_evento` devuelve las entradas y salidas de todas las puertas con la persona, solo a quien controla las puertas; `access_logs.user_id` no se lee desde la API.
 
 Pulseras y contactos (Spec 15, `0018`): cada miembro vincula su propia pulsera (`nfc_tags` con `user_id = auth.uid()`) en un evento del que es miembro activo; desde la API solo puede liberarla (`deleted_at`), no reasignarla. Los miembros y el organizador leen las etiquetas de su evento; los puntos fijos los gestiona el `STAFF` o el `ADMIN` organizador. Un lead solo lo inserta quien escanea, siendo miembro activo, con un escaneado que también lo es y cuya pulsera (`tag_uid`) era la leída (`lead_valido`); cada uno lee solo sus leads, sin `UPDATE` ni `DELETE`.
 
@@ -378,14 +399,15 @@ erDiagram
 ```
 
 El expositor de un stand es `stands.owner_id`. Editan el reto el `STAFF` del evento, el `ADMIN` organizador y el `EXHIBITOR` dueño del stand (`puede_editar_reto`); lo leen el organizador y los miembros. `reto_intentos` es append-only: cada asistente inserta solo los suyos y los lee él o quien gestiona el evento. Superar el reto lo decide el móvil, sin red: el sello se crea en la misma transacción que el intento `SUPERADO`. Un stand puede tener un quiz y un juego a la vez (Spec 17): el asistente elige uno al sellar y el primer intento bloquea el otro; el quiz tiene 1 intento y el juego 3. El reto sustituye a la Micro-Trivia: `stand_trivia` sigue en el esquema, pero ya no se usa.
+
 ### Solo en local (SQLite, `your-way-v2.db`)
 
 - `sync_status` en `eventos` (`'pending' | 'synced'`), `stands`, `stand_retos`, `event_achievements` y `prize_tiers` (`'PENDING' | 'SYNCED'`); `prize_deliveries` no se guarda en local; `synced` en las tablas de gamificación y en `reto_intentos` (cola de subida).
 - `reto_intentos.en_curso`: el intento se guarda al empezar como `ABANDONADO` y en curso; solo se sube ya cerrado. Al abrir la app, los que quedaron a medias se cierran como `ABANDONADO`.
-- `nfc_tags` y `leads` (Spec 15) no tienen FK a `users`, porque el `users` local no guarda a todos los miembros. La pulsera propia se vincula y se libera sin red: `nfc_tags.sync_status` (`'pending' | 'synced'`) marca lo que falta subir y `nfc_tags.rechazo` guarda por qué el servidor no aceptó una vinculación (`PULSERA_DE_OTRO`, `OTRA_PULSERA_ACTIVA`, `NO_PERMITIDA`). `leads` guarda además los datos de contacto que trae la sincronización (`contacto_nombre`, `contacto_apellidos`, `contacto_empresa`, `contacto_linkedin_url`, `contacto_email`, `contacto_telefono`, `contacto_actualizado_at`). Los índices únicos por evento solo cuentan las filas activas.
+- `nfc_tags` y `leads` (Spec 15) no tienen FK a `users`, porque el `users` local no guarda a todos los miembros. La pulsera propia se vincula y se libera sin red: `nfc_tags.sync_status` (`'pending' | 'synced'`) marca lo que falta subir y `nfc_tags.rechazo` guarda por qué el servidor no aceptó una vinculación o una pegatina (`PULSERA_DE_OTRO`, `OTRA_PULSERA_ACTIVA`, `ESTAND_CON_OTRA_ETIQUETA`, `SALA_CON_OTRA_ETIQUETA`, `ETIQUETA_EN_USO`, `NO_PERMITIDA`). `leads` guarda además los datos de contacto que trae la sincronización (`contacto_nombre`, `contacto_apellidos`, `contacto_empresa`, `contacto_linkedin_url`, `contacto_email`, `contacto_telefono`, `contacto_actualizado_at`). Los índices únicos por evento solo cuentan las filas activas.
 - `users.role` es el rol en el evento y `users.evento_id` el evento del que es miembro (lo rellena la sincronización del mapa desde `evento_miembros`): el Resumen solo cuenta los usuarios, estands, salas, accesos, leads y sellos (`user_stamps`) del evento activo.
-- `local_sync_state` (cursores de bajada), `local_map_metadata` y `cached_notifications`. Los cursores son del dispositivo: al iniciar sesión otra cuenta (`yourway:ultimo-usuario`) se olvidan todos para hacer una bajada completa, sin tocar las filas pendientes.
-- Cachés de gamificación: `ranking_cache` y `faction_score_cache`. La ocupación de zonas se calcula desde `access_logs`; no hay bonos de gamificación por zona.
+- `local_sync_state` (cursores de bajada), `local_map_metadata`, `cached_notifications` y `evento_miembros_resumen_local` (último recuento de miembros, para verlo sin conexión). `notifications` y `device_push_tokens` solo existen en remoto. Los cursores son del dispositivo: al iniciar sesión otra cuenta (`yourway:ultimo-usuario`) se olvidan todos para hacer una bajada completa, sin tocar las filas pendientes.
+- Cachés: `ranking_cache`, `faction_score_cache`, `zone_occupancy_cache` y `flash_mission_alerts`. La ocupación de zonas se calcula desde `access_logs`; no hay bonos de gamificación por zona.
 - Migraciones versionadas con `PRAGMA user_version` en `src/database/initializeDatabase.ts`.
 
 ## Puesta en marcha

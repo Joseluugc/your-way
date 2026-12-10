@@ -82,6 +82,10 @@ BEGIN
       WHERE id IN (p_ana, p_luis, p_pablo, p_carlos);
     -- Lucía, sin pulsera activa.
     UPDATE public.nfc_tags SET deleted_at = now() WHERE id = p_lucia;
+    -- El estand 1 sin pegatina: desde la 0021 solo admite una activa (nfc_tags_punto_por_stand)
+    -- y el seed ya le da una, así que el caso del STAFF chocaría con ella (23505).
+    UPDATE public.nfc_tags SET deleted_at = now()
+      WHERE stand_id = st1 AND type = 'STAND_POINT' AND deleted_at IS NULL;
     DELETE FROM public.leads WHERE scanner_user_id IN (ana, luis, hugo, diego, elena);
     -- Segundo evento con Hugo como miembro (para la unicidad por evento).
     INSERT INTO public.eventos (id, titulo, fecha_inicio, fecha_fin, ubicacion, aforo_global)

@@ -16,9 +16,9 @@ n,caso,esperado,obtenido,ok
 15,DELETE de una pulsera,42501,42501,true
 16,Un ATTENDEE crea un punto de estand,42501,42501,true
 17,El STAFF crea un punto de estand; evento_id lo fija el servidor,OK,OK,true
-18,Un miembro guarda el contacto de otro con su pulsera,OK,42501,false
-19,El mismo contacto otra vez en el evento (otro id),23505,OK,false
-20,Repetir la subida (ON CONFLICT (id) DO NOTHING),OK,42501,false
+18,Un miembro guarda el contacto de otro con su pulsera,OK,OK,true
+19,El mismo contacto otra vez en el evento (otro id),23505,23505,true
+20,Repetir la subida (ON CONFLICT (id) DO NOTHING),OK,OK,true
 21,Crear un lead en nombre de otro (scanner_user_id ajeno),42501,42501,true
 22,Lead con una pulsera que no es del escaneado,42501,42501,true
 23,Lead de alguien que ya no es miembro,42501,42501,true

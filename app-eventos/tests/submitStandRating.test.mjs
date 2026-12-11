@@ -7,7 +7,7 @@ import { submitStandRating } from '../src/domain/gamification/submitStandRating.
 import { FakeClock, RecordingEventBus } from './gamificationFakes.mjs';
 import { createTempDatabase } from './sqliteHarness.mjs';
 
-// Spec 14b, US-14b.2 y US-14b.3: valorar un stand sellado con +25 XP e insignia por niveles.
+// Spec 14b, US-14b.2 y US-14b.3: valorar un stand sellado (sin XP, Spec 17) e insignia por niveles.
 
 // Evento propio sin stands del seed, para controlar el total de stands.
 const EVENTO_ID = 'eeeeeeee-0000-4000-8000-000000000014';
@@ -61,17 +61,13 @@ async function withDatabase({ stands, sellados }, run) {
 
 const count = (sqlite, sql) => sqlite.prepare(sql).get().n;
 
-test('[US-14b.2] guarda la valoración y +25 XP RATING con synced = 0 y publica StandRatingSubmitted', async () => {
+test('[US-14b.2] guarda la valoración sin XP, con synced = 0, y publica StandRatingSubmitted', async () => {
     await withDatabase({ stands: 8, sellados: 1 }, async ({ valorar, bus, sqlite }) => {
         const result = await valorar(1, 5);
 
         const rating = sqlite.prepare('SELECT * FROM stand_ratings').get();
         assert.deepEqual([rating.stand_id, rating.stars, rating.synced], [standId(1), 5, 0]);
-        const xp = sqlite.prepare('SELECT * FROM xp_transactions').get();
-        assert.deepEqual(
-            [xp.source_type, xp.reference_id, xp.final_xp, xp.synced],
-            ['RATING', result.rating.id, 25, 0],
-        );
+        assert.equal(count(sqlite, 'SELECT COUNT(*) AS n FROM xp_transactions'), 0);
         assert.deepEqual(bus.payloadsOf('StandRatingSubmitted'), [{
             v: 1,
             ratingId: result.rating.id,
@@ -93,7 +89,7 @@ test('[US-14b.2] ante un RatingError no se crea ninguna fila ni se publica nada'
         await assert.rejects(valorar(1), (error) => error instanceof RatingError && error.code === 'ALREADY_RATED');
 
         assert.equal(count(sqlite, 'SELECT COUNT(*) AS n FROM stand_ratings'), 1);
-        assert.equal(count(sqlite, 'SELECT COUNT(*) AS n FROM xp_transactions'), 1);
+        assert.equal(count(sqlite, 'SELECT COUNT(*) AS n FROM xp_transactions'), 0);
         assert.equal(bus.payloadsOf('StandRatingSubmitted').length, 1);
     });
 });
@@ -112,8 +108,14 @@ test('[US-14b.3] con 8 stands: bronce en la 2.ª, plata en la 4.ª y oro en la 8
             .all()
             .map((row) => `${row.code}:${row.synced}`);
         assert.deepEqual(codes, ['CRITICO_BRONCE:0', 'CRITICO_ORO:0', 'CRITICO_PLATA:0']);
-        assert.equal(count(sqlite, "SELECT COUNT(*) AS n FROM xp_transactions WHERE source_type <> 'RATING'"), 0);
+        assert.equal(count(sqlite, "SELECT COUNT(*) AS n FROM xp_transactions"), 0);
         assert.equal(bus.payloadsOf('HapticFeedbackRequested').filter((p) => p.kind === 'ACHIEVEMENT_UNLOCKED').length, 3);
+        // [US-17.5] Un aviso flotante por nivel nuevo.
+        assert.deepEqual(bus.payloadsOf('RecompensaConseguida').map((p) => p.detalle), [
+            'Crítico de stands: Bronce',
+            'Crítico de stands: Plata',
+            'Crítico de stands: Oro',
+        ]);
     });
 });
 

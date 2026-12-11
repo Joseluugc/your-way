@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NfcFeedback, NfcReadResult } from '../domain/nfc/nfcFeedback';
 
+import { colores, fuentes } from '../theme';
 interface NfcResultBannerProps {
   feedback: NfcFeedback | null;
   onDismiss?: () => void;
@@ -8,9 +9,9 @@ interface NfcResultBannerProps {
 
 /** Colores con contraste WCAG AA (texto ≥ 4,5:1 sobre su fondo). */
 const TONE: Record<NfcReadResult, { background: string; border: string; text: string }> = {
-  SUCCESS: { background: '#E7F4EC', border: '#23804F', text: '#17532F' },
-  ACCESS_DENIED: { background: '#FBE9E7', border: '#C0392B', text: '#7D2318' },
-  READ_ERROR: { background: '#FDF1E2', border: '#A85F08', text: '#6B3D06' },
+  SUCCESS: { background: colores.superficieAlta, border: colores.primario, text: colores.texto },
+  ACCESS_DENIED: { background: colores.superficieAlta, border: colores.peligro, text: colores.texto },
+  READ_ERROR: { background: colores.superficieAlta, border: colores.aviso, text: colores.aviso },
 };
 
 /**
@@ -67,13 +68,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     borderWidth: 2,
-    borderRadius: 10,
+    borderRadius: 2,
     padding: 14,
   },
   content: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   icon: { fontSize: 26, fontWeight: '800', width: 28, textAlign: 'center' },
   copy: { flex: 1 },
-  title: { fontSize: 16, fontWeight: '700' },
+  title: { fontSize: 16, fontFamily: fuentes.pixel },
   message: { fontSize: 14, marginTop: 2 },
   close: { paddingVertical: 6, paddingHorizontal: 8 },
   closeText: { fontSize: 14, fontWeight: '700' },

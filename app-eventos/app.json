@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "app-eventos",
+    "name": "Your Way",
     "slug": "app-eventos",
     "version": "1.0.0",
     "scheme": "your-way",
@@ -15,7 +15,7 @@
       "package": "com.yourway.appeventos",
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#180E26",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -54,6 +54,17 @@
         "react-native-nfc-manager",
         {
           "nfcPermission": "Your Way usa el NFC para leer las pulseras y los puntos NFC del evento."
+        }
+      ],
+      "expo-font",
+      "expo-asset",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#140B24"
         }
       ]
     ],

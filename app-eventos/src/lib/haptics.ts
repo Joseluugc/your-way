@@ -19,3 +19,12 @@ export async function playHaptic(pattern: HapticPattern): Promise<void> {
     // Sin vibración disponible: no es el único aviso, así que no se interrumpe nada.
   }
 }
+
+/** Toque ligero al pulsar un botón (Spec 18). Sin motor háptico no hace nada. */
+export async function toqueLigero(): Promise<void> {
+  try {
+    await Haptics.selectionAsync();
+  } catch {
+    // Sin vibración disponible: es solo un refuerzo del toque.
+  }
+}

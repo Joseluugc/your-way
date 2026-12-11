@@ -6,22 +6,23 @@ import { vistaContacto, type VistaContacto } from '../domain/b2b/contacto';
 import type { LeadScanTone } from '../domain/b2b/leadScan';
 import { useContactos } from '../hooks/useContactos';
 
+import { colores, fuentes } from '../theme';
 const COLORS = {
-  primary: '#13695F',
-  text: '#1D2B28',
-  muted: '#5A6A64',
-  background: '#F4F7F6',
-  surface: '#FFFFFF',
-  border: '#D6E0DD',
-  danger: '#A3261B',
-  link: '#0A5C99',
+  primary: colores.primario,
+  text: colores.texto,
+  muted: colores.textoSuave,
+  background: colores.superficieAlta,
+  surface: colores.superficie,
+  border: colores.borde,
+  danger: colores.peligro,
+  link: colores.primario,
 };
 
 /** Colores del resultado con contraste WCAG AA (texto ≥ 4,5:1 sobre su fondo). */
 const TONE: Record<LeadScanTone, { background: string; border: string; text: string }> = {
-  success: { background: '#E7F4EC', border: '#23804F', text: '#17532F' },
-  info: { background: '#E8F0FB', border: '#2F5FA7', text: '#1E3F70' },
-  warning: { background: '#FDF1E2', border: '#A85F08', text: '#6B3D06' },
+  success: { background: colores.superficieAlta, border: colores.primario, text: colores.texto },
+  info: { background: colores.superficieAlta, border: colores.primario, text: colores.primario },
+  warning: { background: colores.superficieAlta, border: colores.aviso, text: colores.aviso },
 };
 
 /**
@@ -111,7 +112,7 @@ export default function ContactosScreen() {
           onPress={() => void leerPulsera()}
           style={[styles.primaryButton, leyendo && styles.primaryButtonBusy]}
         >
-          {leyendo ? <ActivityIndicator color="#FFFFFF" /> : null}
+          {leyendo ? <ActivityIndicator color={colores.sobreNeon} /> : null}
           <Text style={styles.primaryButtonText}>
             {leyendo ? 'Acerca el móvil a la pulsera…' : 'Lectura networking'}
           </Text>
@@ -290,12 +291,12 @@ const styles = StyleSheet.create({
     gap: 12,
     backgroundColor: COLORS.background,
   },
-  heading: { fontSize: 24, fontWeight: '700', color: COLORS.text },
+  heading: { fontSize: 22, fontFamily: fuentes.pixel, color: COLORS.text },
   subheading: { fontSize: 18, fontWeight: '700', color: COLORS.text, marginTop: 8 },
   text: { fontSize: 16, color: COLORS.muted, lineHeight: 22 },
   primaryButton: {
     minHeight: 56,
-    borderRadius: 12,
+    borderRadius: 2,
     backgroundColor: COLORS.primary,
     flexDirection: 'row',
     alignItems: 'center',
@@ -304,28 +305,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   primaryButtonBusy: { opacity: 0.85 },
-  primaryButtonText: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
+  primaryButtonText: { color: colores.sobreNeon, fontSize: 15, fontFamily: fuentes.pixel },
   secondaryButton: {
     minHeight: 48,
-    borderRadius: 10,
+    borderRadius: 2,
     borderWidth: 1,
     borderColor: COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
   },
-  secondaryButtonText: { color: COLORS.primary, fontSize: 16, fontWeight: '600' },
-  result: { borderWidth: 2, borderRadius: 14, padding: 16, gap: 16 },
+  secondaryButtonText: { color: COLORS.primary, fontSize: 15, fontFamily: fuentes.pixel },
+  result: { borderWidth: 2, borderRadius: 2, padding: 16, gap: 16 },
   resultCopy: { alignItems: 'center', gap: 6 },
   resultIcon: { fontSize: 40, fontWeight: '700' },
-  resultTitle: { fontSize: 22, fontWeight: '700', textAlign: 'center' },
+  resultTitle: { fontSize: 22, fontFamily: fuentes.pixel, textAlign: 'center' },
   resultMessage: { fontSize: 16, textAlign: 'center', lineHeight: 22 },
   error: { color: COLORS.danger, fontSize: 15 },
   contacto: {
     backgroundColor: COLORS.surface,
     borderColor: COLORS.border,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 2,
     padding: 14,
     gap: 4,
   },
@@ -338,13 +339,13 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderColor: COLORS.border,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 2,
     padding: 16,
     gap: 6,
   },
   vacioTitulo: { fontSize: 16, fontWeight: '600', color: COLORS.text },
   fondoModal: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.45)', justifyContent: 'center', padding: 24 },
-  ficha: { backgroundColor: COLORS.surface, borderRadius: 14, padding: 20, gap: 12 },
+  ficha: { backgroundColor: COLORS.surface, borderRadius: 2, padding: 20, gap: 12 },
   dato: { gap: 2 },
   datoEtiqueta: { fontSize: 13, fontWeight: '600', color: COLORS.muted },
   datoValor: { fontSize: 16, color: COLORS.text },

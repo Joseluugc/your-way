@@ -1,5 +1,6 @@
 import type { AccessLog, MapAreaPoint, Stand, UserRole, Zone } from '../domain/map/mapTypes';
 import { validarAreaSala } from '../domain/map/areaSala';
+import { horaAccesoUtc } from '../domain/b2b/accessLog';
 import type {
   MapRemoteDataSource,
   MapSyncUser,
@@ -614,7 +615,7 @@ function parseAccessLog(value: unknown): AccessLog {
     user_id: typeof value.user_id === 'string' ? value.user_id : null,
     zone_id: value.zone_id,
     action: value.action,
-    timestamp: value.timestamp,
+    timestamp: value.timestamp === null ? null : horaAccesoUtc(value.timestamp),
   };
 }
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { PerfilActivo } from '../../src/domain/auth/authTypes';
 import type { PassportSource } from '../../src/domain/gamification/passportData';
 import type { PassportStamp, StandRating } from '../../src/domain/gamification/types';
@@ -37,12 +37,12 @@ jest.mock('../../src/components/TarjetaMiPulsera', () => () => null);
 jest.mock('../../src/database/PassportRepository', () => ({
   PassportRepository: jest.fn().mockImplementation(() => ({ load: mockLoad })),
 }));
-// Los logros del pie (Spec 12) tienen sus propios tests: aquí, sin logros.
+// La cuadrícula de logros (Spec 17, US-17.6) tiene sus propios tests: aquí, sin logros.
 jest.mock('../../src/hooks/useLogrosPasaporte', () => ({
   useLogrosPasaporte: () => ({ conseguidos: [], pendientes: [] }),
 }));
 
-/** `total` stands: los `sellados` primeros con sello (100 XP) y los `valorados` primeros valorados. */
+/** `total` stands: los `sellados` primeros con sello y los `valorados` primeros valorados. */
 function fuente(total: number, sellados: number, valorados: number): PassportSource {
   const stands = Array.from({ length: total }, (_, i) => ({
     id: `s${i + 1}`,
@@ -73,8 +73,6 @@ function fuente(total: number, sellados: number, valorados: number): PassportSou
     stands,
     stamps,
     ratings,
-    stampXp: new Map(stamps.map((stamp) => [stamp.id, 100])),
-    xpTotal: sellados * 100 + valorados * 25,
     achievementCodes: [],
     tramos: [],
   };
@@ -93,17 +91,21 @@ describe('[US-14b.1] pasaporte con datos reales', () => {
     mockRanking = null;
   });
 
-  it('lee de SQLite el XP y las tarjetas del asistente, sin selector de escenarios', async () => {
+  it('lee de SQLite las tarjetas del asistente, sin XP ni selector de escenarios', async () => {
     mockLoad.mockResolvedValue(fuente(3, 2, 1));
     await render(<PassportScreen />);
 
-    expect(await screen.findByText('225 XP')).toBeTruthy();
+    expect(await screen.findByText('Stand 1')).toBeTruthy();
+    expect(screen.queryByText(/XP/)).toBeNull();
     expect(mockLoad).toHaveBeenCalledWith(ANA, EVENTO);
     expect(screen.getByText('Stand 1')).toBeTruthy();
     expect(screen.getByText('Stand 2')).toBeTruthy();
-    expect(screen.queryByText('Stand 3')).toBeNull();
+    // Spec 17: el estand sin sellar también sale, bloqueado y con su nombre.
+    expect(screen.getByLabelText('Sello 3 de 3, Stand 3, bloqueado')).toBeTruthy();
     expect(screen.getByText('Sin valorar')).toBeTruthy();
     expect(screen.queryByLabelText(/^Escenario /)).toBeNull();
+    // [US-17.6] La sección de logros está siempre, también sin logros.
+    expect(screen.getByText('Este evento aún no tiene logros')).toBeTruthy();
   });
 
   it('[US-14b.3] sin valoraciones la insignia está «Sin nivel»', async () => {
@@ -158,7 +160,7 @@ describe('[US-14b.1] pasaporte con datos reales', () => {
 
     expect(screen.getByText('¿Qué te ha parecido este estand?')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Enviar' })).toBeTruthy();
-    expect(screen.queryByText(/XP ganada/)).toBeNull();
+    expect(screen.queryByText(/Conseguido:/)).toBeNull();
   });
 
   it('[US-14b.2] una tarjeta ya valorada abre la ficha de solo lectura', async () => {
@@ -167,15 +169,15 @@ describe('[US-14b.1] pasaporte con datos reales', () => {
 
     await fireEvent.press(await screen.findByTestId('passport-stamp-s1'));
 
-    expect(screen.getByText(/XP ganada/)).toBeTruthy();
+    expect(screen.getByText(/Conseguido:/)).toBeTruthy();
+    expect(screen.queryByText(/XP/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull();
   });
 
   it('[US-14b.1] tras valorar, la tarjeta y el total se actualizan sin reiniciar la app', async () => {
     mockLoad.mockResolvedValueOnce(fuente(3, 2, 1)).mockResolvedValue(fuente(3, 2, 2));
     await render(<PassportScreen />);
-    expect(await screen.findByText('225 XP')).toBeTruthy();
-    expect(screen.getByText('Sin valorar')).toBeTruthy();
+    expect(await screen.findByText('Sin valorar')).toBeTruthy();
 
     // Una tabla ajena al pasaporte no recarga.
     await act(async () => mockAlCambiar?.({ tableName: 'access_logs' }));
@@ -183,8 +185,7 @@ describe('[US-14b.1] pasaporte con datos reales', () => {
 
     await act(async () => mockAlCambiar?.({ tableName: 'stand_ratings' }));
 
-    expect(await screen.findByText('250 XP')).toBeTruthy();
-    expect(screen.queryByText('Sin valorar')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('Sin valorar')).toBeNull());
     expect(mockLoad).toHaveBeenCalledTimes(2);
   });
 

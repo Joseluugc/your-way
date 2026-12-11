@@ -114,7 +114,7 @@ test('con SQLite real: el simulador lista pulseras, estands y puertas con su nom
     );
     assert.ok(options.some((option) => option.label === 'Ana Gómez'));
     assert.ok(options.some((option) => option.label === 'Tech Solutions'));
-    assert.ok(options.some((option) => option.label === 'Zona VIP & Lounge'));
+    assert.ok(options.some((option) => option.label === 'Pabellón General'));
   } finally {
     temp.cleanup();
   }

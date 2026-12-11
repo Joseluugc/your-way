@@ -148,7 +148,7 @@ test('[US-13.2] baja los retos remotos sin pisar los PENDING locales', async () 
 
     assert.equal(estado(sqlite, RETO_1).puntuacion_minima, 50);
     assert.deepEqual(estado(sqlite, RETO_2), { sync_status: 'SYNCED', deleted_at: null, puntuacion_minima: 30 });
-    assert.deepEqual((await retos.getRetoDeStand(STAND_B)).puntuacionMinima, 30);
+    assert.deepEqual((await retos.getRetosDeStand(STAND_B)).map((reto) => reto.puntuacionMinima), [30]);
   });
 });
 
@@ -175,5 +175,27 @@ test('[US-13.2] si el servidor no tiene stand_retos, los retos locales no se toc
     await syncMapAndOccupancy(mapa, new FuenteRemota(undefined), true, undefined, EVENTO);
 
     assert.deepEqual(estado(sqlite, RETO_1), { sync_status: 'SYNCED', deleted_at: null, puntuacion_minima: 50 });
+  });
+});
+
+test('[US-17.1] baja un quiz y un juego del mismo estand; un segundo juego se omite', async () => {
+  await conBd(async ({ sqlite, mapa, retos }) => {
+    const quiz = {
+      id: RETO_2,
+      standId: STAND_A,
+      tipo: 'CUESTIONARIO',
+      preguntas: [{ enunciado: '¿Sí?', opciones: ['Sí', 'No'], correcta: 0 }],
+      aciertosMinimos: 1,
+      segundosPorPregunta: null,
+    };
+    const fuente = new FuenteRemota([
+      remoto(minijuego(RETO_1, STAND_A)),
+      remoto(quiz),
+      remoto(minijuego(RETO_3, STAND_A, 20)),
+    ]);
+    await syncMapAndOccupancy(mapa, fuente, true, undefined, EVENTO);
+
+    assert.deepEqual((await retos.getRetosDeStand(STAND_A)).map((reto) => reto.id).sort(), [RETO_1, RETO_2]);
+    assert.deepEqual(estado(sqlite, RETO_3), {});
   });
 });

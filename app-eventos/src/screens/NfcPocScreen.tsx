@@ -6,16 +6,17 @@ import type { NfcWriteFailureReason } from '../domain/nfc/nfcReader';
 import { buscarRegistroPulsera } from '../domain/nfc/pulseraNdef';
 import { useNfcPoc, type NfcPocWriteOutcome } from '../hooks/useNfcPoc';
 
+import { colores, fuentes } from '../theme';
 const COLORS = {
-  primary: '#167B71',
-  text: '#1D2B28',
-  muted: '#71827D',
-  border: '#D6E0DD',
-  surface: '#FFFFFF',
-  background: '#F4F7F6',
-  success: '#1E7B3A',
-  warning: '#9A5B00',
-  danger: '#B3261E',
+  primary: colores.primario,
+  text: colores.texto,
+  muted: colores.textoSuave,
+  border: colores.borde,
+  surface: colores.superficie,
+  background: colores.superficieAlta,
+  success: colores.exito,
+  warning: colores.aviso,
+  danger: colores.peligro,
 };
 
 function describeTag(tag: ResolvedNfcTag): string {
@@ -254,11 +255,11 @@ export default function NfcPocScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: COLORS.background },
   content: { padding: 16, gap: 12 },
-  title: { fontSize: 24, fontWeight: '700', color: COLORS.text },
+  title: { fontSize: 22, fontFamily: fuentes.pixel, color: COLORS.text },
   subtitle: { fontSize: 15, color: COLORS.muted },
   card: {
     backgroundColor: COLORS.surface,
-    borderRadius: 12,
+    borderRadius: 2,
     borderWidth: 1,
     borderColor: COLORS.border,
     padding: 16,
@@ -272,15 +273,15 @@ const styles = StyleSheet.create({
   detailLine: { fontSize: 13, color: COLORS.text, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
   primaryButton: {
     backgroundColor: COLORS.primary,
-    borderRadius: 12,
+    borderRadius: 2,
     minHeight: 52,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primaryButtonText: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
+  primaryButtonText: { color: colores.sobreNeon, fontSize: 15, fontFamily: fuentes.pixel },
   buttonDisabled: { opacity: 0.4 },
   secondaryButton: {
-    borderRadius: 10,
+    borderRadius: 2,
     borderWidth: 1,
     borderColor: COLORS.primary,
     minHeight: 44,
@@ -288,10 +289,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 12,
   },
-  secondaryButtonText: { color: COLORS.primary, fontSize: 15, fontWeight: '600' },
+  secondaryButtonText: { color: COLORS.primary, fontSize: 15, fontFamily: fuentes.pixel },
   historyItem: {
     backgroundColor: COLORS.surface,
-    borderRadius: 10,
+    borderRadius: 2,
     borderWidth: 1,
     borderColor: COLORS.border,
     padding: 12,

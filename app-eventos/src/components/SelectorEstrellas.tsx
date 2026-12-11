@@ -1,6 +1,7 @@
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { EstrellasValoracion } from '../domain/gamification/passportView';
 
+import { colores } from '../theme';
 interface SelectorEstrellasProps {
   valor: EstrellasValoracion | null;
   onCambiar: (estrellas: EstrellasValoracion) => void;
@@ -58,7 +59,7 @@ const styles = StyleSheet.create({
   fila: { flexDirection: 'row', gap: 4 },
   estrella: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   icono: { fontSize: 32 },
-  llena: { color: '#A16207' },
-  vacia: { color: '#5A6A64' },
-  nota: { fontSize: 16, color: '#173A35', fontWeight: '600' },
+  llena: { color: colores.aviso },
+  vacia: { color: colores.textoSuave },
+  nota: { fontSize: 16, color: colores.texto, fontWeight: '600' },
 });

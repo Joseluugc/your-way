@@ -4,6 +4,8 @@
 **Rama:** `Samu`
 **Issue:** TASK-10 · Prioridad Media · 3 puntos
 **Estado:** 📝 Aprobado
+
+> **Nota (Spec 17, 2026-12-08):** el sello, el reto y las valoraciones ya no dan XP, y la app no muestra XP. Se mantienen el ranking de stands y la insignia «Crítico de stands».
 **Depende de:** Spec 04 (gamificación y pasaporte) y Spec 08 (pestaña `pasaporte` por rol)
 **Desbloquea:** T030, T031 y T045 de `specs/004-gamification-passport/tasks.md` (conexión con datos reales y NFC)
 **Fecha:** 2026-11-27

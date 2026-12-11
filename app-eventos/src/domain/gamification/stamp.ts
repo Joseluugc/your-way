@@ -2,7 +2,7 @@
  * Sello de un estand (Spec 04, US-04.1; TASK-22). Lógica pura, sin React Native ni Expo.
  *
  * El primer escaneo de un estand crea un sello por asistente y estand (`UNIQUE (user_id,
- * stand_id)` en `user_stamps`) y suma +100 XP (`STAMP`). Escanearlo otra vez no crea nada.
+ * stand_id)` en `user_stamps`). Escanearlo otra vez no crea nada. El sello no da XP (Spec 17).
  *
  * La Micro-Trivia de la US-04.1 está sustituida por el reto del stand (Spec 13, US-13.5): el sello
  * ya no consulta `stand_trivia` y siempre guarda `trivia_result = 'SKIPPED'`.
@@ -16,8 +16,7 @@ import type {
 } from './ports.ts';
 import { desbloquearLogros } from './logrosConseguidos.ts';
 import type { EventAchievement } from './logrosEvento.ts';
-import type { IsoDateTime, PassportStamp, UUID, XpTransaction } from './types.ts';
-import { BASE_XP, createXpTransaction } from './xpLedger.ts';
+import type { IsoDateTime, PassportStamp, UUID } from './types.ts';
 
 export type StampDecision = 'STAND_UNAVAILABLE' | 'ALREADY_STAMPED' | 'NEW_STAMP';
 
@@ -33,7 +32,6 @@ export type StampStandResult =
       kind: 'NEW_STAMP';
       stand: StampedStand;
       stamp: PassportStamp;
-      xp: XpTransaction;
       logros: EventAchievement[];
     }
   | { kind: 'ALREADY_STAMPED'; stand: StampedStand; stamp: PassportStamp }
@@ -110,7 +108,7 @@ export function createStamp(input: {
 }
 
 /**
- * Sella un estand: en una sola transacción guarda el sello, su transacción `STAMP` y los logros
+ * Sella un estand: en una sola transacción guarda el sello y los logros
  * del estand (Spec 12), todo con `synced = 0`. Si ya estaba sellado devuelve el sello existente sin escribir nada.
  */
 export async function stampStand(
@@ -149,26 +147,13 @@ export async function sellarDentroDeTransaccion(
     eventoId: input.eventoId,
     scannedAt,
   });
-  const faction = await repository.getAttendeeFaction(input.userId, input.eventoId);
-  const xp = createXpTransaction({
-    id: ids.uuid(),
-    userId: input.userId,
-    factionId: faction?.faction_id ?? null,
-    eventoId: input.eventoId,
-    sourceType: 'STAMP',
-    referenceId: stamp.id,
-    baseXp: BASE_XP.STAMP,
-    multiplier: stamp.applied_multiplier,
-    createdAt: scannedAt,
-  });
 
   await repository.insertStamp(stamp);
-  await repository.insertXpTransaction(xp);
   const logros = await desbloquearLogros(
     { repository, ids },
     { userId: input.userId, origen: { tipo: 'STAND', id: stand.id }, unlockedAt: scannedAt },
   );
-  return { kind: 'NEW_STAMP', stand: stampedStand, stamp, xp, logros };
+  return { kind: 'NEW_STAMP', stand: stampedStand, stamp, logros };
 }
 
 /**

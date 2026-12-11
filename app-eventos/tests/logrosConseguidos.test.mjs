@@ -10,10 +10,11 @@ import {
   runMigrations,
 } from '../src/database/initializeDatabase.ts';
 import { createEventBus } from '../src/domain/events/eventBus.ts';
-import { logrosDelPasaporte } from '../src/domain/gamification/logrosConseguidos.ts';
+import { logrosDelPasaporte, reconciliarLogrosDeSellos } from '../src/domain/gamification/logrosConseguidos.ts';
 import { registerGamificationModule } from '../src/domain/gamification/registerGamificationModule.ts';
 import { stampStand } from '../src/domain/gamification/stamp.ts';
 import { createSyncGamification } from '../src/domain/gamification/syncGamification.ts';
+import { estandEnSalaVip } from '../src/domain/map/salaVip.ts';
 import { describeStampScan } from '../src/domain/nfc/stampScan.ts';
 import { FakeClock, InMemoryRemote, SequentialIds } from './gamificationFakes.mjs';
 import { createTempDatabase } from './sqliteHarness.mjs';
@@ -108,11 +109,10 @@ test('[US-12.5] al sellar un stand con dos logros se consiguen los dos, sin XP',
       { achievement_id: logroId(1), code: null, evento_id: EVENTO, synced: 0 },
       { achievement_id: logroId(2), code: null, evento_id: EVENTO, synced: 0 },
     ]);
-    // Solo la transacción STAMP: los logros no dan XP.
-    const xp = sqlite.prepare('SELECT source_type FROM xp_transactions WHERE user_id = ?').all(ANA);
-    assert.deepEqual(xp.map((fila) => fila.source_type), ['STAMP']);
+    // Ni el sello ni los logros dan XP (Spec 17).
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM xp_transactions').get().n, 0);
 
-    const vista = describeStampScan({ kind: 'NEW_STAMP', stand: resultado.stand, xp: 100, logros: resultado.logros });
+    const vista = describeStampScan({ kind: 'NEW_STAMP', stand: resultado.stand, logros: resultado.logros });
     assert.match(vista.message, /Logros conseguidos: Curioso, Visitante\./);
   });
 });
@@ -182,11 +182,11 @@ test('[US-12.5] los logros de una sala borrada no se consiguen', async () => {
   });
 });
 
-test('[US-12.5] el pasaporte lista los conseguidos (aunque se quiten) y los pendientes', async () => {
+test('[US-12.5] el pasaporte lista los conseguidos vigentes y los pendientes (Spec 17)', async () => {
   await withSeededDatabase(async ({ database, sqlite }) => {
     const sellos = new StampRepository(database, new SequentialIds('a4200000'), new FakeClock(NOW));
     await sellos.stampStand({ userId: ANA, standId: STAND.id, eventoId: EVENTO });
-    // Quitar un logro ya conseguido no lo retira.
+    // Spec 17: un logro quitado deja de verse aunque ya se tuviera.
     sqlite.prepare('UPDATE event_achievements SET deleted_at = ? WHERE id = ?').run(NOW, logroId(2));
 
     const repositorio = new LogroEventoRepository(database);
@@ -194,8 +194,70 @@ test('[US-12.5] el pasaporte lista los conseguidos (aunque se quiten) y los pend
       await repositorio.getLogrosDeEvento(EVENTO),
       await repositorio.getLogrosConseguidos(ANA, EVENTO),
     );
-    assert.deepEqual(vista.conseguidos.map((logro) => logro.nombre).sort(), ['Curioso', 'Visitante']);
+    assert.deepEqual(vista.conseguidos.map((logro) => logro.nombre), ['Visitante']);
     assert.deepEqual(vista.pendientes.map((logro) => logro.nombre).sort(), ['Explorador', 'Sostenible']);
+  });
+});
+
+test('[Spec 17] los logros de una sala VIP no salen ni como conseguidos ni como pendientes', async () => {
+  await withSeededDatabase(async ({ database, sqlite }) => {
+    const vip = DEMO_ZONES.find((zona) => zona.required_role === 'VIP');
+    assert.ok(vip);
+    sqlite
+      .prepare(
+        `INSERT INTO event_achievements (id, evento_id, stand_id, zone_id, nombre, descripcion, updated_at)
+         VALUES (?, ?, NULL, ?, 'Lounge', NULL, ?)`,
+      )
+      .run(logroId(6), EVENTO, vip.id, NOW);
+    sqlite
+      .prepare(
+        `INSERT INTO user_achievements (id, user_id, evento_id, code, achievement_id, unlocked_at, synced)
+         VALUES ('a4200000-0000-4000-8000-000000000099', ?, ?, NULL, ?, ?, 1)`,
+      )
+      .run(ANA, EVENTO, logroId(6), NOW);
+
+    const repositorio = new LogroEventoRepository(database);
+    const vista = logrosDelPasaporte(
+      await repositorio.getLogrosDeEvento(EVENTO),
+      await repositorio.getLogrosConseguidos(ANA, EVENTO),
+    );
+    const nombres = [...vista.conseguidos, ...vista.pendientes].map((logro) => logro.nombre);
+    assert.ok(!nombres.includes('Lounge'));
+    const deSala = await new GamificationRepository(database).listLogrosActivosDeOrigen({ tipo: 'SALA', id: vip.id });
+    assert.deepEqual(deSala, []);
+  });
+});
+
+test('[Spec 17] los logros de un estand dentro de una sala VIP tampoco salen ni se consiguen', async () => {
+  await withSeededDatabase(async ({ database, sqlite }) => {
+    const vip = DEMO_ZONES.find((zona) => zona.required_role === 'VIP');
+    const estandVip = DEMO_STANDS.find((estand) => estand.zone_id === vip.id);
+    assert.ok(estandVip);
+    sqlite
+      .prepare(
+        `INSERT INTO event_achievements (id, evento_id, stand_id, zone_id, nombre, descripcion, updated_at)
+         VALUES (?, ?, ?, NULL, 'Lounge A', NULL, ?)`,
+      )
+      .run(logroId(7), EVENTO, estandVip.id, NOW);
+    sqlite
+      .prepare(
+        `INSERT INTO user_achievements (id, user_id, evento_id, code, achievement_id, unlocked_at, synced)
+         VALUES ('a4200000-0000-4000-8000-000000000098', ?, ?, NULL, ?, ?, 1)`,
+      )
+      .run(ANA, EVENTO, logroId(7), NOW);
+
+    const repositorio = new LogroEventoRepository(database);
+    const vista = logrosDelPasaporte(
+      await repositorio.getLogrosDeEvento(EVENTO),
+      await repositorio.getLogrosConseguidos(ANA, EVENTO),
+    );
+    const nombres = [...vista.conseguidos, ...vista.pendientes].map((logro) => logro.nombre);
+    assert.ok(!nombres.includes('Lounge A'));
+    const delEstand = await new GamificationRepository(database).listLogrosActivosDeOrigen({
+      tipo: 'STAND',
+      id: estandVip.id,
+    });
+    assert.deepEqual(delEstand, []);
   });
 });
 
@@ -303,4 +365,92 @@ test('[US-12.5] la migración nº 21 conserva las insignias y admite logros conf
   } finally {
     temp.cleanup();
   }
+});
+
+// Spec 17: logros de estand que faltan a partir de los sellos ya guardados.
+
+let selloN = 0;
+const sellar = (sqlite, standId, userId = ANA) =>
+  sqlite
+    .prepare(
+      `INSERT INTO user_stamps (id, user_id, stand_id, evento_id, scanned_at, applied_multiplier, trivia_result, synced)
+       VALUES (?, ?, ?, ?, ?, 1.0, 'SKIPPED', 1)`,
+    )
+    .run(`f7000000-0000-4000-8000-${String(++selloN).padStart(12, '0')}`, userId, standId, EVENTO, NOW);
+
+const reconciliar = (database, ids = new SequentialIds('f8000000')) =>
+  reconciliarLogrosDeSellos(
+    { repository: new GamificationRepository(database), ids },
+    { userId: ANA, eventoId: EVENTO, ahora: NOW },
+  );
+
+test('[Spec 17] un logro creado después del sello se consigue al reconciliar', async () => {
+  await withSeededDatabase(async ({ database, sqlite }) => {
+    sellar(sqlite, STAND.id);
+    const nuevos = await reconciliar(database);
+    assert.deepEqual(nuevos.map((logro) => logro.nombre).sort(), ['Curioso', 'Visitante']);
+    assert.deepEqual(
+      conseguidos(sqlite).map((fila) => fila.achievement_id),
+      [logroId(1), logroId(2)],
+    );
+  });
+});
+
+test('[Spec 17] reconciliar dos veces no repite logros', async () => {
+  await withSeededDatabase(async ({ database, sqlite }) => {
+    sellar(sqlite, STAND.id);
+    await reconciliar(database);
+    const segunda = await reconciliar(database, new SequentialIds('f9000000'));
+    assert.deepEqual(segunda, []);
+    assert.equal(conseguidos(sqlite).length, 2);
+  });
+});
+
+test('[Spec 17] no da logros borrados, de salas ni de estands sin sellar', async () => {
+  await withSeededDatabase(async ({ database, sqlite }) => {
+    sellar(sqlite, STAND.id);
+    const nuevos = await reconciliar(database);
+    const ids = nuevos.map((logro) => logro.id);
+    assert.ok(!ids.includes(logroId(3)), 'logro borrado');
+    assert.ok(!ids.includes(logroId(4)), 'logro de sala');
+    assert.ok(!ids.includes(logroId(5)), 'estand sin sellar');
+  });
+});
+
+test('[Spec 17] no da logros de los sellos de otra persona', async () => {
+  await withSeededDatabase(async ({ database, sqlite }) => {
+    sellar(sqlite, STAND.id, DEMO_USERS[1].id);
+    assert.deepEqual(await reconciliar(database), []);
+  });
+});
+
+test('[Spec 17] sincronizar baja los sellos propios del servidor sin duplicar los locales', async () => {
+  await withSeededDatabase(async ({ database, sqlite }) => {
+    const remote = new InMemoryRemote();
+    await remote.uploadUserStamps([
+      { id: 'f6000000-0000-4000-8000-000000000001', user_id: ANA, stand_id: STAND.id, evento_id: EVENTO, scanned_at: NOW },
+      { id: 'f6000000-0000-4000-8000-000000000002', user_id: ANA, stand_id: OTRO_STAND.id, evento_id: EVENTO, scanned_at: NOW },
+    ]);
+    // Sello local del mismo estand con otro id: no se duplica.
+    sellar(sqlite, OTRO_STAND.id);
+    const sync = createSyncGamification({
+      repository: new GamificationRepository(database),
+      remote,
+      clock: new FakeClock(NOW),
+      ensureSession: async () => true,
+    });
+    await sync({ eventoId: EVENTO, esOrganizador: false, userId: ANA, rolEvento: 'ATTENDEE' });
+    const filas = sqlite.prepare('SELECT stand_id FROM user_stamps WHERE user_id = ? ORDER BY stand_id').all(ANA);
+    assert.deepEqual(filas.map((fila) => fila.stand_id).sort(), [OTRO_STAND.id, STAND.id].sort());
+  });
+});
+
+test('[Spec 17] estandEnSalaVip calcula la sala del estand por su posición', () => {
+  const salas = DEMO_ZONES.map((zona) => ({ ...zona, evento_id: EVENTO, deleted_at: null }));
+  for (const estand of DEMO_STANDS) {
+    const vip = salas.find((sala) => sala.id === estand.zone_id)?.required_role === 'VIP';
+    assert.equal(estandEnSalaVip(estand, salas), vip, estand.name);
+  }
+  assert.equal(estandEnSalaVip({ map_x: null, map_y: null }, salas), false);
+  assert.equal(estandEnSalaVip({ map_x: 50, map_y: 50 }, []), false);
 });

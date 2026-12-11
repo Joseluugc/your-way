@@ -3,6 +3,7 @@ import { fechaComentario } from '../domain/gamification/resumenValoracionEvento'
 import { formatearMedia, textoActualizacion, textoValoraciones } from '../domain/gamification/rankingView';
 import type { ValoracionesDelEventoData } from '../hooks/useValoracionesDelEvento';
 
+import { colores } from '../theme';
 /**
  * Cuerpo de «Valoración del evento» en el Resumen (Spec 14b, US-14b.6), solo para el `ADMIN`
  * organizador: media con un decimal, número de valoraciones y comentarios del más reciente al más
@@ -55,21 +56,21 @@ export default function ValoracionEventoResumen({ datos }: { datos: Valoraciones
 
 const styles = StyleSheet.create({
   superficie: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
+    backgroundColor: colores.superficie,
+    borderRadius: 2,
     borderWidth: 1,
-    borderColor: '#D9E2DE',
+    borderColor: colores.borde,
     padding: 14,
     gap: 10,
   },
   cifras: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
-  media: { fontSize: 28, fontWeight: '800', color: '#875710' },
-  deCinco: { fontSize: 15, color: '#304A44' },
-  total: { fontSize: 15, color: '#304A44', marginLeft: 'auto' },
-  comentario: { borderTopWidth: 1, borderTopColor: '#D9E2DE', paddingTop: 10, gap: 4 },
-  estrellas: { fontSize: 14, fontWeight: '700', color: '#173A35' },
-  texto: { fontSize: 15, color: '#173A35' },
-  fecha: { fontSize: 13, color: '#5A6A64' },
-  vacio: { fontSize: 15, color: '#304A44' },
-  actualizado: { fontSize: 13, color: '#5A6A64' },
+  media: { fontSize: 28, fontWeight: '800', color: colores.aviso },
+  deCinco: { fontSize: 15, color: colores.textoSuave },
+  total: { fontSize: 15, color: colores.textoSuave, marginLeft: 'auto' },
+  comentario: { borderTopWidth: 1, borderTopColor: colores.borde, paddingTop: 10, gap: 4 },
+  estrellas: { fontSize: 14, fontWeight: '700', color: colores.texto },
+  texto: { fontSize: 15, color: colores.texto },
+  fecha: { fontSize: 13, color: colores.textoSuave },
+  vacio: { fontSize: 15, color: colores.textoSuave },
+  actualizado: { fontSize: 13, color: colores.textoSuave },
 });

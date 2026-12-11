@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CODIGOS_TECLA, MINIJUEGOS, esCodigoTecla, obtenerMinijuego } from '../src/domain/minijuegos/catalogo.ts';
 
-test('el catálogo incluye serpentina y caída con ids únicos', () => {
+test('el catálogo incluye los seis juegos de arcade-vault con ids únicos', () => {
   const ids = MINIJUEGOS.map((juego) => juego.id);
-  assert.deepEqual([...ids].sort(), ['caida', 'serpentina']);
+  assert.deepEqual([...ids].sort(), ['bloque-buster', 'caida', 'gloton', 'invasores', 'rocas', 'serpentina']);
   assert.equal(new Set(ids).size, ids.length);
 });
 
@@ -48,7 +48,7 @@ test('caída mapea mover, bajar, rotar y soltar a las teclas que espera el juego
 });
 
 test('obtenerMinijuego devuelve null con un id desconocido', () => {
-  assert.equal(obtenerMinijuego('gloton'), null);
+  assert.equal(obtenerMinijuego('ranaria'), null);
   assert.equal(obtenerMinijuego(''), null);
   assert.equal(obtenerMinijuego('serpentina')?.id, 'serpentina');
 });
@@ -57,4 +57,12 @@ test('esCodigoTecla solo acepta las teclas del catálogo', () => {
   for (const code of CODIGOS_TECLA) assert.ok(esCodigoTecla(code));
   assert.equal(esCodigoTecla('KeyX'), false);
   assert.equal(esCodigoTecla(42), false);
+});
+
+test('los juegos nuevos tienen los controles que usan', () => {
+  const teclas = (id) => obtenerMinijuego(id).controles.map((control) => control.tecla).sort();
+  assert.deepEqual(teclas('bloque-buster'), ['ArrowLeft', 'ArrowRight', 'Space']);
+  assert.deepEqual(teclas('gloton'), ['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp']);
+  assert.deepEqual(teclas('invasores'), ['ArrowLeft', 'ArrowRight', 'Space']);
+  assert.deepEqual(teclas('rocas'), ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'Space']);
 });

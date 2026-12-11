@@ -98,17 +98,24 @@ export interface PreviousAccessLog {
   timestamp: string | null;
 }
 
-// SQLite guarda CURRENT_TIMESTAMP como "YYYY-MM-DD HH:MM:SS" (UTC) y nosotros
-// ISO 8601: como texto no se ordenan bien, así que se comparan instantes.
+/**
+ * Hora de un registro de acceso en ISO 8601 con zona. SQLite guarda CURRENT_TIMESTAMP como
+ * "YYYY-MM-DD HH:MM:SS" y la columna remota `access_logs.timestamp` no lleva zona; las dos están
+ * en UTC. Sin esto, `Date.parse` leería la hora como local. Las horas con zona no cambian.
+ */
+export function horaAccesoUtc(timestamp: string): string {
+  return /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(timestamp)
+    ? `${timestamp.replace(' ', 'T')}Z`
+    : timestamp;
+}
+
+// Como texto no se ordenan bien, así que se comparan instantes.
 // Las horas ausentes o inválidas van al final.
 function timestampValue(timestamp: string | null): number {
   if (!timestamp) {
     return Number.POSITIVE_INFINITY;
   }
-  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(timestamp)
-    ? `${timestamp.replace(' ', 'T')}Z`
-    : timestamp;
-  const value = Date.parse(normalized);
+  const value = Date.parse(horaAccesoUtc(timestamp));
   return Number.isNaN(value) ? Number.POSITIVE_INFINITY : value;
 }
 

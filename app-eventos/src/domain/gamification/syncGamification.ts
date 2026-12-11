@@ -44,6 +44,7 @@ export interface SyncGamificationDeps {
     | 'insertDownloadedEventRatings'
     | 'listPendingAchievements'
     | 'insertDownloadedUserAchievements'
+    | 'insertDownloadedUserStamps'
   >;
   remote: RatingsRemotePort;
   clock: ClockPort;
@@ -126,6 +127,10 @@ export function createSyncGamification(
     // Pull primero para que un rechazo RLS o un fallo de red al subir no deje el dispositivo sin
     // el pasaporte remoto de la cuenta recién autenticada.
     if (userId !== null) {
+      // Spec 17: los sellos propios también, para que el pasaporte case con los logros.
+      await deps.repository.insertDownloadedUserStamps(
+        await deps.remote.downloadUserStamps(userId, eventoId),
+      );
       // Incluye los logros de sala que guardó el móvil del STAFF al registrar la entrada.
       await deps.repository.insertDownloadedUserAchievements(
         await deps.remote.downloadUserAchievements(userId, eventoId),

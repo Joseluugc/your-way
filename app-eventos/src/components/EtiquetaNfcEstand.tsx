@@ -3,24 +3,26 @@ import {
   describirEstadoEtiqueta,
   type EstadoEtiquetaEstand,
   type RespuestaAsignacion,
+  type TipoPunto,
 } from '../domain/nfc/etiquetaEstand';
 import type { NfcAvailability } from '../domain/nfc/nfcReader';
 import { finalUid } from '../domain/nfc/vincularPulsera';
 import { useEtiquetaEstand, useEtiquetaEstandNuevo } from '../hooks/useEtiquetaEstand';
 import { confirmAction } from '../utils/dialogs';
 
+import { colores, fuentes } from '../theme';
 const COLORS = {
-  primary: '#13695F',
-  text: '#1D2B28',
-  muted: '#5A6A64',
-  border: '#D6E0DD',
-  surface: '#FFFFFF',
-  success: '#1E7B3A',
-  successBg: '#E6F4EA',
-  warning: '#8A4F00',
-  warningBg: '#FFF4E0',
-  danger: '#B3261E',
-  dangerBg: '#FCE8E6',
+  primary: colores.primario,
+  text: colores.texto,
+  muted: colores.textoSuave,
+  border: colores.borde,
+  surface: colores.superficie,
+  success: colores.exito,
+  successBg: colores.superficieAlta,
+  warning: colores.aviso,
+  warningBg: colores.superficieAlta,
+  danger: colores.peligro,
+  dangerBg: colores.superficieAlta,
 };
 
 /** Color del estado: el texto también lo dice, el color no es el único aviso. */
@@ -39,7 +41,10 @@ function colorEstado(estado: EstadoEtiquetaEstand): string {
 
 interface Props {
   eventoId: string;
+  /** Id del estand o, con `tipo` `SALA`, de la sala. */
   standId: string;
+  /** Spec 17: pegatina de una sala. Por defecto, de un estand. */
+  tipo?: TipoPunto;
 }
 
 /**
@@ -47,10 +52,11 @@ interface Props {
  * asignarla, cambiarla o quitarla, sin red. Solo lo pinta el mapa para quien gestiona el evento
  * (`STAFF` y `ADMIN` organizador); la autorización real es la RLS al sincronizar.
  */
-export default function EtiquetaNfcEstand({ eventoId, standId }: Props) {
-  const etiqueta = useEtiquetaEstand(eventoId, standId);
+export default function EtiquetaNfcEstand({ eventoId, standId, tipo = 'STAND' }: Props) {
+  const etiqueta = useEtiquetaEstand(eventoId, standId, tipo);
   const { estado } = etiqueta;
-  const texto = estado ? describirEstadoEtiqueta(estado) : null;
+  const texto = estado ? describirEstadoEtiqueta(estado, tipo) : null;
+  const sala = tipo === 'SALA';
 
   return (
     <BloqueEtiqueta
@@ -63,7 +69,9 @@ export default function EtiquetaNfcEstand({ eventoId, standId }: Props) {
       onCambiar={() =>
         confirmAction(
           'Cambiar la etiqueta NFC',
-          'La pegatina actual dejará de servir para sellar este estand.',
+          sala
+            ? 'La pegatina actual dejará de servir para los logros de esta sala.'
+            : 'La pegatina actual dejará de servir para sellar este estand.',
           'Cambiar',
           () => void etiqueta.asignar(),
         )
@@ -71,7 +79,9 @@ export default function EtiquetaNfcEstand({ eventoId, standId }: Props) {
       onQuitar={() =>
         confirmAction(
           'Quitar la etiqueta NFC',
-          'Los asistentes no podrán sellar este estand hasta que le asignes otra pegatina.',
+          sala
+            ? 'Los asistentes no podrán conseguir los logros de esta sala hasta que le asignes otra pegatina.'
+            : 'Los asistentes no podrán sellar este estand hasta que le asignes otra pegatina.',
           'Quitar',
           () => void etiqueta.quitar(),
         )
@@ -225,27 +235,27 @@ const styles = StyleSheet.create({
     gap: 6,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 10,
+    borderRadius: 2,
     padding: 12,
     backgroundColor: COLORS.surface,
   },
-  titulo: { fontSize: 15, fontWeight: '700', color: COLORS.text },
+  titulo: { fontSize: 15, fontFamily: fuentes.pixel, color: COLORS.text },
   estado: { fontSize: 15, fontWeight: '600' },
   detalle: { fontSize: 14, color: COLORS.muted },
   acciones: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   botonPrimario: {
     minHeight: 44,
     paddingHorizontal: 14,
-    borderRadius: 8,
+    borderRadius: 2,
     backgroundColor: COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  textoPrimario: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
+  textoPrimario: { color: colores.sobreNeon, fontSize: 15, fontWeight: '600' },
   botonSecundario: {
     minHeight: 44,
     paddingHorizontal: 14,
-    borderRadius: 8,
+    borderRadius: 2,
     borderWidth: 1,
     borderColor: COLORS.primary,
     alignItems: 'center',
@@ -253,6 +263,6 @@ const styles = StyleSheet.create({
   },
   textoSecundario: { color: COLORS.primary, fontSize: 15, fontWeight: '600' },
   desactivado: { opacity: 0.5 },
-  respuesta: { borderRadius: 8, padding: 10, gap: 2 },
-  respuestaTitulo: { fontSize: 15, fontWeight: '700', color: COLORS.text },
+  respuesta: { borderRadius: 2, padding: 10, gap: 2 },
+  respuestaTitulo: { fontSize: 15, fontFamily: fuentes.pixel, color: COLORS.text },
 });

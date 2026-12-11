@@ -20,10 +20,6 @@ export interface PassportSource {
     stands: readonly GamificationStand[];
     stamps: readonly PassportStamp[];
     ratings: readonly StandRating[];
-    /** XP de cada sello: `final_xp` de su transacción `STAMP`, por id de sello. */
-    stampXp: ReadonlyMap<UUID, number>;
-    /** Suma de `xp_transactions` del asistente en el evento. */
-    xpTotal: number;
     achievementCodes: readonly AchievementCode[];
     /** Tramos de premio del evento (Spec 12). */
     tramos: readonly PrizeTier[];
@@ -56,8 +52,6 @@ export function toPassportViewData(source: PassportSource): PassportScreenData {
         stands,
         sellos: source.stamps,
         valoraciones: source.ratings,
-        xpPorSello: source.stampXp,
-        xpTotal: source.xpTotal,
         tramos: source.tramos,
     });
 

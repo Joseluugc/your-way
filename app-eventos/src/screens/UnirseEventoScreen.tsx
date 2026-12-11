@@ -19,6 +19,7 @@ import { CLAVE_VALORAR_EVENTO, parsearAviso } from '../domain/gamification/valor
 import { useMembresia } from '../hooks/useMembresia';
 import { useAuth } from '../providers/AuthProvider';
 
+import { colores, fuentes } from '../theme';
 /**
  * Única pantalla de un USER sin evento (Spec 09b, US-09b.2): escribir el código del evento o
  * escanear su QR. El rol en el evento lo decide el código (asistentes o staff).
@@ -102,7 +103,7 @@ export default function UnirseEventoScreen() {
             value={codigo}
             onChangeText={setCodigo}
             placeholder="Ej. ABC234"
-            placeholderTextColor="#5A6A64"
+            placeholderTextColor={colores.textoSuave}
             autoCapitalize="characters"
             autoCorrect={false}
             autoComplete="off"
@@ -127,7 +128,7 @@ export default function UnirseEventoScreen() {
             accessibilityState={{ disabled: uniendose, busy: uniendose }}
           >
             {uniendose ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colores.sobreNeon} />
             ) : (
               <Text style={styles.botonPrincipalTexto}>Unirse</Text>
             )}
@@ -177,24 +178,24 @@ export default function UnirseEventoScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#FFFFFF' },
+  safeArea: { flex: 1, backgroundColor: colores.superficie },
   flex: { flex: 1 },
   container: { padding: 24, flexGrow: 1, justifyContent: 'center' },
-  titulo: { fontSize: 26, fontWeight: '800', color: '#13695F', textAlign: 'center', marginBottom: 8 },
-  texto: { fontSize: 15, color: '#304A44', textAlign: 'center', marginBottom: 24 },
-  label: { fontSize: 13, marginBottom: 6, fontWeight: '600', color: '#304A44' },
-  input: { borderWidth: 1, borderColor: '#7E8E88', borderRadius: 8, padding: 12, marginBottom: 12, fontSize: 20, letterSpacing: 3, backgroundColor: '#F8FAF9', color: '#173A35' },
-  error: { color: '#B3261E', fontSize: 14, marginBottom: 12 },
-  botonPrincipal: { backgroundColor: '#13695F', paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 4 },
-  botonPrincipalTexto: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  botonSecundario: { borderWidth: 1, borderColor: '#13695F', paddingVertical: 14, borderRadius: 8, alignItems: 'center', marginTop: 12 },
-  botonSecundarioTexto: { color: '#13695F', fontSize: 15, fontWeight: '700' },
+  titulo: { fontSize: 22, fontFamily: fuentes.pixel, color: colores.primario, textAlign: 'center', marginBottom: 8 },
+  texto: { fontSize: 15, color: colores.textoSuave, textAlign: 'center', marginBottom: 24 },
+  label: { fontSize: 13, marginBottom: 6, fontWeight: '600', color: colores.textoSuave },
+  input: { borderWidth: 1, borderColor: colores.bordeControl, borderRadius: 2, padding: 12, marginBottom: 12, fontSize: 20, letterSpacing: 3, backgroundColor: colores.superficieAlta, color: colores.texto },
+  error: { color: colores.peligro, fontSize: 14, marginBottom: 12 },
+  botonPrincipal: { backgroundColor: colores.primario, paddingVertical: 14, borderRadius: 2, alignItems: 'center', marginTop: 4 },
+  botonPrincipalTexto: { color: colores.sobreNeon, fontSize: 15, fontWeight: '700' },
+  botonSecundario: { borderWidth: 1, borderColor: colores.primario, paddingVertical: 14, borderRadius: 2, alignItems: 'center', marginTop: 12 },
+  botonSecundarioTexto: { color: colores.primario, fontSize: 15, fontWeight: '700' },
   deshabilitado: { opacity: 0.6 },
   enlace: { paddingVertical: 14, alignItems: 'center', marginTop: 8 },
-  enlaceTexto: { color: '#13695F', fontSize: 14, fontWeight: '600' },
-  organizar: { borderTopWidth: 1, borderColor: '#DCE5E2', marginTop: 20, paddingTop: 12, alignItems: 'center' },
-  organizarTexto: { fontSize: 14, color: '#304A44' },
-  aviso: { borderWidth: 1, borderColor: '#DCE5E2', backgroundColor: '#F4F8F7', borderRadius: 8, padding: 16, marginBottom: 24 },
-  avisoTitulo: { fontSize: 17, fontWeight: '700', color: '#173A35', marginBottom: 4 },
-  avisoTexto: { fontSize: 15, color: '#304A44', marginBottom: 8 },
+  enlaceTexto: { color: colores.primario, fontSize: 14, fontWeight: '600' },
+  organizar: { borderTopWidth: 1, borderColor: colores.borde, marginTop: 20, paddingTop: 12, alignItems: 'center' },
+  organizarTexto: { fontSize: 14, color: colores.textoSuave },
+  aviso: { borderWidth: 1, borderColor: colores.borde, backgroundColor: colores.superficieAlta, borderRadius: 2, padding: 16, marginBottom: 24 },
+  avisoTitulo: { fontSize: 17, fontFamily: fuentes.pixel, color: colores.texto, marginBottom: 4 },
+  avisoTexto: { fontSize: 15, color: colores.textoSuave, marginBottom: 8 },
 });

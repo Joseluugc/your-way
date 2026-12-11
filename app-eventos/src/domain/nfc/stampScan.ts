@@ -4,15 +4,17 @@
  * el punto NFC de un estand, pide el sello. No depende de React
  * Native ni de Expo, y solo usa la base local: funciona en modo avión.
  *
- * Spec 13: si el estand tiene reto y el asistente aún no lo ha superado, no se sella: se devuelve
- * `CHALLENGE_REQUIRED` (quedan intentos) o `CHALLENGE_EXHAUSTED` (gastó los 3). El sello tras
- * superar el reto lo crea `completarReto`.
+ * Spec 13 y 17: si el estand tiene retos y el asistente aún no ha superado ninguno, no se sella:
+ * se devuelve `CHALLENGE_REQUIRED` con los retos que puede elegir (quiz, juego o ambos) o
+ * `CHALLENGE_EXHAUSTED` (gastó los intentos del tipo elegido). El sello tras superar el reto lo
+ * crea `completarReto`.
  */
+import type { ResultadoVisitaSala, SalaVisitada } from '../gamification/logrosConseguidos.ts';
 import type { EventAchievement } from '../gamification/logrosEvento.ts';
 import type { StampedStand, StampPreview, StampStandInput, StampStandResult } from '../gamification/stamp.ts';
 import { condicionReto } from '../retos/condicion.ts';
-import { estadoRetoDelAsistente } from '../retos/intentos.ts';
-import { MAX_INTENTOS_RETO, type ResultadoIntento, type RetoStand } from '../retos/reto.ts';
+import { estadoRetosDelAsistente, type IntentoDelAsistente, type OpcionReto } from '../retos/intentos.ts';
+import type { RetoStand } from '../retos/reto.ts';
 import type { HapticPattern } from './nfcFeedback.ts';
 import { NfcReadError, type NfcReader, type NfcReadFailureReason } from './nfcReader.ts';
 import { classifyTagRow, normalizeTagUid, type NfcTagEventLookupPort } from './nfcTag.ts';
@@ -21,12 +23,14 @@ import { classifyTagRow, normalizeTagUid, type NfcTagEventLookupPort } from './n
 export interface StampWriterPort {
   stampStand(input: StampStandInput): Promise<StampStandResult>;
   previewStamp(input: StampStandInput): Promise<StampPreview>;
+  /** Spec 17: logros de la sala cuya pegatina se escanea. Sin él, una sala no es un estand. */
+  visitarSala?(input: { userId: string; eventoId: string; zoneId: string }): Promise<ResultadoVisitaSala>;
 }
 
-/** Reto del estand e intentos del asistente (Spec 13). Lo implementa `RetoRepository`. */
+/** Retos del estand e intentos del asistente (Spec 13 y 17). Lo implementa `RetoRepository`. */
 export interface RetoLookupPort {
-  getRetoDeStand(standId: string): Promise<RetoStand | null>;
-  getResultadosIntentos(userId: string, standId: string): Promise<ResultadoIntento[]>;
+  getRetosDeStand(standId: string): Promise<RetoStand[]>;
+  getIntentosDelStand(userId: string, standId: string): Promise<IntentoDelAsistente[]>;
 }
 
 export interface StampScanDependencies {
@@ -43,14 +47,21 @@ export interface StampScanPlayer {
 }
 
 export type StampScanResult =
-  /** Sello nuevo guardado, con los puntos ganados. */
-  | { kind: 'NEW_STAMP'; stand: StampedStand; xp: number; logros: EventAchievement[] }
+  /** Sello nuevo guardado, con los logros conseguidos. */
+  | { kind: 'NEW_STAMP'; stand: StampedStand; logros: EventAchievement[] }
   /** Ya tenía el sello: no se escribe nada. */
   | { kind: 'ALREADY_STAMPED'; stand: StampedStand }
-  /** El estand tiene un reto sin superar y quedan intentos: hay que jugarlo antes del sello. */
-  | { kind: 'CHALLENGE_REQUIRED'; stand: StampedStand; reto: RetoStand; intentosRestantes: number }
-  /** Gastó los 3 intentos sin superar el reto: no hay sello (definitivo). */
-  | { kind: 'CHALLENGE_EXHAUSTED'; stand: StampedStand }
+  /**
+   * El estand tiene retos sin superar: hay que jugar uno antes del sello. `opciones`: uno o dos
+   * retos (quiz primero); con dos, elegir uno bloquea el otro (Spec 17).
+   */
+  | { kind: 'CHALLENGE_REQUIRED'; stand: StampedStand; opciones: OpcionReto[] }
+  /** Gastó los intentos del tipo elegido sin superarlo: no hay sello (definitivo). */
+  | { kind: 'CHALLENGE_EXHAUSTED'; stand: StampedStand; maxIntentos: number }
+  /** Spec 17: pegatina de una sala; `logros`, los conseguidos ahora (vacío si ya los tenía). */
+  | { kind: 'ZONE_VISITED'; sala: SalaVisitada; logros: EventAchievement[] }
+  /** La sala no tiene logros (o es VIP). */
+  | { kind: 'ZONE_WITHOUT_ACHIEVEMENTS'; sala: SalaVisitada }
   /** Es una pulsera o el control de una puerta, no un estand. */
   | { kind: 'NOT_A_STAND'; tagType: 'USER_WRISTBAND' | 'ZONE_CHECKPOINT' }
   /** La etiqueta no está en `nfc_tags` (o su uid no es válido). */
@@ -86,6 +97,16 @@ export async function processStampScan(
   if (!resolution.ok) {
     return { kind: 'UNKNOWN_TAG' };
   }
+  if (resolution.tag.type === 'ZONE_CHECKPOINT' && deps.stamps.visitarSala) {
+    const visita = await deps.stamps.visitarSala({
+      userId: player.userId,
+      eventoId: player.eventoId,
+      zoneId: resolution.tag.zoneId,
+    });
+    if (visita.kind === 'SALA_NO_DISPONIBLE') return { kind: 'STAND_UNAVAILABLE' };
+    if (visita.kind === 'SALA_SIN_LOGROS') return { kind: 'ZONE_WITHOUT_ACHIEVEMENTS', sala: visita.sala };
+    return { kind: 'ZONE_VISITED', sala: visita.sala, logros: visita.nuevos };
+  }
   if (resolution.tag.type !== 'STAND_POINT') {
     return { kind: 'NOT_A_STAND', tagType: resolution.tag.type };
   }
@@ -100,21 +121,23 @@ export async function processStampScan(
   if (preview.kind === 'STAND_UNAVAILABLE') return { kind: 'STAND_UNAVAILABLE' };
   if (preview.kind === 'ALREADY_STAMPED') return { kind: 'ALREADY_STAMPED', stand: preview.stand };
 
-  const reto = await deps.retos.getRetoDeStand(input.standId);
-  if (reto) {
-    const estado = estadoRetoDelAsistente(await deps.retos.getResultadosIntentos(input.userId, input.standId));
-    // Superado sin sello no debería pasar (`completarReto` guarda ambos a la vez): se sella.
-    if (!estado.superado) {
-      return estado.intentosRestantes > 0
-        ? { kind: 'CHALLENGE_REQUIRED', stand: preview.stand, reto, intentosRestantes: estado.intentosRestantes }
-        : { kind: 'CHALLENGE_EXHAUSTED', stand: preview.stand };
+  const retos = await deps.retos.getRetosDeStand(input.standId);
+  if (retos.length > 0) {
+    const estado = estadoRetosDelAsistente(retos, await deps.retos.getIntentosDelStand(input.userId, input.standId));
+    // SUPERADO sin sello no debería pasar (`completarReto` guarda ambos a la vez) y SIN_RETO es
+    // que se quitó el reto del tipo elegido: en los dos casos se sella.
+    if (estado.kind === 'PENDIENTE') {
+      return { kind: 'CHALLENGE_REQUIRED', stand: preview.stand, opciones: estado.opciones };
+    }
+    if (estado.kind === 'AGOTADO') {
+      return { kind: 'CHALLENGE_EXHAUSTED', stand: preview.stand, maxIntentos: estado.maxIntentos };
     }
   }
 
   const stamped = await deps.stamps.stampStand(input);
   switch (stamped.kind) {
     case 'NEW_STAMP':
-      return { kind: 'NEW_STAMP', stand: stamped.stand, xp: stamped.xp.final_xp, logros: stamped.logros };
+      return { kind: 'NEW_STAMP', stand: stamped.stand, logros: stamped.logros };
     case 'ALREADY_STAMPED':
       return { kind: 'ALREADY_STAMPED', stand: stamped.stand };
     case 'STAND_UNAVAILABLE':
@@ -160,6 +183,18 @@ export function textoLogrosConseguidos(logros: readonly EventAchievement[]): str
   return logros.length === 1 ? ` Logro conseguido: ${nombres}.` : ` Logros conseguidos: ${nombres}.`;
 }
 
+/** «1 intento» o «N intentos». */
+export function textoIntentos(n: number): string {
+  return n === 1 ? '1 intento' : `${n} intentos`;
+}
+
+/** «Has agotado el intento de este reto.» o «Has agotado los N intentos de este reto.» */
+export function textoAgotado(maxIntentos: number): string {
+  return maxIntentos === 1
+    ? 'Has agotado el intento de este reto.'
+    : `Has agotado los ${maxIntentos} intentos de este reto.`;
+}
+
 /** Traduce el resultado a lo que ve y oye el asistente. `null` si canceló la lectura. */
 export function describeStampScan(result: StampScanResult): StampScanView | null {
   switch (result.kind) {
@@ -167,23 +202,49 @@ export function describeStampScan(result: StampScanResult): StampScanView | null
       return view(
         'success',
         '¡Sello conseguido!',
-        `Has conseguido el sello de ${result.stand.name}. +${result.xp} XP.${textoLogrosConseguidos(result.logros)}`,
+        `Has conseguido el sello de ${result.stand.name}.${textoLogrosConseguidos(result.logros)}`,
       );
     case 'ALREADY_STAMPED':
       return view('info', 'Ya tenías este sello', `Ya conseguiste el sello de ${result.stand.name}. No se suma otra vez.`);
     case 'CHALLENGE_REQUIRED': {
-      const intento = MAX_INTENTOS_RETO - result.intentosRestantes + 1;
+      const [unica] = result.opciones;
+      if (result.opciones.length === 1 && unica) {
+        return view(
+          'info',
+          'Supera el reto del estand',
+          `Para conseguir el sello de ${result.stand.name}: ${condicionReto(unica.reto)} Intento ${unica.intento} de ${unica.maxIntentos}.`,
+        );
+      }
+      const elecciones = result.opciones
+        .map((opcion) => `${opcion.reto.tipo === 'CUESTIONARIO' ? 'un quiz' : 'un juego'} (${textoIntentos(opcion.intentosRestantes)})`)
+        .join(' o ');
       return view(
         'info',
-        'Supera el reto del estand',
-        `Para conseguir el sello de ${result.stand.name}: ${condicionReto(result.reto)} Intento ${intento} de ${MAX_INTENTOS_RETO}.`,
+        'Elige un reto',
+        `Para conseguir el sello de ${result.stand.name}, supera ${elecciones}. Si eliges uno, no podrás jugar el otro.`,
       );
     }
     case 'CHALLENGE_EXHAUSTED':
       return view(
         'warning',
         'Reto agotado',
-        `Has agotado los ${MAX_INTENTOS_RETO} intentos de este reto. No puedes conseguir el sello de ${result.stand.name}.`,
+        `${textoAgotado(result.maxIntentos)} No puedes conseguir el sello de ${result.stand.name}.`,
+      );
+    case 'ZONE_VISITED':
+      return result.logros.length > 0
+        ? view(
+            'success',
+            '¡Logro de sala!',
+            `Has entrado en ${result.sala.name}.${textoLogrosConseguidos(result.logros)}`,
+          )
+        : view('info', 'Ya tienes los logros de esta sala', `Ya conseguiste los logros de ${result.sala.name}.`);
+    case 'ZONE_WITHOUT_ACHIEVEMENTS':
+      return view(
+        'info',
+        'Esta sala no tiene logros',
+        result.sala.vip
+          ? `${result.sala.name} es una sala VIP: no tiene logros.`
+          : `${result.sala.name} no tiene logros. Busca los puntos NFC de los estands para conseguir sellos.`,
       );
     case 'NOT_A_STAND':
       return result.tagType === 'USER_WRISTBAND'

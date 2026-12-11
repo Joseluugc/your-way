@@ -5,8 +5,13 @@ import { NfcTagRepository } from '../database/NfcTagRepository';
 import { RetoRepository } from '../database/RetoRepository';
 import { StampRepository } from '../database/StampRepository';
 import { anunciarLogrosConseguidos } from '../domain/gamification/logrosConseguidos';
+import {
+  anunciarRecompensas,
+  recompensasDeLogros,
+  recompensasDeSello,
+} from '../domain/gamification/recompensas';
 import { anunciarSelloConseguido, type StampedStand } from '../domain/gamification/stamp';
-import type { RetoStand } from '../domain/retos/reto';
+import type { OpcionReto } from '../domain/retos/intentos';
 import {
   describeStampScan,
   processStampScan,
@@ -19,19 +24,22 @@ import { useAuth } from '../providers/AuthProvider';
 import { useGamification } from '../providers/GamificationProvider';
 import { useNfcReader } from '../providers/NfcReaderProvider';
 
-/** Reto que el asistente debe superar antes del sello (Spec 13). */
+/**
+ * Retos entre los que el asistente elige antes del sello (Spec 13 y 17): uno o dos (quiz primero).
+ * Con dos, el que empiece bloquea el otro.
+ */
 export interface RetoPendiente {
   stand: StampedStand;
-  reto: RetoStand;
-  intentosRestantes: number;
+  opciones: OpcionReto[];
 }
 
 /**
  * Escáner de sellos (TASK-22): lee el punto NFC de un estand (real o simulado) y guarda el
  * sello en SQLite. No usa la red, así que funciona en modo avión.
  *
- * Spec 13: si el estand tiene un reto sin superar, no se sella y `retoPendiente` indica qué reto
- * jugar y cuántos intentos quedan; la pantalla del reto lo abre y lo cierra con `cerrarReto`.
+ * Spec 13 y 17: si el estand tiene retos sin superar, no se sella y `retoPendiente` indica qué
+ * retos puede jugar y cuántos intentos quedan; la pantalla del reto lo abre y lo cierra con
+ * `cerrarReto`.
  */
 export function useStampScanner() {
   const database = useSQLiteContext();
@@ -90,7 +98,7 @@ export function useStampScanner() {
         setStandParaValorar(outcome.stand);
       }
       if (outcome.kind === 'CHALLENGE_REQUIRED') {
-        setRetoPendiente({ stand: outcome.stand, reto: outcome.reto, intentosRestantes: outcome.intentosRestantes });
+        setRetoPendiente({ stand: outcome.stand, opciones: outcome.opciones });
       }
       if (next) {
         // Las tres vías a la vez (Spec 06): texto en pantalla, vibración y lector de pantalla.
@@ -101,6 +109,14 @@ export function useStampScanner() {
       if (outcome.kind === 'NEW_STAMP') {
         anunciarSelloConseguido(bus, systemClock);
         anunciarLogrosConseguidos(bus, systemClock, outcome.logros);
+        // Aviso flotante del sello y de cada logro (Spec 17, US-17.5).
+        anunciarRecompensas(bus, systemClock, recompensasDeSello(outcome.stand, outcome.logros));
+      }
+      // Spec 17: logros de una sala escaneada. Se suben con la sincronización de gamificación.
+      if (outcome.kind === 'ZONE_VISITED' && outcome.logros.length > 0) {
+        sincronizar();
+        anunciarLogrosConseguidos(bus, systemClock, outcome.logros);
+        anunciarRecompensas(bus, systemClock, recompensasDeLogros(outcome.logros));
       }
     } catch {
       if (mounted.current) setError('No se pudo guardar el sello. Inténtalo de nuevo.');

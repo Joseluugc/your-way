@@ -86,6 +86,8 @@ jest.mock('../../src/lib/supabase', () => {
     supabase: {
       from: (table: string) => new Query(table),
       rpc: (functionName: string, parameters: Record<string, string>) => {
+        // Spec 15 (US-15.7): la RPC de miembros devuelve filas y se pagina como una tabla.
+        if (functionName === 'miembros_de_eventos_gestionados') return new Query(functionName);
         mockRpcCalls.push({ functionName, parameters });
         return Promise.resolve({ data: mockRpcData, error: mockRpcError });
       },
@@ -114,8 +116,8 @@ const localZone = (index: number) => ({
 });
 // Spec 09b: en Supabase `users.role` es el rol global; el rol en el evento va en evento_miembros.
 const remoteUser = (index: number) => {
-  const { id, name, email, company } = DEMO_USERS[index];
-  return { id, name, email, company, role: 'USER', linkedin_url: null, created_at: '2026-11-15T09:00:00.000Z' };
+  const { id, name, email } = DEMO_USERS[index];
+  return { id, name, email, role: 'USER', created_at: '2026-11-15T09:00:00.000Z' };
 };
 const remoteMember = (index: number) => ({
   user_id: DEMO_USERS[index].id,
@@ -225,6 +227,83 @@ describe('[US-03.4] adaptador remoto del plano (SupabaseMapDataSource)', () => {
     mockTables[table] = [row];
 
     await expect(source.fetchSnapshot()).rejects.toThrow(message);
+  });
+
+  it('[US-15.7] no pide la empresa ni el LinkedIn de nadie', async () => {
+    mockTables.users = DEMO_USERS.map((_, index) => ({ ...remoteUser(index), company: 'Filtrada' }));
+
+    const snapshot = await source.fetchSnapshot();
+
+    expect(snapshot.users.length).toBeGreaterThan(0);
+    for (const usuario of snapshot.users) {
+      expect(usuario).not.toHaveProperty('company');
+      expect(usuario).not.toHaveProperty('linkedin_url');
+    }
+  });
+
+  it('[US-15.7] sin eventos gestionados no trae la lista de miembros', async () => {
+    const snapshot = await source.fetchSnapshot();
+
+    expect(snapshot.miembros_gestionados).toBeUndefined();
+  });
+
+  it('[US-15.7] baja los miembros de cada evento gestionado con su rol, por páginas', async () => {
+    const otroEvento = 'e2000000-0000-4000-8000-000000000001';
+    mockTables.miembros_de_eventos_gestionados = [
+      ...Array.from({ length: 501 }, (_, index) => ({
+        evento_id: DEMO_EVENTO.id,
+        user_id: `f0000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+        name: `Miembro ${index}`,
+        email: `miembro${index}@yourway.demo`,
+        rol: index === 0 ? 'STAFF' : 'ATTENDEE',
+        created_at: '2026-11-15T09:00:00.000Z',
+      })),
+      // Evento gestionado sin miembros: llega con user_id nulo.
+      { evento_id: otroEvento, user_id: null, name: null, email: null, rol: null, created_at: null },
+    ];
+
+    const snapshot = await source.fetchSnapshot();
+
+    const porEvento = Object.fromEntries(
+      (snapshot.miembros_gestionados ?? []).map(({ evento_id, miembros }) => [evento_id, miembros]),
+    );
+    expect(porEvento[DEMO_EVENTO.id]).toHaveLength(501);
+    expect(porEvento[DEMO_EVENTO.id][0]).toEqual({
+      id: 'f0000000-0000-4000-8000-000000000000',
+      name: 'Miembro 0',
+      email: 'miembro0@yourway.demo',
+      role: 'STAFF',
+      created_at: '2026-11-15T09:00:00.000Z',
+      evento_id: DEMO_EVENTO.id,
+    });
+    expect(porEvento[otroEvento]).toEqual([]);
+  });
+
+  it('[US-15.7] sin la RPC de miembros en el servidor sincroniza el resto del mapa', async () => {
+    mockTableErrors.miembros_de_eventos_gestionados = { code: 'PGRST202', message: 'Could not find the function' };
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const snapshot = await source.fetchSnapshot();
+
+      expect(snapshot.miembros_gestionados).toBeUndefined();
+      expect(snapshot.stands).toHaveLength(2);
+    } finally {
+      warn.mockRestore();
+      delete mockTableErrors.miembros_de_eventos_gestionados;
+    }
+  });
+
+  it('[US-15.7] rechaza un miembro gestionado con un rol desconocido', async () => {
+    mockTables.miembros_de_eventos_gestionados = [{
+      evento_id: DEMO_EVENTO.id,
+      user_id: DEMO_USERS[0].id,
+      name: 'Ana',
+      email: 'ana@yourway.demo',
+      rol: 'ADMIN',
+      created_at: null,
+    }];
+
+    await expect(source.fetchSnapshot()).rejects.toThrow('miembro de evento con datos inválidos');
   });
 
   it('[US-03.4] rechaza un usuario relacionado con datos inválidos', async () => {

@@ -39,6 +39,7 @@ export default function ContactosScreen() {
     resultado,
     error,
     contactos,
+    huboDescartados,
     leerPulsera,
     cancelar,
     limpiarResultado,
@@ -133,6 +134,12 @@ export default function ContactosScreen() {
       {error ? (
         <Text accessibilityRole="alert" style={styles.error}>
           {error}
+        </Text>
+      ) : null}
+
+      {huboDescartados ? (
+        <Text accessibilityRole="alert" style={styles.aviso} testID="contactos-descartados">
+          Se descartó un contacto que no se pudo verificar.
         </Text>
       ) : null}
 
@@ -322,6 +329,7 @@ const styles = StyleSheet.create({
   resultTitle: { fontSize: 22, fontFamily: fuentes.pixel, textAlign: 'center' },
   resultMessage: { fontSize: 16, textAlign: 'center', lineHeight: 22 },
   error: { color: COLORS.danger, fontSize: 15 },
+  aviso: { color: colores.aviso, fontSize: 15 },
   contacto: {
     backgroundColor: COLORS.surface,
     borderColor: COLORS.border,

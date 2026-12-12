@@ -108,7 +108,7 @@ Reflejada en `schema.sql` (sección 21). Resumen:
   - Sin `UPDATE` ni `DELETE`.
   - La subida usa `ON CONFLICT (id) DO NOTHING`, que no necesita `UPDATE`.
 
-### Supabase — pendiente (siguiente migración, con la vinculación y los contactos)
+### Supabase — propuesta original (aplicada en la `0020` y la `0025`, con los cambios de la sección 6)
 
 ```sql
 -- La vinculación no necesita RPC: se hace sin red y sube con INSERT/UPDATE por la RLS de la
@@ -307,7 +307,7 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
 - [x] En el móvil, en una transacción, la fila anterior queda con `deleted_at` (`pending`) y la nueva pasa a ser la pulsera propia (`pending`).
 - [x] La sincronización sube primero la liberación y después la nueva, para que nunca choquen en `nfc_tags_pulsera_por_miembro`. Si la liberación no sube, la nueva espera.
 - [ ] Tras la siguiente sincronización del `STAFF`, la pulsera anterior da «Pulsera no reconocida» en la puerta, aunque su NDEF siga diciendo el `user_id`.
-- [ ] Los leads creados con la pulsera anterior antes de revincular se siguen aceptando al subir (`lead_valido` con `scanned_at`).
+- [x] Los leads creados con la pulsera anterior antes de revincular se siguen aceptando al subir (`lead_valido` con `scanned_at`; caso «Lead con una pulsera leída antes de liberarla» de `verificacion/13`).
 
 ### [US-15.3] Liberar la pulsera al abandonar o finalizar el evento (TASK por asignar)
 
@@ -318,9 +318,9 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
 **Criterios de Aceptación (Definition of Done):**
 
 - [x] Tras abandonar (RPC correcta), la app marca `deleted_at` en la pulsera propia local (`pending`) y la sincronización lo sube con un `UPDATE`, que la RLS permite aunque ya no sea miembro. Las guardas llevan a `unirse` sin navegación manual (Spec 09b).
-- [ ] `finalizar_evento(p_evento_id)` borra lógicamente, en la misma transacción, todas las pulseras activas del evento (pendiente de una migración remota).
-- [ ] Una pulsera liberada se puede vincular con otra cuenta en el mismo evento. Una pulsera vinculada en un evento se puede vincular también en otro, porque la unicidad es por evento.
-- [ ] El registro NDEF que queda en una pulsera liberada no da acceso ni crea leads válidos: la puerta lo rechaza y el servidor descarta el lead.
+- [x] `finalizar_evento(p_evento_id)` borra lógicamente, en la misma transacción, todas las pulseras activas del evento (migración `0025`).
+- [x] Una pulsera liberada se puede vincular con otra cuenta en el mismo evento. Una pulsera vinculada en un evento se puede vincular también en otro, porque la unicidad es por evento (`verificacion/20`).
+- [x] El registro NDEF que queda en una pulsera liberada no da acceso ni crea leads válidos: la puerta lo rechaza (`readWristband` exige que el UID sea la pulsera activa del evento en el `nfc_tags` local) y el servidor descarta el lead (`lead_valido`; `verificacion/13` y `verificacion/20`).
 
 ### [US-15.4] Guardar el contacto de otra persona leyendo su pulsera (TASK por asignar)
 
@@ -361,22 +361,22 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
   - Si el nombre aún no ha llegado, muestra «Contacto pendiente de sincronizar».
   - Si la empresa y el LinkedIn llegaron, también los muestra.
 - [x] El LinkedIn solo se abre como enlace, fuera de la app, si cumple la validación de `domain/b2b/contacto.ts` (`https://`, dominio `linkedin.com`, ≤ 255 caracteres). Si no la cumple, se muestra como texto.
-- [ ] `syncLeads` hace, en este orden:
+- [x] `syncLeads` hace, en este orden:
   1. Sube los leads `pending` con `ON CONFLICT (id) DO NOTHING`, sin enviar `updated_at`.
   2. Baja los leads propios del evento de forma incremental, con el cursor `leads:<evento_id>`.
   3. Llama a `contactos_de_mis_leads(evento_id)` y rellena las columnas `contacto_*` de cada lead.
-- [ ] Gestión de errores al subir un lead:
+- [x] Gestión de errores al subir un lead:
   - Un `23505` (lead repetido por pareja) se marca `synced`.
   - Un `42501` (RLS: pulsera que no era de esa persona, o el escáner ya no es miembro) o un `23514` (`CHECK`) se marca `synced`, se borra lógicamente en local y se avisa en consola. La lista muestra «Se descartó un contacto que no se pudo verificar».
   - Un `23503` o un error de red deja el lead `pending`.
-- [ ] `MiPulseraScreen` muestra la tarjeta «Mi contacto»:
+- [x] ~~`MiPulseraScreen` muestra la tarjeta «Mi contacto»~~ Sustituida por «Mis datos» en `PerfilScreen` (decisión del equipo, Spec 15 sección 6): nombre, apellidos, teléfono e interruptor «Compartir mi contacto». La empresa y el LinkedIn ya no se editan en la app:
   - Nombre, solo lectura.
   - Empresa, como máximo 100 caracteres.
   - LinkedIn, validado.
   - El interruptor «Compartir mi empresa y LinkedIn al leer mi pulsera», activado por defecto.
-- [ ] La tarjeta se lee con `mi_contacto()` y se guarda con el `update` de la propia fila. Necesita red y nunca se encola. Sin red, se ven los últimos valores y los campos están desactivados.
-- [ ] Con el interruptor desactivado, `contactos_de_mis_leads` devuelve el nombre y deja `company` y `linkedin_url` a `NULL`. El cambio se aplica en la siguiente sincronización de quien tiene el lead.
-- [ ] Un `ATTENDEE` que hace `select('company')` sobre `users` recibe un error de permisos. Lo comprueba la verificación remota.
+- [x] «Mis datos» se lee con `mi_perfil()` (0020, en lugar de `mi_contacto()`) y se guarda con el `update` de la propia fila. Necesita red y nunca se encola.
+- [x] Con el interruptor desactivado, `contactos_de_mis_leads` devuelve el nombre y deja `company` y `linkedin_url` a `NULL` (0020; también el correo y el teléfono). El cambio se aplica en la siguiente sincronización de quien tiene el lead.
+- [x] Un `ATTENDEE` que hace `select('company')` sobre `users` recibe un error de permisos (0025). Lo comprueba `verificacion/20`.
 
 ### [US-15.6] Controlar una puerta con la pulsera vinculada (TASK por asignar)
 
@@ -407,14 +407,14 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
 
 **Criterios de Aceptación (Definition of Done):**
 
-- [ ] El snapshot del mapa (`supabaseMapDataSource`) baja `nfc_tags` del evento, paginado. La RLS decide qué llega a cada perfil:
+- [x] ~~El snapshot del mapa (`supabaseMapDataSource`) baja `nfc_tags` del evento, paginado.~~ Las baja `syncPulseras` (`bajarPulseras`, cursor `nfc_tags:<evento_id>`), también las pegatinas de los estands (Spec 16). La RLS decide qué llega a cada perfil:
   - Todos los miembros reciben los puntos fijos.
   - Los miembros activos y el organizador reciben todas las pulseras del evento (RLS de la `0018`).
-- [ ] Las filas borradas se guardan con su `deleted_at`, y las búsquedas las ignoran.
-- [ ] Para quien cumple `puede_gestionar_evento`, el snapshot baja todos los miembros activos: `users` (`id`, `name`, `email`) y su rol de `evento_miembros`. Los guarda en el `users` local con el rol del evento.
-- [ ] Ninguna bajada pide `company` ni `linkedin_url` a `users`.
-- [ ] Si la columna `nfc_tags.evento_id` o la RPC no existen en remoto (`42703`, `PGRST205`, `42P01`, `PGRST202`), se omite esa parte sin romper el resto de la sincronización.
-- [ ] El ATTENDEE que escanea un estand sigue resolviendo los puntos fijos con `resolveTagUid`, ahora filtrado por su evento activo.
+- [x] Las filas borradas se guardan con su `deleted_at`, y las búsquedas las ignoran.
+- [x] Para quien cumple `puede_gestionar_evento`, el snapshot baja todos los miembros activos con la RPC `miembros_de_eventos_gestionados()` (0025): `id`, `name`, `email` y su rol de `evento_miembros`. Los guarda en el `users` local con el rol del evento, y quien ya no está en la lista de un evento gestionado queda con `users.evento_id = NULL` (la puerta da `NOT_A_MEMBER`).
+- [x] Ninguna bajada pide `company` ni `linkedin_url` a `users`.
+- [x] Si la columna `nfc_tags.evento_id` o la RPC no existen en remoto (`42703`, `PGRST205`, `42P01`, `PGRST202`), se omite esa parte sin romper el resto de la sincronización.
+- [x] El ATTENDEE que escanea un estand sigue resolviendo los puntos fijos con `resolveTagUid`, ahora filtrado por su evento activo (`NfcTagRepository.findByUidInEvent`, Spec 16).
 
 ---
 
@@ -437,10 +437,11 @@ Es la migración 24 del archivo y deja la base en `user_version` 23. Se prueba e
 - **Sí:** comprobar en el servidor (`lead_valido`) que el `tag_uid` del lead era la pulsera de esa persona. Sin esa comprobación, una pulsera regrabada daría los datos de cualquiera.
 - **Sí:** vinculación opcional, con un aviso en el pasaporte. Un móvil sin NFC puede seguir sellando estands.
 - **No:** vinculación obligatoria con una guarda. Dejaría fuera a quien no tiene NFC.
-- **Sí:** interruptor `compartir_contacto`, activado por defecto, en la tarjeta «Mi contacto» de `MiPulseraScreen`. No existe pantalla de perfil y esta es la pantalla donde se decide qué da la pulsera. El nombre se comparte siempre, porque sin él el lead no sirve.
-- **Sí:** restringir la RLS de `users`. Se revoca `SELECT` sobre `company` y `linkedin_url`, y las filas solo las ve quien comparte evento. Si no se restringe, la RPC de contactos no protege nada.
+- **No (antes «Sí»):** interruptor `compartir_contacto`, activado por defecto, en la tarjeta «Mi contacto» de `MiPulseraScreen`. No existe pantalla de perfil y esta es la pantalla donde se decide qué da la pulsera. El nombre se comparte siempre, porque sin él el lead no sirve.
+- **Sí (2026-12-07, cambia la anterior):** el interruptor «Compartir mi contacto» va en «Mis datos» de `PerfilScreen` (pantalla de perfil de la 0020), junto con nombre, apellidos y teléfono, y se lee con `mi_perfil()` en lugar de `mi_contacto()`. La empresa y el LinkedIn ya no se editan en la app; solo salen por `contactos_de_mis_leads` si la persona comparte su contacto.
+- **Sí:** restringir la RLS de `users`. Se revoca `SELECT` sobre `company` y `linkedin_url`, y las filas solo las ve quien comparte evento. Si no se restringe, la RPC de contactos no protege nada. Aplicado en la `0025` (`comparte_evento_con`): quien comparte evento incluye a los antiguos miembros, porque pueden seguir siendo dueños de un estand del mapa.
 - **Sí:** la tarjeta de contacto se edita con red y no se encola. Son datos de la cuenta y `users` no tiene cola de subida.
-- **Sí:** `nfc_tags` y los miembros bajan con el snapshot del mapa, como `stand_retos`. Son pocos por evento y ya existe la paginación y la omisión si la tabla no existe.
+- **Sí (cambia la anterior):** `nfc_tags` baja con `syncPulseras` (cursor incremental, Spec 15 y 16) y los miembros con el snapshot del mapa, por la RPC `miembros_de_eventos_gestionados()` (0025) y solo para quien gestiona el evento. La RPC evita abrir la RLS de `users` y su lista por evento está completa, así que el móvil retira a quien ya no es miembro.
 - **Sí:** `leads` local sin FK a `users`. La persona escaneada no está en el `users` local del asistente.
 - **Sí:** sin acreditación en la puerta, de modo que la US-02.3 de la Spec 02 queda sin efecto. Cada miembro vincula su pulsera, y el `STAFF` no necesita escribir pulseras ajenas.
 - **No:** bloquear la pulsera con `makeReadOnly`. Impediría revincularla y reutilizarla entre eventos.

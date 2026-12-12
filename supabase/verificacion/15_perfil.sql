@@ -52,9 +52,10 @@ BEGIN
     END;
     n := n + 1; res := res || jsonb_build_object('n', n, 'caso', 'SELECT de users.telefono', 'esperado', '42501', 'obtenido', v);
 
-    -- 2. El resto de columnas sí.
+    -- 2. El resto de columnas sí, salvo la empresa y el LinkedIn, que desde la 0025 tampoco se
+    --    leen desde la API (lo comprueba verificacion/20).
     BEGIN
-      PERFORM id, name, apellidos, email, role, company, linkedin_url FROM public.users WHERE id = luis;
+      PERFORM id, name, apellidos, email, role, compartir_contacto FROM public.users WHERE id = luis;
       v := 'OK';
     EXCEPTION WHEN OTHERS THEN
       v := SQLSTATE;

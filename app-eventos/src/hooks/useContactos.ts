@@ -32,7 +32,7 @@ export function useContactos() {
   const database = useSQLiteContext();
   const { perfil } = useAuth();
   const { reader } = useNfcReader();
-  const { requestSync, contactosSyncedAt } = useSync();
+  const { requestSync, contactosSyncedAt, contactosDescartados } = useSync();
   const montado = useRef(true);
 
   const userId = perfil?.evento ? perfil.id : null;
@@ -145,6 +145,8 @@ export function useContactos() {
     resultado,
     error,
     contactos,
+    /** La última sincronización descartó contactos que el servidor no pudo verificar. */
+    huboDescartados: contactosDescartados > 0,
     leerPulsera,
     cancelar,
     limpiarResultado,

@@ -5,6 +5,7 @@ import { validarAreaSala } from '../domain/map/areaSala.ts';
 import { asignarSalaDeStand } from '../domain/map/standZoneAssignment.ts';
 import type {
   MapSyncRepositoryPort,
+  MapSyncUser,
   RemoteMapSnapshot,
 } from '../domain/map/syncMapAndOccupancy';
 import type { RetoSincronizable } from '../domain/retos/sincronizacion.ts';
@@ -385,25 +386,19 @@ export class MapRepository implements MapSyncRepositoryPort {
   async applyRemoteSnapshot(snapshot: RemoteMapSnapshot, syncedAt: string): Promise<void> {
     await enTransaccion(this.database, async () => {
       for (const user of snapshot.users) {
+        await this.guardarUsuario(user);
+      }
+      // Spec 15 (US-15.7): la lista de cada evento gestionado está completa, así que quien ya no
+      // aparece deja de ser miembro en local y la puerta lo rechaza (`NOT_A_MEMBER`).
+      for (const { evento_id, miembros } of snapshot.miembros_gestionados ?? []) {
+        for (const miembro of miembros) {
+          await this.guardarUsuario(miembro);
+        }
         await this.database.runAsync(
-          `INSERT INTO users (id, name, email, role, company, linkedin_url, created_at, evento_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET
-             name = excluded.name,
-             email = excluded.email,
-             role = excluded.role,
-             company = excluded.company,
-             linkedin_url = excluded.linkedin_url,
-             created_at = excluded.created_at,
-             evento_id = excluded.evento_id`,
-          user.id,
-          user.name,
-          user.email,
-          user.role,
-          user.company,
-          user.linkedin_url,
-          user.created_at,
-          user.evento_id ?? null,
+          `UPDATE users SET evento_id = NULL
+           WHERE evento_id = ? AND id NOT IN (SELECT value FROM json_each(?))`,
+          evento_id,
+          JSON.stringify(miembros.map((miembro) => miembro.id)),
         );
       }
 
@@ -511,6 +506,26 @@ export class MapRepository implements MapSyncRepositoryPort {
         syncedAt,
       );
     });
+  }
+
+  /** Guarda a la persona con su rol en el evento. No toca su empresa ni su LinkedIn (Spec 15). */
+  private async guardarUsuario(user: MapSyncUser): Promise<void> {
+    await this.database.runAsync(
+      `INSERT INTO users (id, name, email, role, created_at, evento_id)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         name = excluded.name,
+         email = excluded.email,
+         role = excluded.role,
+         created_at = excluded.created_at,
+         evento_id = excluded.evento_id`,
+      user.id,
+      user.name,
+      user.email,
+      user.role,
+      user.created_at,
+      user.evento_id ?? null,
+    );
   }
 }
 

@@ -41,6 +41,11 @@ interface SyncContextValue {
   pulserasSyncedAt: Date | null;
   /** Hora local de la última sincronización de contactos B2B (Spec 15), para releer la lista. */
   contactosSyncedAt: Date | null;
+  /**
+   * Contactos que la última sincronización descartó porque el servidor no pudo verificarlos
+   * (RLS o `CHECK`; Spec 15, US-15.5). Ya están borrados en local.
+   */
+  contactosDescartados: number;
 }
 
 const SyncContext = createContext<SyncContextValue | null>(null);
@@ -66,6 +71,7 @@ export function SyncProvider({ children }: PropsWithChildren) {
   const [conflictoEventoActivo, setConflictoEventoActivo] = useState(false);
   const [pulserasSyncedAt, setPulserasSyncedAt] = useState<Date | null>(null);
   const [contactosSyncedAt, setContactosSyncedAt] = useState<Date | null>(null);
+  const [contactosDescartados, setContactosDescartados] = useState(0);
   const wasOnline = useRef<boolean | null>(null);
   const onlineRef = useRef(online);
 
@@ -119,7 +125,9 @@ export function SyncProvider({ children }: PropsWithChildren) {
     if (perfilSync) {
       syncLeadsPendientes(database, perfilSync)
         .then((resultado) => {
-          if (resultado) setContactosSyncedAt(new Date());
+          if (!resultado) return;
+          setContactosDescartados(resultado.descartados);
+          setContactosSyncedAt(new Date());
         })
         .catch((error: unknown) => {
           setContactosSyncedAt(new Date());
@@ -146,8 +154,15 @@ export function SyncProvider({ children }: PropsWithChildren) {
   }, [online, requestSync]);
 
   const value = useMemo(
-    () => ({ requestSync, lastSyncedAt, conflictoEventoActivo, pulserasSyncedAt, contactosSyncedAt }),
-    [requestSync, lastSyncedAt, conflictoEventoActivo, pulserasSyncedAt, contactosSyncedAt],
+    () => ({
+      requestSync,
+      lastSyncedAt,
+      conflictoEventoActivo,
+      pulserasSyncedAt,
+      contactosSyncedAt,
+      contactosDescartados,
+    }),
+    [requestSync, lastSyncedAt, conflictoEventoActivo, pulserasSyncedAt, contactosSyncedAt, contactosDescartados],
   );
 
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;

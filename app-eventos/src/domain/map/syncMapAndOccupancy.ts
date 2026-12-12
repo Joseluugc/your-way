@@ -24,15 +24,26 @@ export interface RemoteMapSnapshot {
    * no tiene la tabla `prize_tiers`: los tramos locales no se tocan.
    */
   prize_tiers?: TramoSincronizable[];
+  /**
+   * Spec 15 (US-15.7): miembros activos de cada evento que gestiona quien sincroniza (`STAFF` o
+   * `ADMIN` organizador), para que la puerta los reconozca sin red. La lista de cada evento está
+   * completa: quien ya no aparece deja de ser miembro en local. `undefined` si no gestiona ningún
+   * evento o el servidor aún no tiene la RPC.
+   */
+  miembros_gestionados?: MiembrosDeEvento[];
 }
 
+export interface MiembrosDeEvento {
+  evento_id: string;
+  miembros: MapSyncUser[];
+}
+
+/** Persona relacionada con el plano. Ninguna bajada trae su empresa ni su LinkedIn (Spec 15). */
 export interface MapSyncUser {
   id: string;
   name: string;
   email: string;
   role: 'ATTENDEE' | 'VIP' | 'STAFF' | 'EXHIBITOR';
-  company: string | null;
-  linkedin_url: string | null;
   created_at: string | null;
   /** Evento del que es miembro activo (el de su `role`), o `null` si la RLS no lo devuelve. */
   evento_id: string | null;

@@ -226,3 +226,62 @@ test('remote sync upserts map records and persists the new timestamp without dup
     cleanup(opened);
   }
 });
+
+test('[US-15.7] guarda los miembros del evento gestionado y quita del evento a quien ya no está', async () => {
+  const opened = await initializeFreshDatabase();
+  try {
+    const repository = new MapRepository(opened.database);
+    const eventoId = MAP_MOCK_STANDS[0].evento_id;
+    const sigue = 'f1000000-0000-4000-8000-000000000001';
+    const seFue = 'f1000000-0000-4000-8000-000000000002';
+    const deOtroEvento = 'f1000000-0000-4000-8000-000000000003';
+    const otroEvento = 'f1000000-0000-4000-8000-0000000000ee';
+    const miembro = (id, role, evento_id) => ({
+      id,
+      name: `Persona ${id.slice(-1)}`,
+      email: `persona${id.slice(-1)}@yourway.demo`,
+      role,
+      created_at: null,
+      evento_id,
+    });
+    await opened.database.runAsync(
+      `INSERT INTO users (id, name, email, role, company, evento_id) VALUES (?, 'Antes', 'a@x.es', 'ATTENDEE', 'Su empresa', ?)`,
+      sigue,
+      eventoId,
+    );
+    await opened.database.runAsync(
+      `INSERT INTO users (id, name, email, role, evento_id) VALUES (?, 'Se fue', 'b@x.es', 'ATTENDEE', ?)`,
+      seFue,
+      eventoId,
+    );
+    await opened.database.runAsync(
+      `INSERT INTO users (id, name, email, role, evento_id) VALUES (?, 'Otro', 'c@x.es', 'ATTENDEE', ?)`,
+      deOtroEvento,
+      otroEvento,
+    );
+
+    await repository.applyRemoteSnapshot(
+      {
+        stands: [],
+        zones: [],
+        access_logs: [],
+        users: [],
+        miembros_gestionados: [
+          { evento_id: eventoId, miembros: [miembro(sigue, 'VIP', eventoId), miembro('f1000000-0000-4000-8000-000000000004', 'STAFF', eventoId)] },
+        ],
+      },
+      '2026-12-12T10:00:00.000Z',
+    );
+
+    const filas = Object.fromEntries(
+      (await opened.database.getAllAsync('SELECT id, name, role, company, evento_id FROM users WHERE id LIKE ?', 'f1000000-%'))
+        .map((fila) => [fila.id, { ...fila }]),
+    );
+    assert.deepEqual(filas[sigue], { id: sigue, name: 'Persona 1', role: 'VIP', company: 'Su empresa', evento_id: eventoId });
+    assert.equal(filas['f1000000-0000-4000-8000-000000000004'].role, 'STAFF');
+    assert.equal(filas[seFue].evento_id, null);
+    assert.equal(filas[deOtroEvento].evento_id, otroEvento);
+  } finally {
+    cleanup(opened);
+  }
+});

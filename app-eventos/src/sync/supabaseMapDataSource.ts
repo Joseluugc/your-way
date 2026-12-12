@@ -4,6 +4,7 @@ import { horaAccesoUtc } from '../domain/b2b/accessLog';
 import type {
   MapRemoteDataSource,
   MapSyncUser,
+  MiembrosDeEvento,
   RemoteMapSnapshot,
 } from '../domain/map/syncMapAndOccupancy';
 import {
@@ -23,7 +24,7 @@ const USER_ROLES: readonly UserRole[] = ['ATTENDEE', 'VIP', 'STAFF', 'EXHIBITOR'
 export class SupabaseMapDataSource implements MapRemoteDataSource {
   async fetchSnapshot(): Promise<RemoteMapSnapshot> {
     await requireSession();
-    const [standRows, zoneRows, accessLogRows, standRetos, logros, tramos] = await Promise.all([
+    const [standRows, zoneRows, accessLogRows, standRetos, logros, tramos, miembros] = await Promise.all([
       fetchTableRows(
         'stands',
         'id, name, owner_id, map_x, map_y, evento_id, zone_id, creado_por, deleted_at',
@@ -36,6 +37,7 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
       fetchStandRetos(),
       fetchLogros(),
       fetchTramos(),
+      fetchMiembrosGestionados(),
     ]);
     const stands = standRows.map(parseStand);
     const accessLogs = accessLogRows.map(parseAccessLog);
@@ -54,6 +56,7 @@ export class SupabaseMapDataSource implements MapRemoteDataSource {
       ...(standRetos === undefined ? {} : { stand_retos: standRetos }),
       ...(logros === undefined ? {} : { event_achievements: logros }),
       ...(tramos === undefined ? {} : { prize_tiers: tramos }),
+      ...(miembros === undefined ? {} : { miembros_gestionados: miembros }),
     };
   }
 
@@ -507,7 +510,7 @@ async function fetchReferencedUsers(ids: string[]): Promise<MapSyncUser[]> {
   for (let offset = 0; offset < ids.length; offset += PAGE_SIZE) {
     const pageIds = ids.slice(offset, offset + PAGE_SIZE);
     const [usersResult, membersResult] = await Promise.all([
-      supabase.from('users').select('id, name, email, company, linkedin_url, created_at').in('id', pageIds),
+      supabase.from('users').select('id, name, email, created_at').in('id', pageIds),
       supabase.from('evento_miembros').select('user_id, rol, evento_id').in('user_id', pageIds).is('deleted_at', null),
     ]);
     if (usersResult.error) {
@@ -527,6 +530,71 @@ async function fetchReferencedUsers(ids: string[]): Promise<MapSyncUser[]> {
   }
 
   return users;
+}
+
+const RPC_INEXISTENTE = new Set(['PGRST202', '42883']);
+
+/**
+ * Spec 15 (US-15.7): miembros activos de los eventos que gestiona quien sincroniza, con su rol,
+ * por páginas (RPC `miembros_de_eventos_gestionados`, 0025). Un evento sin miembros llega con
+ * `user_id` nulo para que conste como gestionado. Devuelve `undefined` si no gestiona ninguno o
+ * el servidor aún no tiene la RPC, para que el resto del mapa se siga sincronizando.
+ */
+async function fetchMiembrosGestionados(): Promise<MiembrosDeEvento[] | undefined> {
+  const porEvento = new Map<string, MapSyncUser[]>();
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .rpc('miembros_de_eventos_gestionados')
+      .range(offset, offset + PAGE_SIZE - 1);
+    if (error) {
+      if (RPC_INEXISTENTE.has(error.code)) {
+        console.warn('miembros_de_eventos_gestionados no existe en el servidor: se omiten (migración 0025).');
+        return undefined;
+      }
+      throw new Error(`No se pudieron sincronizar los miembros del evento: ${error.message}`);
+    }
+    const page: unknown = data;
+    if (!Array.isArray(page)) {
+      throw new Error('La respuesta remota de miembros no tiene el formato esperado.');
+    }
+    for (const row of page) {
+      const [eventoId, miembro] = parseMiembroGestionado(row);
+      const miembros = porEvento.get(eventoId) ?? [];
+      if (miembro) miembros.push(miembro);
+      porEvento.set(eventoId, miembros);
+    }
+    if (page.length < PAGE_SIZE) break;
+  }
+  if (porEvento.size === 0) return undefined;
+  return [...porEvento].map(([evento_id, miembros]) => ({ evento_id, miembros }));
+}
+
+function parseMiembroGestionado(value: unknown): [string, MapSyncUser | null] {
+  if (!isRecord(value) || !isUuid(value.evento_id)) {
+    throw new Error('La respuesta remota contiene un miembro de evento con datos inválidos.');
+  }
+  if (value.user_id === null) return [value.evento_id, null];
+  if (
+    !isUuid(value.user_id) ||
+    typeof value.name !== 'string' ||
+    typeof value.email !== 'string' ||
+    !isUserRole(value.rol) ||
+    value.rol === null ||
+    !isNullableTimestamp(value.created_at)
+  ) {
+    throw new Error('La respuesta remota contiene un miembro de evento con datos inválidos.');
+  }
+  return [
+    value.evento_id,
+    {
+      id: value.user_id,
+      name: value.name,
+      email: value.email,
+      role: value.rol,
+      created_at: value.created_at,
+      evento_id: value.evento_id,
+    },
+  ];
 }
 
 function parseStand(value: unknown): Stand {
@@ -643,8 +711,6 @@ function parseMapUser(value: unknown, memberByUser: ReadonlyMap<string, MiembroE
     !isUuid(value.id) ||
     typeof value.name !== 'string' ||
     typeof value.email !== 'string' ||
-    !isNullableString(value.company) ||
-    !isNullableString(value.linkedin_url) ||
     !isNullableTimestamp(value.created_at)
   ) {
     throw new Error('La respuesta remota contiene un usuario relacionado con datos inválidos.');
@@ -656,8 +722,6 @@ function parseMapUser(value: unknown, memberByUser: ReadonlyMap<string, MiembroE
     name: value.name,
     email: value.email,
     role: miembro?.role ?? 'ATTENDEE',
-    company: value.company,
-    linkedin_url: value.linkedin_url,
     created_at: value.created_at,
     evento_id: miembro?.eventoId ?? null,
   };

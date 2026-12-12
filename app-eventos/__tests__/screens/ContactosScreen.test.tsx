@@ -24,6 +24,7 @@ function baseState() {
         resultado: null as ReturnType<typeof describeLeadScan>,
         error: null as string | null,
         contactos: [] as ContactoGuardado[],
+        huboDescartados: false,
         leerPulsera: mockLeerPulsera,
         cancelar: mockCancelar,
         limpiarResultado: mockLimpiarResultado,
@@ -229,5 +230,16 @@ describe('[US-15.4][US-15.5] pantalla de contactos (lectura networking y lista)'
             expect(auditar()).toEqual({ sinEtiqueta: [], contraste: [] });
             await vista.unmount();
         }
+    });
+
+    it('[US-15.5] avisa si la sincronización descartó un contacto que no se pudo verificar', async () => {
+        await render(<ContactosScreen />);
+        expect(screen.queryByTestId('contactos-descartados')).toBeNull();
+
+        mockState = { ...baseState(), huboDescartados: true };
+        await render(<ContactosScreen />);
+
+        expect(screen.getByText('Se descartó un contacto que no se pudo verificar.')).toBeTruthy();
+        expect(auditar().contraste).toEqual([]);
     });
 });

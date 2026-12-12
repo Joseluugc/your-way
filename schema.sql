@@ -1,5 +1,5 @@
 -- Esquema base de la base central (Supabase / PostgreSQL).
--- Refleja el resultado de aplicar supabase/migrations/0001 a 0015 sobre el esquema inicial.
+-- Refleja el resultado de aplicar supabase/migrations/0001 a 0025 sobre el esquema inicial.
 -- Datos de la demo: supabase/seed.sql.
 
 -- Extensión usada por el valor por defecto de `eventos.id`.
@@ -695,6 +695,10 @@ BEGIN
 
   UPDATE evento_miembros SET deleted_at = now()
   WHERE evento_id = p_evento_id AND deleted_at IS NULL;
+
+  -- Spec 15 (US-15.3, 0025): libera todas las pulseras del evento.
+  UPDATE nfc_tags SET deleted_at = now()
+  WHERE type = 'USER_WRISTBAND' AND evento_id = p_evento_id AND deleted_at IS NULL;
 END;
 $$;
 
@@ -2059,9 +2063,9 @@ ALTER TABLE public.users
 ALTER TABLE public.users
   ADD CONSTRAINT users_telefono_formato CHECK (telefono IS NULL OR telefono ~ '^\+?[0-9]{9,15}$');
 
--- El teléfono no se lee desde la API.
+-- El teléfono no se lee desde la API. Desde la 0025 (sección 24) tampoco la empresa ni el LinkedIn.
 REVOKE SELECT ON public.users FROM authenticated, anon;
-GRANT SELECT (id, name, apellidos, email, role, company, linkedin_url, compartir_contacto,
+GRANT SELECT (id, name, apellidos, email, role, compartir_contacto,
               created_at, updated_at, deleted_at)
   ON public.users TO authenticated;
 
@@ -2124,3 +2128,50 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.mi_perfil(), public.contactos_de_mis_leads(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mi_perfil(), public.contactos_de_mis_leads(uuid) TO authenticated;
 
+-- 24. Pulseras al finalizar, privacidad de users y miembros para las puertas
+--     (Spec 15, TASK-66, 0025_pulseras_al_finalizar_y_miembros.sql)
+-- finalizar_evento libera las pulseras del evento (sección de eventos, arriba). La empresa y el
+-- LinkedIn no se leen desde la API (GRANT de la sección 23) y las filas de users solo las ve
+-- quien comparte evento. El STAFF y el ADMIN organizador bajan los miembros con su rol.
+
+-- Miembro (activo o no) de un evento que organizas o del que eres miembro activo, o el
+-- organizador de tu evento. Los antiguos miembros siguen visibles: pueden ser dueños de estands.
+CREATE OR REPLACE FUNCTION public.comparte_evento_con(p_user_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.evento_miembros m
+    JOIN public.eventos e ON e.id = m.evento_id
+    WHERE m.user_id = p_user_id
+      AND e.deleted_at IS NULL
+      AND (e.organizador_id = auth.uid() OR public.es_miembro(e.id))
+  )
+  OR EXISTS (
+    SELECT 1
+    FROM public.eventos e
+    WHERE e.organizador_id = p_user_id
+      AND e.deleted_at IS NULL
+      AND public.es_miembro(e.id)
+  )
+$$;
+REVOKE EXECUTE ON FUNCTION public.comparte_evento_con(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.comparte_evento_con(uuid) TO authenticated;
+
+DROP POLICY IF EXISTS users_select ON public.users;
+CREATE POLICY users_select ON public.users FOR SELECT TO authenticated
+  USING (id = auth.uid() OR public.comparte_evento_con(id));
+
+-- Miembros activos de los eventos que gestiona quien llama (puede_gestionar_evento), con su rol.
+-- Un evento gestionado sin miembros sale una vez con user_id NULL.
+CREATE OR REPLACE FUNCTION public.miembros_de_eventos_gestionados()
+RETURNS TABLE (evento_id uuid, user_id uuid, name text, email text, rol user_role, created_at timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT e.id, u.id, u.name::text, u.email::text, m.rol, u.created_at
+  FROM public.eventos e
+  LEFT JOIN public.evento_miembros m ON m.evento_id = e.id AND m.deleted_at IS NULL
+  LEFT JOIN public.users u ON u.id = m.user_id
+  WHERE public.puede_gestionar_evento(e.id)
+  ORDER BY e.id, u.id
+$$;
+REVOKE EXECUTE ON FUNCTION public.miembros_de_eventos_gestionados() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.miembros_de_eventos_gestionados() TO authenticated;

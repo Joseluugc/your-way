@@ -2,7 +2,7 @@
 
 Modelo de datos de Your Way (TASK-78). Va en el **Anexo II.2** de la memoria. Es el mismo que el de la sección *Base de datos* del [`README.md`](../../README.md), que es la fuente: si cambia el esquema, se actualiza allí y se copia aquí.
 
-Reflejan [`schema.sql`](../../schema.sql), que equivale a aplicar las migraciones `0001` a `0024` de `supabase/migrations/`. Respecto a la versión anterior (hasta la `0011`) incluyen:
+Reflejan [`schema.sql`](../../schema.sql), que equivale a aplicar las migraciones `0001` a `0025` de `supabase/migrations/`. Respecto a la versión anterior (hasta la `0011`) incluyen:
 
 - `0012` valoraciones: `stand_ratings.evento_id` y `event_ratings`.
 - `0013` y `0023` retos: `stand_retos` (un reto activo por estand **y tipo**) y `reto_intentos`.
@@ -13,6 +13,7 @@ Reflejan [`schema.sql`](../../schema.sql), que equivale a aplicar las migracione
 - `0019` y `0020` perfil: `users.compartir_contacto`, `apellidos` y `telefono`.
 - `0021` y `0024` pegatinas: una activa por estand y una por sala.
 - `0022` accesos: RPC `accesos_de_evento` (sin cambios de tablas).
+- `0025` privacidad y pulseras (sin cambios de tablas): `company` y `linkedin_url` de `users` dejan de leerse desde la API (solo por `mi_perfil` y `contactos_de_mis_leads`), una fila de `users` solo la ven la propia cuenta y quien comparte evento con ella (`comparte_evento_con`), `finalizar_evento` libera las pulseras del evento y la RPC `miembros_de_eventos_gestionados()` da los miembros activos a quien controla las puertas.
 
 Todas las claves son UUID v4. Las tablas núcleo llevan `created_at`, `updated_at` (cursor de sincronización, lo fija un trigger del servidor) y `deleted_at` (borrado lógico); se omiten en los diagramas. Las tablas que solo existen en el móvil (`local_sync_state`, cachés) se describen en el README.
 
@@ -52,8 +53,8 @@ erDiagram
         string email UK
         string telefono "E.164; solo por mi_perfil y contactos_de_mis_leads"
         enum role "ADMIN | USER (rol global)"
-        string company
-        string linkedin_url
+        string company "solo por mi_perfil y contactos_de_mis_leads"
+        string linkedin_url "solo por mi_perfil y contactos_de_mis_leads"
         boolean compartir_contacto "empresa, LinkedIn, correo y teléfono en contactos_de_mis_leads"
     }
     eventos {

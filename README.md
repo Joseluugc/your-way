@@ -259,43 +259,47 @@ erDiagram
     users ||--o{ event_ratings : "valora"
     eventos ||--o{ user_stamps : ""
     eventos ||--o{ xp_transactions : ""
+    eventos ||--o{ attendee_factions : ""
     eventos ||--o{ user_achievements : ""
-    stands ||--o{ event_achievements : "logros"
-    zones ||--o{ event_achievements : "logros"
+    stands |o--o{ event_achievements : "logros"
+    zones |o--o{ event_achievements : "logros"
     eventos ||--o{ event_achievements : ""
     event_achievements |o--o{ user_achievements : "conseguido"
     eventos ||--o{ prize_tiers : "tramos de premio"
     prize_tiers ||--o{ prize_deliveries : "entregado"
     eventos ||--o{ prize_deliveries : ""
     users ||--o{ prize_deliveries : "recibe (UK por evento)"
-    eventos ||--o{ roulette_spins : ""
+    users ||--o{ prize_deliveries : "entrega (entregado_por)"
+    eventos ||--o{ roulette_spins : "tiradas"
 
     factions {
         uuid id PK
         uuid evento_id FK
-        string name
-        string color_hex
+        string name "UK con evento_id"
+        string color_hex "#RRGGBB"
     }
     attendee_factions {
         uuid id PK
         uuid user_id "UK con evento_id"
         uuid evento_id FK
         uuid faction_id FK
+        timestamptz assigned_at
     }
     stand_trivia {
         uuid id PK
         uuid stand_id FK, UK
         string question
         json options_json "3 opciones"
-        int correct_option_index
+        int correct_option_index "0-2"
         int bonus_xp
     }
     user_stamps {
         uuid id PK
         uuid user_id "UK con stand_id"
         uuid stand_id FK
-        uuid evento_id FK
-        string zone_level_at_scan
+        uuid evento_id FK "trigger, del stand"
+        timestamptz scanned_at
+        enum zone_level_at_scan "available | medium | full | unavailable"
         numeric applied_multiplier
         enum trivia_result "PENDING | CORRECT | WRONG | TIMEOUT | SKIPPED"
     }
@@ -316,18 +320,21 @@ erDiagram
     xp_transactions {
         uuid id PK
         uuid user_id
-        uuid faction_id FK
+        uuid faction_id FK "opcional"
         uuid evento_id FK
         enum source_type "STAMP | TRIVIA | RATING | ACHIEVEMENT | ROULETTE"
         uuid reference_id "UK con source_type"
-        int final_xp
+        int base_xp
+        numeric multiplier
+        int final_xp "append-only"
     }
     user_achievements {
         uuid id PK
         uuid user_id
-        uuid evento_id FK
+        uuid evento_id FK "trigger"
         enum code "EARLY_BIRD | EXPERT_CRITIC | SPEEDRUNNER | CRITICO_BRONCE | CRITICO_PLATA | CRITICO_ORO, o NULL"
-        uuid achievement_id FK "logro configurable, UK con user_id"
+        uuid achievement_id FK "o code, nunca los dos; UK con user_id"
+        timestamptz unlocked_at
     }
     event_achievements {
         uuid id PK
@@ -357,11 +364,11 @@ erDiagram
     }
     roulette_spins {
         uuid id PK
-        uuid user_id
+        uuid user_id "UK con evento_id y trigger_stamp_count"
         uuid evento_id FK
         int trigger_stamp_count
         enum status "PENDING | SPUN | CONSUMED | CLAIMED"
-        enum reward_type
+        enum reward_type "XP_200 | MULTIPLIER_1_5 | RAFFLE_TICKET | PHYSICAL_PRIZE, NULL si PENDING"
     }
     gamification_config {
         uuid evento_id PK, FK

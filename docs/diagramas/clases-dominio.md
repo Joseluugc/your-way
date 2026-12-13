@@ -3,7 +3,7 @@
 Diagramas de clases del dominio de Your Way (TASK-68). Van en el **Anexo II** de la memoria. Son dos figuras:
 
 1. **Modelo del dominio**: las entidades del evento y sus relaciones. Está dibujado en UML con Visual Paradigm Online y exportado a [`clases-dominio.png`](clases-dominio.png) (escala 200 %, borde 80 para que la marca de agua del plan gratuito no tape nada). No está guardado en un workspace de Visual Paradigm: para cambiarlo hay que redibujarlo y volver a exportarlo.
-2. **Puertos y adaptadores**: las interfaces que define `src/domain/` y las clases de `src/database/`, `src/sync/` y `src/nfc/` que las implementan. Sigue en Mermaid; la imagen exportada es [`clases-puertos.png`](clases-puertos.png).
+2. **Puertos y adaptadores**: las interfaces que define `src/domain/` y las clases de `src/database/`, `src/sync/` y `src/nfc/` que las implementan. También está dibujado en UML con Visual Paradigm Online, exportado a [`clases-puertos.png`](clases-puertos.png) con la misma escala y el mismo borde, y tampoco está guardado en un workspace.
 
 ## Figura 1. Modelo del dominio
 
@@ -62,138 +62,66 @@ Diagramas de clases del dominio de Your Way (TASK-68). Van en el **Anexo II** de
 
 ## Figura 2. Puertos y adaptadores
 
-La arquitectura es hexagonal: el dominio define los **puertos** (interfaces) y no importa nada de React Native, Expo ni Supabase. Los **adaptadores** los implementan con SQLite (`src/database/`), Supabase (`src/sync/`) o el hardware NFC (`src/nfc/`). Se muestran los puertos principales; cada módulo de sincronización (`syncPulseras`, `syncLeads`, `syncAccesos`, `syncEtiquetasEstand`) tiene además su par de puertos local y remoto con la misma forma.
+La arquitectura es hexagonal. El dominio define los **puertos** (interfaces) y no importa nada de React Native, Expo ni Supabase. Los **adaptadores** los implementan con SQLite (`src/database/`), con Supabase (`src/sync/`) o con el hardware NFC (`src/nfc/`).
 
-```mermaid
----
-config:
-  layout: elk
----
-classDiagram
-    direction LR
+![Diagrama de clases de puertos y adaptadores](clases-puertos.png)
 
-    class NfcReader {
-        <<interface>>
-        +kind NfcReaderKind
-        +getAvailability() NfcAvailability
-        +readTag() NfcTagRead
-        +writeWristband(prepare) WristbandWriteResult
-        +cancel()
-        +openSettings()
-    }
-    class MapRepositoryPort {
-        <<interface>>
-        +getStands(eventId) Stand[]
-        +getZones(eventId) Zone[]
-        +getAccessLogs() AccessLog[]
-        +getLastSyncedAt() string
-    }
-    class MapSyncRepositoryPort {
-        <<interface>>
-        +getPendingStands(eventId) Stand[]
-        +markStandSynced(stand)
-        +applyRemoteSnapshot(snapshot, syncedAt)
-    }
-    class MapRemoteDataSource {
-        <<interface>>
-        +fetchSnapshot() RemoteMapSnapshot
-        +upsertStands(stands)
-        +upsertZones(zones)
-    }
-    class GamificationRepositoryPort {
-        <<interface>>
-        +withTransaction(operation)
-        +getStamp(userId, standId) PassportStamp
-        +insertStamp(stamp)
-        +insertRating(rating)
-        +listAchievements(userId, eventoId)
-    }
-    class RatingsRemotePort {
-        <<interface>>
-        +uploadUserStamps(rows) UploadResult
-        +uploadStandRatings(rows) UploadResult
-        +uploadRetoIntentos(rows) UploadResult
-        +downloadUserStamps(userId, eventoId)
-    }
-    class NfcTagRepositoryPort {
-        <<interface>>
-        +findByUid(uid) NfcTagRow
-    }
-    class PulseraRepositoryPort {
-        <<interface>>
-        +buscarEtiquetaActiva(eventoId, uid)
-        +pulseraActiva(userId, eventoId)
-        +guardarVinculacion(nueva, ahora)
-    }
-    class LeadCapturePort {
-        <<interface>>
-        +existeContacto(eventoId, scannerUserId, scannedUserId)
-        +guardarLeadNuevo(lead)
-    }
-    class StampWriterPort {
-        <<interface>>
-        +stampStand(input) StampStandResult
-        +visitarSala(input)
-    }
-    class RetoLookupPort {
-        <<interface>>
-        +getRetosDeStand(standId)
-        +getIntentosDelStand(userId, standId)
-    }
-    class MembresiaRemotePort {
-        <<interface>>
-        +unirse(codigo) ResultadoUnion
-        +abrirEvento(eventoId)
-        +abandonar()
-        +finalizarEvento(eventoId)
-    }
-    class AuthRemotePort {
-        <<interface>>
-        +iniciarSesion(email, password)
-        +registrarse(datos)
-    }
+**Pie de figura:** *Figura X. Diagrama de clases de la arquitectura hexagonal: puertos definidos en el dominio y adaptadores de NFC, SQLite y Supabase que los implementan.*
 
-    class NfcManagerReader
-    class SimulatedNfcReader
-    class AutoNfcReader
-    class MapRepository
-    class SupabaseMapDataSource
-    class GamificationRepository
-    class supabaseRatingsRemote
-    class NfcTagRepository
-    class PulseraRepository
-    class LeadRepository
-    class StampRepository
-    class RetoRepository
-    class SupabaseMembresia
-    class SupabaseAuth
+### La idea en pocas palabras
 
-    MapRepositoryPort <|-- MapSyncRepositoryPort
+Se puede pensar en **enchufes y aparatos**:
 
-    NfcReader <|.. NfcManagerReader : react-native-nfc-manager
-    NfcReader <|.. SimulatedNfcReader : solo en desarrollo (Expo Go, web, emulador)
-    NfcReader <|.. AutoNfcReader
-    AutoNfcReader o-- NfcManagerReader
-    AutoNfcReader o-- SimulatedNfcReader
+- **A la izquierda (`domain`) están los enchufes, es decir, los puertos.** Cada uno dice *qué* necesita la lógica de la app, pero no *cómo* se hace. Por ejemplo, `StampWriterPort` dice «necesito alguien que sepa sellar un estand» y no sabe nada de SQLite ni de Supabase.
+- **A la derecha (`nfc`, `database`, `sync`) están los aparatos, es decir, los adaptadores.** Son el código que lo hace de verdad. Por ejemplo, `StampRepository` sella guardando una fila en SQLite.
+- **La flecha discontinua con triángulo hueco** se lee «este aparato encaja en este enchufe»: `StampRepository - - -▷ StampWriterPort`.
 
-    MapSyncRepositoryPort <|.. MapRepository : SQLite
-    MapRemoteDataSource <|.. SupabaseMapDataSource : Supabase
-    GamificationRepositoryPort <|.. GamificationRepository : SQLite
-    RatingsRemotePort <|.. supabaseRatingsRemote : Supabase
-    NfcTagRepositoryPort <|.. NfcTagRepository : SQLite
-    PulseraRepositoryPort <|.. PulseraRepository : SQLite
-    LeadCapturePort <|.. LeadRepository : SQLite
-    StampWriterPort <|.. StampRepository : SQLite
-    RetoLookupPort <|.. RetoRepository : SQLite
-    MembresiaRemotePort <|.. SupabaseMembresia : RPC
-    AuthRemotePort <|.. SupabaseAuth : Supabase Auth
-```
+Así el dominio no depende de ninguna tecnología. Los tests lo ejecutan con Node y le enchufan adaptadores falsos. Además, se puede cambiar un adaptador sin tocar la lógica. El ejemplo más claro es el NFC. Las pantallas piden a `NfcReader` que lea una etiqueta y no saben si lo hace `NfcManagerReader` (el lector real del móvil) o `SimulatedNfcReader` (el simulado de Expo Go o del emulador). `AutoNfcReader` elige uno de los dos en tiempo de ejecución.
 
-**Pie de figura:** *Figura X. Diagrama de clases de la arquitectura hexagonal: puertos definidos en el dominio y adaptadores de SQLite, Supabase y NFC que los implementan.*
+| Línea | Significa | Ejemplo |
+|---|---|---|
+| Discontinua con triángulo hueco | «implementa» (aparato → enchufe) | `MapRepository` implementa `MapSyncRepositoryPort` |
+| Continua con triángulo hueco | «amplía» (el `extends` de TypeScript) | `MapSyncRepositoryPort` amplía `MapRepositoryPort` con la sincronización |
+| Continua con rombo hueco | «usa a otro por dentro» | `AutoNfcReader` lleva dentro los otros dos lectores |
+| Discontinua hacia la caja amarilla | nota aclaratoria | «Solo en desarrollo» |
+
+Cada caja `«interface»` tiene tres partes: el nombre, los atributos (casi siempre vacíos) y las operaciones. Por ejemplo, `+stampStand(input) : StampStandResult` es una operación pública que recibe `input` y devuelve un `StampStandResult`.
 
 ### Cómo leerlo
 
-- Las flechas de realización (`<|..`) van del adaptador a la interfaz que implementa. La etiqueta dice la tecnología.
-- `StampRepository` y `RetoRepository` no escriben `implements`, y `supabaseRatingsRemote` es un objeto, no una clase: cumplen `StampWriterPort`, `RetoLookupPort` y `RatingsRemotePort` por tipado estructural de TypeScript, y así se inyectan en `processStampScan` (`hooks/useStampScanner.ts`) y en `syncGamification`. `RatingsRemotePort` es la parte de `GamificationRemotePort` que usa hoy `syncGamification`.
-- `AutoNfcReader` (`createAutoNfcReader`) elige en tiempo de ejecución: el lector real si el móvil tiene NFC y, solo en desarrollo, el simulado si no. Las pantallas no saben cuál usan (`useNfcReader()`).
-- Los métodos mostrados son un resumen. Las firmas completas están en `domain/nfc/nfcReader.ts`, `domain/map/getMapSnapshot.ts`, `domain/map/syncMapAndOccupancy.ts`, `domain/gamification/ports.ts`, `domain/nfc/scanTag.ts`, `domain/nfc/vincularPulsera.ts`, `domain/b2b/leadScan.ts`, `domain/nfc/stampScan.ts`, `domain/eventos/membresia.ts` y `domain/auth/authTypes.ts`.
+- **Paquetes** (carpeta con pestaña): `domain` contiene los puertos. `nfc`, `database (SQLite)` y `sync (Supabase)` contienen los adaptadores. La tecnología del adaptador la indica el paquete, no la flecha. Los puertos están en el mismo orden que sus paquetes, así que ninguna línea se cruza.
+- **Interfaces** (`«interface»`): tienen tres compartimentos (nombre, atributos y operaciones). El de atributos queda vacío salvo en `NfcReader` (`+kind : NfcReaderKind {readOnly}`). Las operaciones usan la notación UML `+operación(parámetros) : TipoDevuelto`. Los tipos de los parámetros se omiten para que quepan.
+- **«…»** al final de las operaciones indica que la interfaz tiene más de las que se muestran. Por ejemplo, `MapSyncRepositoryPort` también tiene los pendientes de retos, logros y tramos de premio, y `GamificationRepositoryPort` las valoraciones, los recuentos y la configuración.
+- **Adaptadores**: solo se dibuja el compartimento del nombre, porque sus operaciones son las de la interfaz. La excepción es `AutoNfcReader`, que tiene dos operaciones propias.
+- **Realización** (línea discontinua con triángulo hueco): va del adaptador a la interfaz que implementa. `NfcTagRepository` implementa dos interfaces.
+- **Generalización entre interfaces** (línea continua con triángulo hueco): corresponde a `extends` en TypeScript. `MapSyncRepositoryPort` amplía `MapRepositoryPort`, `GamificationRepositoryPort` amplía `LogrosConseguidosPort` y `NfcTagRepositoryPort` amplía `NfcTagLookupPort`. Las operaciones heredadas no se repiten en la interfaz hija.
+- **Agregación** `AutoNfcReader ◇— NfcManagerReader / SimulatedNfcReader`: el lector automático recibe los dos lectores al crearse (`createAutoNfcReader({ real, simulated, allowSimulation })`) y les delega cada llamada. Es agregación y no composición porque los crea `NfcReaderProvider`, no `AutoNfcReader`.
+- **Nota** unida a `SimulatedNfcReader`: el lector simulado solo se usa en desarrollo (`__DEV__`), cuando no hay hardware NFC (Expo Go, web, emulador).
+
+### Decisiones de modelado
+
+- **Solo se muestran los puertos principales.** Cada módulo de sincronización (`syncPulseras`, `syncLeads`, `syncAccesos`, `syncEtiquetasEstand`) tiene además su propio par de puertos local y remoto con la misma forma. Algunos repositorios implementan esos puertos además del que se ve (p. ej. `LeadRepository` también implementa `LeadSyncLocalPort` y `PulseraRepository` también `PulseraSyncLocalPort` y `PulseraBajadaLocalPort`).
+- **Los adaptadores NFC se dibujan como clases**, aunque en el código son funciones fábrica que devuelven un objeto (`createNfcManagerReader`, `createSimulatedNfcReader`, `createAutoNfcReader`). En el código, `AutoNfcReader` es una interfaz que amplía `NfcReader`. Aquí se dibuja la clase que la implementa.
+- **`supabaseRatingsRemote` lleva el estereotipo «objeto»**: es un objeto literal tipado como `RatingsRemotePort` (`sync/supabaseGamificationRemote.ts`) y no una clase. `RatingsRemotePort` es un `Pick` de `GamificationRemotePort` con la parte que usa hoy `syncGamification`.
+- **Tipado estructural**: `StampRepository` y `RetoRepository` no escriben `implements`. Cumplen `StampWriterPort` y `RetoLookupPort` por el tipado estructural de TypeScript y así se inyectan en `processStampScan` (`hooks/useStampScanner.ts`). La realización se dibuja igual, porque en UML lo que importa es que cumplen el contrato.
+- **Cambios respecto a la versión Mermaid**:
+  - La tecnología («SQLite», «Supabase», «RPC», «react-native-nfc-manager») pasa de las etiquetas de las flechas a los paquetes.
+  - «Solo en desarrollo» pasa a ser una nota UML.
+  - Se añaden `NfcTagLookupPort` (de él viene `findByUid`), `NfcTagEventLookupPort` (lo usa el escáner de sellos) y `LogrosConseguidosPort`.
+  - Las operaciones se ponen al día con el código (p. ej. `previewStamp`, `nombreConocido`, `listarMiembros`, `cambiarRol`, `cerrarSesion`, `leerPerfil`).
+
+### Dónde está cada elemento
+
+| Puerto | Definido en | Adaptador | Fichero del adaptador |
+|---|---|---|---|
+| `NfcReader` | `domain/nfc/nfcReader.ts` | `NfcManagerReader`, `SimulatedNfcReader`, `AutoNfcReader` | `nfc/NfcManagerReader.ts`, `nfc/SimulatedNfcReader.ts`, `nfc/AutoNfcReader.ts` |
+| `MapRepositoryPort` ← `MapSyncRepositoryPort` | `domain/map/getMapSnapshot.ts`, `domain/map/syncMapAndOccupancy.ts` | `MapRepository` | `database/MapRepository.ts` |
+| `LogrosConseguidosPort` ← `GamificationRepositoryPort` | `domain/gamification/logrosConseguidos.ts`, `domain/gamification/ports.ts` | `GamificationRepository` | `database/GamificationRepository.ts` |
+| `NfcTagLookupPort` ← `NfcTagRepositoryPort`, `NfcTagEventLookupPort` | `domain/nfc/nfcTag.ts`, `domain/nfc/scanTag.ts` | `NfcTagRepository` | `database/NfcTagRepository.ts` |
+| `PulseraRepositoryPort` | `domain/nfc/vincularPulsera.ts` | `PulseraRepository` | `database/PulseraRepository.ts` |
+| `LeadCapturePort` | `domain/b2b/leadScan.ts` | `LeadRepository` | `database/LeadRepository.ts` |
+| `StampWriterPort`, `RetoLookupPort` | `domain/nfc/stampScan.ts` | `StampRepository`, `RetoRepository` | `database/StampRepository.ts`, `database/RetoRepository.ts` |
+| `MapRemoteDataSource` | `domain/map/syncMapAndOccupancy.ts` | `SupabaseMapDataSource` | `sync/supabaseMapDataSource.ts` |
+| `RatingsRemotePort` | `domain/gamification/ports.ts` | `supabaseRatingsRemote` | `sync/supabaseGamificationRemote.ts` |
+| `MembresiaRemotePort` | `domain/eventos/membresia.ts` | `SupabaseMembresia` (RPC) | `sync/supabaseMembresia.ts` |
+| `AuthRemotePort` | `domain/auth/authTypes.ts` | `SupabaseAuth` (Supabase Auth) | `sync/supabaseAuth.ts` |

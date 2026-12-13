@@ -2,202 +2,56 @@
 
 Diagramas de clases del dominio de Your Way (TASK-68). Van en el **Anexo II** de la memoria. Son dos figuras:
 
-1. **Modelo del dominio**: las entidades del evento y sus relaciones. Las imágenes exportadas son [`clases-dominio.png`](clases-dominio.png).
-2. **Puertos y adaptadores**: las interfaces que define `src/domain/` y las clases de `src/database/`, `src/sync/` y `src/nfc/` que las implementan. La imagen exportada es [`clases-puertos.png`](clases-puertos.png).
-
-Los atributos son los de los tipos de `src/domain/` (y de `database/eventQueries.ts` para el evento). Se omiten `created_at`, `updated_at` y `deleted_at`, que llevan casi todas las tablas, y el estado de sincronización, que se explica en [`estados-sincronizacion.md`](estados-sincronizacion.md).
+1. **Modelo del dominio**: las entidades del evento y sus relaciones. Está dibujado en UML con Visual Paradigm Online y exportado a [`clases-dominio.png`](clases-dominio.png) (escala 200 %, borde 80 para que la marca de agua del plan gratuito no tape nada). No está guardado en un workspace de Visual Paradigm: para cambiarlo hay que redibujarlo y volver a exportarlo.
+2. **Puertos y adaptadores**: las interfaces que define `src/domain/` y las clases de `src/database/`, `src/sync/` y `src/nfc/` que las implementan. Sigue en Mermaid; la imagen exportada es [`clases-puertos.png`](clases-puertos.png).
 
 ## Figura 1. Modelo del dominio
 
-```mermaid
----
-config:
-  layout: elk
----
-classDiagram
-    direction LR
-
-    class Usuario {
-        +UUID id
-        +string name
-        +string apellidos
-        +string email
-        +RolGlobal role
-        +string telefono
-        +bool compartir_contacto
-    }
-    class Evento {
-        +UUID id
-        +string titulo
-        +Date fecha_inicio
-        +Date fecha_fin
-        +string codigo
-        +string codigo_staff
-        +int aforo_global
-        +string mapa_path
-        +Date abierto_at
-        +Date finalizado_at
-    }
-    class MiembroEvento {
-        +UUID evento_id
-        +UUID user_id
-        +RolEvento rol
-    }
-    class Sala {
-        +UUID id
-        +string name
-        +int max_capacity
-        +RolEvento required_role
-        +MapAreaPoint[] area
-    }
-    class Stand {
-        +UUID id
-        +string name
-        +float map_x
-        +float map_y
-        +UUID owner_id
-        +UUID zone_id
-    }
-    class EtiquetaNfc {
-        +UUID id
-        +string uid
-        +NfcTagType type
-        +UUID user_id
-        +UUID stand_id
-        +UUID zone_id
-        +string rechazo
-    }
-    class RetoStand {
-        <<abstract>>
-        +UUID id
-        +UUID standId
-        +TipoReto tipo
-    }
-    class RetoCuestionario {
-        +PreguntaCuestionario[] preguntas
-        +int aciertosMinimos
-        +int segundosPorPregunta
-    }
-    class RetoMinijuego {
-        +string minijuegoId
-        +int puntuacionMinima
-        +int limiteSegundos
-    }
-    class IntentoReto {
-        +UUID id
-        +UUID reto_id
-        +UUID user_id
-        +ResultadoIntento resultado
-        +int aciertos
-        +int puntuacion
-        +bool en_curso
-    }
-    class Sello {
-        +UUID id
-        +UUID user_id
-        +UUID stand_id
-        +Date scanned_at
-    }
-    class Logro {
-        +UUID id
-        +string nombre
-        +string descripcion
-        +UUID stand_id
-        +UUID zone_id
-    }
-    class LogroConseguido {
-        +UUID id
-        +UUID user_id
-        +UUID achievement_id
-        +Date unlocked_at
-    }
-    class ValoracionStand {
-        +UUID id
-        +UUID user_id
-        +UUID stand_id
-        +StarRating stars
-    }
-    class ValoracionEvento {
-        +UUID id
-        +UUID user_id
-        +StarRating stars
-        +string comment
-    }
-    class Lead {
-        +UUID id
-        +UUID scannerUserId
-        +UUID scannedUserId
-        +string tagUid
-        +Date scannedAt
-    }
-    class RegistroAcceso {
-        +UUID id
-        +UUID user_id
-        +UUID zone_id
-        +AccessAction action
-        +Date timestamp
-    }
-    class TramoPremio {
-        +UUID id
-        +int porcentaje_minimo
-        +string premio
-    }
-
-    Usuario "1" --> "0..*" Evento : organiza
-    Evento "1" *-- "0..*" MiembroEvento
-    Usuario "1" --> "0..*" MiembroEvento : es miembro
-    Evento "1" *-- "0..*" Sala
-    Evento "1" *-- "0..*" Stand
-    Sala "0..1" o-- "0..*" Stand : la contiene (punto en polígono)
-    Usuario "0..1" --> "0..*" Stand : expositor (owner_id)
-    Evento "1" *-- "0..*" TramoPremio
-
-    Usuario "1" --> "0..1" EtiquetaNfc : pulsera activa por evento
-    Stand "1" --> "0..1" EtiquetaNfc : pegatina activa
-    Sala "1" --> "0..1" EtiquetaNfc : pegatina activa
-
-    Stand "1" *-- "0..2" RetoStand : uno por tipo
-    RetoStand <|-- RetoCuestionario
-    RetoStand <|-- RetoMinijuego
-    RetoStand "1" --> "0..*" IntentoReto
-    Usuario "1" --> "0..*" IntentoReto : juega
-
-    Usuario "1" --> "0..*" Sello
-    Stand "1" --> "0..*" Sello : una por persona
-    Stand "0..1" *-- "0..*" Logro
-    Sala "0..1" *-- "0..*" Logro
-    Logro "1" --> "0..*" LogroConseguido
-    Usuario "1" --> "0..*" LogroConseguido : una vez por logro
-
-    Usuario "1" --> "0..*" ValoracionStand
-    Stand "1" --> "0..*" ValoracionStand : una por persona
-    Usuario "1" --> "0..*" ValoracionEvento
-    Evento "1" --> "0..*" ValoracionEvento : una por persona
-
-    Evento "1" *-- "0..*" Lead
-    Usuario "1" --> "0..*" Lead : lee (scanner)
-    Usuario "1" --> "0..*" Lead : es leído (scanned)
-
-    Sala "1" --> "0..*" RegistroAcceso
-    Usuario "1" --> "0..*" RegistroAcceso : entra o sale
-```
+![Diagrama de clases del modelo del dominio](clases-dominio.png)
 
 **Pie de figura:** *Figura X. Diagrama de clases del modelo del dominio: evento, miembros, salas, estands, pegatinas y pulseras, retos, sellos, logros, valoraciones, contactos, accesos y premios.*
 
 ### Cómo leerlo
 
-- **Composición** (rombo relleno): la parte no existe sin el todo. Un estand, una sala, un miembro, un tramo de premio o un contacto siempre pertenecen a un evento (`evento_id`). Un logro pertenece a un estand **o** a una sala, nunca a los dos (`origenDeLogro`, `domain/gamification/logrosEvento.ts`).
-- **Agregación** `Sala o-- Stand`: la sala de un estand no se elige; la calcula `asignarSalaDeStand` (`domain/map/standZoneAssignment.ts`) con punto en polígono.
-- **Herencia** `RetoStand`: `RetoStand = RetoCuestionario | RetoMinijuego` (`domain/retos/reto.ts`) es una unión discriminada por `tipo`. Un estand tiene como mucho un reto de cada tipo (índice único `(stand_id, tipo)`).
-- **EtiquetaNfc** es una sola tabla (`nfc_tags`) con tres tipos (`NfcTagType`): `USER_WRISTBAND` (pulsera, con `user_id`), `STAND_POINT` (pegatina de estand, con `stand_id`) y `ZONE_CHECKPOINT` (pegatina de sala, con `zone_id`). Solo hay una activa de cada clase por persona, estand o sala.
+- **Clases**: nombre arriba y atributos debajo, con la notación UML `+ nombre : Tipo [multiplicidad]`. `[0..1]` indica que el atributo puede faltar (en el código, `null` u opcional). `{1..5}` restringe el valor. No se dibuja el compartimento de operaciones porque es un modelo del dominio, no de diseño.
+- **Atributos que no se muestran**:
+  - Las claves ajenas (`user_id`, `stand_id`, `zone_id`, `owner_id`, `reto_id`, `achievement_id`, `evento_id`…): las representa la asociación. Si se dejaran, la misma relación aparecería dos veces.
+  - `created_at`, `updated_at` y `deleted_at`, que llevan casi todas las tablas.
+  - El estado de sincronización, que se explica en [`estados-sincronizacion.md`](estados-sincronizacion.md).
+- **Asociaciones** (línea continua): llevan la multiplicidad en los dos extremos y, en medio, el nombre o el rol (p. ej. «lector» y «leído» en las dos asociaciones de Usuario con Lead). No llevan flecha de navegabilidad: el modelo no decide desde qué lado se recorren.
+- **Restricciones entre llaves** sobre las asociaciones: `{una activa}`, `{una activa por evento}`, `{uno por persona}`, `{una por persona}`. Por ejemplo, un usuario puede tener varias pulseras a lo largo del tiempo (multiplicidad `0..*`, porque se guardan las liberadas), pero solo una activa por evento.
+- **Composición** (rombo relleno en el lado del todo): la parte no existe sin el todo. Un estand, una sala, un miembro, un tramo de premio o un contacto siempre pertenecen a un evento. Un estand tiene `0..2` retos, como mucho uno de cada tipo (índice único `(stand_id, tipo)`).
+- **Agregación** `Sala ◇— Stand` (rombo hueco): la sala de un estand no se elige. La calcula `asignarSalaDeStand` (`domain/map/standZoneAssignment.ts`) con punto en polígono, y el estand puede quedar fuera de toda sala (`0..1`).
+- **Restricción `{xor}`** (nota unida a Logro): un logro pertenece a un estand **o** a una sala, nunca a los dos ni a ninguno (`origenDeLogro`, `domain/gamification/logrosEvento.ts`). Por eso las dos composiciones hacia Logro tienen `0..1` en el lado del todo.
+- **Generalización** (triángulo hueco): `RetoCuestionario` y `RetoMinijuego` heredan de `RetoStand`, una clase abstracta (en cursiva y con `{abstract}`). En el código es la unión discriminada por `tipo` `RetoStand = RetoCuestionario | RetoMinijuego` (`domain/retos/reto.ts`).
+- **Enumeraciones** (`«enumeration»`, en la fila de abajo): no llevan líneas a propósito. Se relacionan con las clases porque son el tipo de uno de sus atributos, y en UML eso ya es la relación; igual que no se dibuja una flecha hacia `String` o `Date`. Tampoco son asociaciones, porque un literal de enumeración es un valor, no un objeto enlazado. Se podrían dibujar como dependencias (flecha discontinua), pero cruzarían todo el diagrama sin aportar nada. Quién usa cada una:
+
+  | Enumeración | Valores | La usa | Dónde |
+  |---|---|---|---|
+  | `RolGlobal` | `ADMIN`, `USER` | `Usuario.role` | `domain/auth/authTypes.ts` |
+  | `RolEvento` | `STAFF`, `ATTENDEE`, `VIP`, `EXHIBITOR` | `MiembroEvento.rol`, `Sala.required_role` | `domain/map/mapTypes.ts` (`UserRole`) |
+  | `NfcTagType` | `USER_WRISTBAND`, `STAND_POINT`, `ZONE_CHECKPOINT` | `EtiquetaNfc.type` | `domain/nfc/nfcTag.ts` |
+  | `TipoReto` | `CUESTIONARIO`, `MINIJUEGO` | `RetoStand.tipo` | `domain/retos/reto.ts` |
+  | `ResultadoIntento` | `SUPERADO`, `FALLADO`, `ABANDONADO` | `IntentoReto.resultado` | `domain/retos/reto.ts` |
+  | `AccessAction` | `ENTRY`, `EXIT` | `RegistroAcceso.action` | `domain/map/mapTypes.ts` |
+
+- **EtiquetaNfc** es una sola tabla (`nfc_tags`) con tres tipos (`NfcTagType`): `USER_WRISTBAND` (pulsera, asociada a un Usuario), `STAND_POINT` (pegatina de estand) y `ZONE_CHECKPOINT` (pegatina de sala). Cada etiqueta usa solo una de sus tres asociaciones, según su tipo.
+
+### Decisiones de modelado
+
+- **Clases intermedias en lugar de clases asociación.** `MiembroEvento`, `Sello`, `ValoracionStand`, `ValoracionEvento`, `LogroConseguido`, `IntentoReto` y `RegistroAcceso` podrían dibujarse como clases asociación entre Usuario y la otra clase. Se dejan como clases normales con dos asociaciones porque casi todas tienen su propio `id` y su tabla, y así se leen igual que el esquema.
+- **Atributos con nombres del código**, mezclando `snake_case` (columnas de la base de datos) y `camelCase` (tipos de `src/domain/`), para poder buscarlos tal cual.
+- **Maquetación**: Usuario a la izquierda; en el centro, las clases que lo unen con el evento; a la derecha, Evento, Sala, Stand y Logro; en la cuarta columna, los retos. Quedan dos cruces que no se pueden evitar sin desordenar el resto: la composición Sala–Logro corta la de Evento–Stand y la de Stand–RetoStand.
+- **`en_curso`** de IntentoReto solo existe en SQLite (no se sube): se muestra porque forma parte del ciclo de vida del intento.
 
 ### Reglas que no caben en las flechas
 
 | Entidad | Regla | Dónde |
 |---|---|---|
 | Evento | Fase: en preparación (`abierto_at` nulo), abierto o finalizado. Detalle en [`estados-evento.md`](estados-evento.md). | `domain/eventos/faseEvento.ts` |
-| MiembroEvento | El `ADMIN` organizador **no** es miembro de su evento (`organizador_id`). El rol del evento (`STAFF`, `ATTENDEE`, `VIP`, `EXHIBITOR`) es distinto del rol global (`ADMIN`, `USER`). | `domain/auth/roles.ts` |
+| MiembroEvento | El `ADMIN` organizador **no** es miembro de su evento (asociación «organiza», `organizador_id`). El rol del evento (`RolEvento`) es distinto del rol global (`RolGlobal`). | `domain/auth/roles.ts` |
 | Sala | Polígono de 3 a 20 vértices con coordenadas 0–100, sin solaparse con otra. Una sala VIP no tiene pegatina ni logros, y sus estands tampoco logros. | `domain/map/areaSala.ts`, `domain/map/salaVip.ts` |
+| RetoCuestionario | De 1 a 10 preguntas con 2 a 4 opciones. | `domain/retos/reto.ts` |
 | IntentoReto | Intentos por tipo (`MAX_INTENTOS_POR_TIPO`: quiz 1, juego 3). Empieza `ABANDONADO` con `en_curso = 1`. Detalle en [`estados-intento-reto.md`](estados-intento-reto.md). | `domain/retos/intentos.ts` |
 | Sello | Uno por persona y estand. Si el estand tiene un reto sin superar, no se sella. | `domain/gamification/stamp.ts`, `domain/nfc/stampScan.ts` |
 | LogroConseguido | Una vez por persona y logro (`INSERT OR IGNORE`). Sin XP. | `domain/gamification/logrosConseguidos.ts` |

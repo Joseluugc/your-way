@@ -4,51 +4,29 @@ Diagrama de estados de una fila local en el modelo *offline-first* (TASK-68). Va
 
 Toda escritura va primero a SQLite y la interfaz no espera a la red. La fila queda **pendiente** hasta que `SyncProvider` la sube: al montar la app, al recuperar la conexión (`useNetworkState` de `expo-network`) o tras una acción que pide sincronizar (un sello, una valoración, una entrada en puertas).
 
-```mermaid
----
-config:
-  layout: elk
----
-stateDiagram-v2
-    direction LR
+Está dibujado en UML con Visual Paradigm Online y exportado a [`estados-sincronizacion.png`](estados-sincronizacion.png) (escala 200 %, borde 160 para que la marca de agua del plan gratuito no tape nada). No está guardado en un workspace de Visual Paradigm: para cambiarlo hay que redibujarlo y volver a exportarlo.
 
-    [*] --> Pendiente : se crea o edita en el móvil (con o sin red)
-    [*] --> Sincronizada : llega en la bajada del servidor
-
-    state "Pendiente" as Pendiente
-    state "Subiendo" as Subiendo
-    state "Sincronizada" as Sincronizada
-    state "Rechazada" as Rechazada
-
-    Pendiente --> Subiendo : hay sesión y red (al montar, al recuperar la red o tras una acción)
-    Subiendo --> Sincronizada : upsert aceptado o 23505 (ya estaba en el servidor)
-    Subiendo --> Pendiente : sin red, 23503 (falta la fila padre) u otro error
-    Subiendo --> Rechazada : 42501 (RLS) o 23514 (CHECK)
-
-    Sincronizada --> Pendiente : se edita o se borra en el móvil (deleted_at)
-    Sincronizada --> Sincronizada : la bajada trae una versión más nueva
-
-    Pendiente --> Rechazada : la bajada da la pulsera a otra persona (PULSERA_DE_OTRO)
-
-    Sincronizada --> [*]
-    Rechazada --> [*]
-
-    note right of Pendiente
-        sync_status = 'pending' / 'PENDING'
-        o synced = 0.
-        La bajada nunca la pisa
-        (shouldApplyRemote).
-    end note
-
-    note right of Rechazada
-        No se reintenta.
-        Según la tabla: borrado lógico en local
-        con su motivo en nfc_tags.rechazo,
-        o se marca synced = 1 con un aviso.
-    end note
-```
+![Estados de sincronización de una fila](estados-sincronizacion.png)
 
 **Pie de figura:** *Figura X. Diagrama de estados de sincronización de una fila local: pendiente, sincronizada o rechazada, con reintento ante fallos de red.*
+
+## Cómo leerlo
+
+- Las **flechas** son transiciones con la notación `evento [guarda] / efecto`. `bajada` es la bajada incremental que trae esa fila del servidor; `sincronizar()`, cualquier ocasión en que `SyncProvider` sincroniza.
+- El **rombo** tras el estado inicial es un pseudoestado de elección: la fila nace pendiente si se escribe en el móvil y sincronizada si llega en la bajada.
+- El compartimento bajo el nombre de cada estado guarda sus **transiciones internas** y sus acciones `entry` y `do`:
+  - Editar una fila pendiente no la saca de Pendiente.
+  - La bajada no pisa una fila pendiente (`shouldApplyRemote`), pero sí actualiza una sincronizada.
+  - Subiendo dura lo que dura la llamada (`do`).
+- Las salidas de **Subiendo** no llevan evento: son transiciones de finalización que se disparan al acabar la llamada, según su resultado.
+- Las **notas** dicen cómo se marca cada estado en SQLite y qué errores son definitivos.
+
+## Cambios respecto a la versión en Mermaid
+
+- **Dos estados iniciales.** Había dos en la misma región, y UML solo admite uno. Ahora hay un inicial seguido de una elección.
+- **Estados finales.** Sincronizada y Rechazada iban al estado final sin evento, así que se habrían cerrado nada más llegar. Se quitan: una fila sincronizada puede volver a editarse, y una rechazada se queda así.
+- **Autotransición de Sincronizada.** «La bajada trae una versión más nueva» pasa a ser una transición interna. La nota de Pendiente («la bajada nunca la pisa») pasa a ser otra transición interna, en Pendiente.
+- **El `23505` no siempre confirma.** En pulseras y pegatinas es un rechazo definitivo (UID en uso, una pulsera por miembro, otra pegatina en el estand). En eventos deja la fila pendiente. Solo en leads confirma. Las guardas son ahora «aceptada o ya estaba arriba», «error temporal» y «rechazo definitivo», y la nota da el detalle.
 
 ## Estados
 
@@ -65,10 +43,10 @@ stateDiagram-v2
 |---|---|---|
 | → Pendiente | Crear, editar o borrar en el móvil | Siempre local primero. Borrar es lógico (`deleted_at`): no hay `DELETE` en Supabase. |
 | → Sincronizada (bajada) | `syncEventos`, snapshot del mapa, `syncGamification`, `bajarPulseras`, `syncLeads`, `syncAccesos` | Bajada incremental ordenada por `updated_at` (y `id` en pulseras, pegatinas y leads, `domain/sync/cursorBajada.ts`). |
-| Pendiente → Subiendo | Hay sesión (`ensureSession()`) y red | Sin sesión, la sincronización se omite y la fila sigue pendiente. |
-| Subiendo → Sincronizada | Respuesta correcta o `23505` | Con `ON CONFLICT DO NOTHING` o un `23505`, la fila ya estaba arriba: se confirma. |
-| Subiendo → Pendiente | Sin red, `23503` u otro error | Reintento en la siguiente sincronización. `23503` (clave ajena) significa que la fila padre aún no ha subido; por eso `SyncProvider` sube primero los eventos, después el mapa y, tras él, pegatinas de estand, accesos y pulseras; en gamificación, los sellos antes que el resto. |
-| Subiendo → Rechazada | `42501` (RLS) o `23514` (`CHECK`) | Descarte definitivo (`DESCARTABLES` en `syncPulseras`, `syncLeads`, `syncAccesos`; `UploadResult.discarded` en `syncGamification`). |
+| Pendiente → Subiendo | `sincronizar() [hay sesión y red]` (`ensureSession()`) | Sin sesión, la sincronización se omite y la fila sigue pendiente. |
+| Subiendo → Sincronizada | `[aceptada o ya estaba arriba]` | Respuesta correcta, o la fila ya estaba arriba (`ON CONFLICT DO NOTHING`, o un `23505` en leads): se confirma. |
+| Subiendo → Pendiente | `[sin red, 23503 u otro error temporal]` | Reintento en la siguiente sincronización. `23503` (clave ajena) significa que la fila padre aún no ha subido; por eso `SyncProvider` sube primero los eventos, después el mapa y, tras él, pegatinas de estand, accesos y pulseras; en gamificación, los sellos antes que el resto. |
+| Subiendo → Rechazada | `[rechazo definitivo]`: `42501` (RLS) o `23514` (`CHECK`); en pulseras y pegatinas también `23505` | Descarte definitivo; en pulseras y pegatinas el motivo queda en `nfc_tags.rechazo` (`DESCARTABLES` en `syncPulseras`, `syncLeads`, `syncAccesos`; `UploadResult.discarded` en `syncGamification`). |
 | Sincronizada → Pendiente | Edición local | Vuelve a la cola con la nueva versión. Las valoraciones, sellos e intentos son inmutables y no pasan por aquí. |
 | Pendiente → Rechazada (bajada) | El servidor ya da ese UID a otra persona | Solo en pulseras: `bajarPulseras` anula la vinculación propia pendiente con `PULSERA_DE_OTRO` para que «Mi pulsera» avise. |
 

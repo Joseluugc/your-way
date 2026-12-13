@@ -7,10 +7,11 @@ Plataforma de gestión de eventos y festivales basada en **pulseras NFC** y dise
 La pulsera NFC es el identificador único de cada asistente. A partir de ella el sistema ofrece:
 
 - **Acreditación y vinculación NFC:** el organizador vincula a cada invitado con una pulsera en la entrada.
-- **Intercambio de contactos (lead retrieval):** escanear la pulsera de otra persona guarda su contacto al instante.
-- **Gamificación ("Passport to Prizes"):** puntos NFC en los estands otorgan sellos; acumular suficientes desbloquea recompensas.
-- **Control de acceso y aforo:** zonas restringidas por rol (VIP, Staff…) y ocupación por sala en tiempo real.
-- **Feedback de estands:** valoración de 1 a 5 estrellas y ranking público.
+- **Pulsera personal:** cada miembro vincula su propia pulsera sin conexión; al finalizar el evento se liberan todas.
+- **Intercambio de contactos (lead retrieval):** escanear la pulsera de otra persona guarda su contacto al instante; su ficha muestra correo y teléfono solo si comparte su contacto.
+- **Gamificación ("Passport to Prizes"):** las pegatinas NFC de los estands otorgan sellos, a veces tras superar un reto (quiz o minijuego); los estands y las salas dan logros, y a la salida se entrega el premio del tramo alcanzado.
+- **Control de acceso y aforo:** puertas por sala con la pulsera, zonas restringidas por rol (VIP, Staff…) y ocupación por sala en tiempo real.
+- **Feedback de estands y del evento:** valoración de 1 a 5 estrellas y ranking público.
 - **Mapa, aforo y notificaciones:** plano 2D interactivo con semáforo de ocupación y avisos de la organización.
 - **Eventos con QR:** un administrador crea su evento (también sin conexión) con un QR y un código para asistentes y otro para staff; cada persona entra con el rol del código que usa y el administrador asigna VIP y expositores.
 - **Dashboard del organizador:** estadísticas locales (usuarios por rol, sellos y valoraciones por estand, leads, ocupación por zona).
@@ -29,18 +30,25 @@ Todas las lecturas y cambios se guardan primero en SQLite local y se sincronizan
 | Auditoría, UUID y datos de demo comunes local/Supabase (Spec 06) | ✅ |
 | Login con email y contraseña, roles y pestañas por rol (Spec 08) | ✅ (pendiente de validar en dispositivo) |
 | Unión a eventos por código y QR, roles por evento, abandonar y finalizar (Spec 09b) | ✅ (pendiente de validar en dispositivo) |
-| Lectura NFC (Spec 02) | 🟡 Prueba de concepto (pestaña *NFC* solo en desarrollo) |
-| Gamificación y pasaporte (Spec 04) | 🟡 Base: tablas, bus de eventos y módulo registrado; sin casos de uso |
-| Leads B2B y control de accesos (Spec 05) | 🟡 Dominio y repositorio de accesos; pantallas pendientes |
-| Retos de los stands: cuestionario o minijuego antes del sello, 3 intentos, pestaña «Mi stand» del expositor (Spec 13) | ✅ (pendiente de validar en dispositivo; migración `0013` pendiente de aplicar en Supabase) |
-| Catálogo de minijuegos del reto: serpentina y caída, sin conexión (Spec 13b) | ✅ (pendiente de validar en dispositivo; pestaña *Juegos* solo en desarrollo) |
+| Lectura NFC (Spec 02) | 🟡 Lector real y simulado; PoC (pestaña *NFC*) solo en desarrollo |
+| Gamificación y pasaporte (Spec 04, 09a, 10) | ✅ Sellos por NFC, pasaporte con progreso y logros, bus de eventos |
+| Control de accesos en puertas (Spec 05) | ✅ Pestaña *Puertas* con la pulsera y sincronización de entradas y salidas |
+| Evento con aforo y plano propio (Spec 11) | ✅ (pendiente de validar en dispositivo) |
+| Salas con polígono, fases del evento, logros y premios de salida (Spec 12) | ✅ (pendiente de validar en dispositivo con NFC real) |
+| Retos de los stands: quiz o minijuego antes del sello, pestaña «Mi stand» del expositor (Spec 13) | ✅ (pendiente de validar en dispositivo) |
+| Catálogo de minijuegos del reto: seis juegos de arcade-vault, sin conexión (Spec 13b) | ✅ (pendiente de validar en dispositivo) |
+| Valoraciones de estands y del evento, ranking (Spec 14a y 14b) | ✅ |
+| Pulsera personal, contactos B2B, perfil y miembros (Spec 15) | ✅ (pendiente de validar en dispositivo con NFC real) |
+| Pegatinas NFC de los estands (Spec 16) | ✅ (pendiente de validar en dispositivo con NFC real) |
+| Quiz y juego por estand, pegatinas de sala, sin XP, avisos flotantes y logros visibles (Spec 17) | ✅ (pendiente de validar en dispositivo) |
+| Estética arcade neón y movimiento (Spec 18) | ✅ (pendiente de validar en dispositivo) |
 
 ## Stack
 
 | Capa | Tecnología |
 |---|---|
 | App móvil | React Native 0.88, Expo 58, Expo Router, TypeScript estricto |
-| Navegación | Expo Router: `login`; `unirse` y `unirse-qr` para un `USER` sin evento; pestañas según el perfil (`ADMIN` y `STAFF` del evento: *Resumen*, *Mapa*, *Puertas*; `ATTENDEE`, `VIP` y `EXHIBITOR`: *Pasaporte*, *Escáner*, *Mapa*) |
+| Navegación | Expo Router: `login`; `unirse` y `unirse-qr` para un `USER` sin evento; pestañas según el perfil (`ADMIN` y `STAFF` del evento: *Resumen*, *Mapa*, *Puertas*, más *Miembros* el `ADMIN` y *Contactos* el `STAFF`; `ATTENDEE`, `VIP` y `EXHIBITOR`: *Pasaporte*, *Escáner*, *Mapa*, *Contactos*, más *Mi stand* el `EXHIBITOR`; todos: *Perfil*); rutas de pila `pulsera`, `reto/[standId]` y `salida` |
 | Almacenamiento local | SQLite (`expo-sqlite`, BD `your-way-v2.db`) |
 | Backend | Supabase (PostgreSQL + RLS, Auth con email y contraseña) vía `@supabase/supabase-js` |
 | Conectividad | `expo-network` (resincroniza al recuperar conexión) |
@@ -49,29 +57,33 @@ Todas las lecturas y cambios se guardan primero en SQLite local y se sincronizan
 | NFC | `react-native-nfc-manager` (requiere development build) |
 | Minijuegos | `react-native-webview` (incluido en Expo Go) con HTML empaquetado con `esbuild` |
 | QR y códigos de evento | `react-native-qrcode-svg` (mostrar), `expo-camera` (escanear, requiere development build), `expo-crypto` (generar códigos sin conexión) |
+| Plano del evento | `expo-image-picker` (elegir la imagen) y Supabase Storage (bucket privado `event-maps`) |
+| Estilo | Tema arcade neón en `src/theme`, fuentes Silkscreen y Bungee (`expo-font`), animaciones con `Animated` |
 
 ## Estructura del repositorio
 
 ```
 your-way/
 ├── app-eventos/        # App móvil (Expo)
-│   ├── src/app/        # Rutas (Expo Router): `login`, `unirse`, `unirse-qr` y `(tabs)/` (index, mapa, puertas, pasaporte, escaner, nfc, minijuegos)
-│   ├── src/screens/    # Pantallas: login, unirse (código y QR), dashboard del organizador, crear evento, mapa, PoC NFC, prueba de minijuegos
-│   ├── src/components/ # Componentes de UI (plano SVG, centro de notificaciones, minijuegos…)
+│   ├── src/app/        # Rutas (Expo Router): `login`, `unirse`, `unirse-qr`, `pulsera`, `reto/`, `salida` y `(tabs)/` (index, mapa, puertas, miembros, pasaporte, escaner, contactos, mi-stand, perfil, nfc)
+│   ├── src/screens/    # Pantallas: login, unirse (código y QR), Resumen, crear y editar evento, mapa, puertas, premio de salida, pasaporte, escáner, reto, contactos, miembros, mi stand, mi pulsera, perfil, PoC NFC
+│   ├── src/components/ # Componentes de UI (plano SVG, primitivas arcade en `ui/`, minijuegos, editores de retos y logros…)
+│   ├── src/theme/      # Tokens de color, fuentes y bordes (Spec 18)
 │   ├── src/minijuegos/ # HTML generado de los minijuegos (no se edita a mano)
 │   ├── minijuegos/     # Fuente de los minijuegos (copia de arcade-vault + runtime de la WebView)
 │   ├── scripts/        # build-minijuegos.mjs (esbuild)
 │   ├── src/hooks/      # Hooks que conectan UI y persistencia
-│   ├── src/domain/     # Lógica sin React Native (auth, eventos, map, nfc, b2b, gamification, minijuegos, events, sync…)
+│   ├── src/domain/     # Lógica sin React Native (auth, eventos, map, nfc, b2b, gamification, retos, minijuegos, events, sync…)
 │   ├── src/database/   # Esquema SQLite y repositorios
-│   ├── src/sync/       # Adaptadores Supabase (eventos, mapa, auth, membresía)
-│   ├── src/nfc/        # Adaptador de `react-native-nfc-manager`
+│   ├── src/sync/       # Adaptadores Supabase (eventos, plano, mapa, auth, membresía, perfil, pulseras, pegatinas, leads, accesos, gamificación, premios)
+│   ├── src/nfc/        # Lectores NFC: real (`react-native-nfc-manager`), simulado y automático
 │   ├── src/lib/        # Cliente Supabase y adaptadores de sistema
-│   ├── src/providers/  # AuthProvider, SyncProvider, GamificationProvider, NotificationProvider
+│   ├── src/providers/  # AuthProvider, SyncProvider, GamificationProvider (con AvisosRecompensaProvider), NotificationProvider, NfcReaderProvider
 │   ├── tests/          # Tests del dominio (node:test)
 │   └── __tests__/      # Tests con Jest (componentes, navegación, sync)
-├── supabase/           # Migraciones, seeds y README de la base central
-├── specs/              # Especificaciones (Spec 01–13)
+├── supabase/           # Migraciones (`0001`–`0025`), seeds, scripts de verificación y README de la base central
+├── specs/              # Especificaciones (Spec 01–18)
+├── docs/diagramas/     # Diagramas de la memoria (ER, clases, secuencia, estados, casos de uso) en Mermaid y PNG
 ├── spec.md             # Especificación general del sistema
 ├── plan.md             # Hoja de ruta por fases
 ├── tasks.md            # Product backlog de la Fase 1
@@ -87,7 +99,7 @@ Arquitectura hexagonal con DDD: la lógica de negocio (`src/domain`) no depende 
 
 ## Base de datos
 
-Mismo modelo en SQLite local y en Supabase; esquema completo en [`schema.sql`](schema.sql) (equivale a aplicar `supabase/migrations/0001` a `0024`). Los diagramas, con su imagen exportada para la memoria, también están en [`docs/diagramas/entidad-relacion.md`](docs/diagramas/entidad-relacion.md).
+Mismo modelo en SQLite local y en Supabase; esquema completo en [`schema.sql`](schema.sql) (equivale a aplicar `supabase/migrations/0001` a `0025`). Los diagramas, con su imagen exportada para la memoria, también están en [`docs/diagramas/entidad-relacion.md`](docs/diagramas/entidad-relacion.md).
 
 ### Núcleo, accesos y autenticación
 
@@ -125,8 +137,8 @@ erDiagram
         string email UK
         string telefono "E.164; solo por mi_perfil y contactos_de_mis_leads"
         enum role "ADMIN | USER (rol global)"
-        string company
-        string linkedin_url
+        string company "solo por mi_perfil y contactos_de_mis_leads"
+        string linkedin_url "solo por mi_perfil y contactos_de_mis_leads"
         boolean compartir_contacto "empresa, LinkedIn, correo y teléfono en contactos_de_mis_leads"
     }
     eventos {
@@ -225,11 +237,11 @@ erDiagram
     }
 ```
 
-Autenticación y roles (Spec 08 y 09b): cada cuenta de Supabase Auth tiene su fila en `users` (trigger `handle_new_user`, siempre como `USER`); solo un `ADMIN` puede cambiar `role` (`proteger_role`). El rol en cada evento está en `evento_miembros.rol`: se entra con `codigo` (`ATTENDEE`) o `codigo_staff` (`STAFF`) mediante la RPC `unirse_a_evento`, se sale con `abandonar_evento` y el organizador cierra el evento con `finalizar_evento`. RLS: `eventos`, `stands` y `evento_miembros` solo visibles para el organizador y los miembros activos; sin `INSERT` en `evento_miembros` desde el cliente; el resto de tablas, `SELECT`/`INSERT`/`UPDATE` para `authenticated`. Nunca `DELETE`.
+Autenticación y roles (Spec 08 y 09b): cada cuenta de Supabase Auth tiene su fila en `users` (trigger `handle_new_user`, siempre como `USER`); solo un `ADMIN` puede cambiar `role` (`proteger_role`). El rol en cada evento está en `evento_miembros.rol`: se entra con `codigo` (`ATTENDEE`) o `codigo_staff` (`STAFF`) mediante la RPC `unirse_a_evento`, se sale con `abandonar_evento` y el organizador cierra el evento con `finalizar_evento`. RLS: `eventos`, `stands` y `evento_miembros` solo visibles para el organizador y los miembros activos; una fila de `users` solo la ven la propia cuenta y quien comparte evento con ella (`comparte_evento_con`, `0025`), y por columnas: `telefono`, `company` y `linkedin_url` no se leen desde la API; sin `INSERT` en `evento_miembros` desde el cliente; el resto de tablas, `SELECT`/`INSERT`/`UPDATE` para `authenticated`. Nunca `DELETE`.
 
 Pegatinas de estands y salas (Spec 16 y 17, `0021` y `0024`): `nfc_tags` guarda también las pegatinas (`STAND_POINT` con `stand_id`, `ZONE_CHECKPOINT` con `zone_id`); los índices únicos parciales `nfc_tags_punto_por_stand` y `nfc_tags_punto_por_zona` permiten una sola activa por estand y por sala, y las salas VIP no tienen pegatina. Accesos (`0022`): la RPC `accesos_de_evento` devuelve las entradas y salidas de todas las puertas con la persona, solo a quien controla las puertas; `access_logs.user_id` no se lee desde la API.
 
-Pulseras y contactos (Spec 15, `0018`): cada miembro vincula su propia pulsera (`nfc_tags` con `user_id = auth.uid()`) en un evento del que es miembro activo; desde la API solo puede liberarla (`deleted_at`), no reasignarla. Los miembros y el organizador leen las etiquetas de su evento; los puntos fijos los gestiona el `STAFF` o el `ADMIN` organizador. Un lead solo lo inserta quien escanea, siendo miembro activo, con un escaneado que también lo es y cuya pulsera (`tag_uid`) era la leída (`lead_valido`); cada uno lee solo sus leads, sin `UPDATE` ni `DELETE`.
+Pulseras y contactos (Spec 15, `0018` y `0025`): cada miembro vincula su propia pulsera (`nfc_tags` con `user_id = auth.uid()`) en un evento del que es miembro activo; desde la API solo puede liberarla (`deleted_at`), no reasignarla. Los miembros y el organizador leen las etiquetas de su evento; los puntos fijos los gestiona el `STAFF` o el `ADMIN` organizador. Un lead solo lo inserta quien escanea, siendo miembro activo, con un escaneado que también lo es y cuya pulsera (`tag_uid`) era la leída (`lead_valido`); cada uno lee solo sus leads, sin `UPDATE` ni `DELETE`. `finalizar_evento` libera en la misma transacción todas las pulseras del evento, y la RPC `miembros_de_eventos_gestionados()` da al `STAFF` y al `ADMIN` organizador los miembros activos con su rol para validar la pulsera en las puertas sin conexión.
 
 ### Gamificación, pasaporte y valoraciones (Spec 04 y 14a)
 
@@ -247,43 +259,47 @@ erDiagram
     users ||--o{ event_ratings : "valora"
     eventos ||--o{ user_stamps : ""
     eventos ||--o{ xp_transactions : ""
+    eventos ||--o{ attendee_factions : ""
     eventos ||--o{ user_achievements : ""
-    stands ||--o{ event_achievements : "logros"
-    zones ||--o{ event_achievements : "logros"
+    stands |o--o{ event_achievements : "logros"
+    zones |o--o{ event_achievements : "logros"
     eventos ||--o{ event_achievements : ""
     event_achievements |o--o{ user_achievements : "conseguido"
     eventos ||--o{ prize_tiers : "tramos de premio"
     prize_tiers ||--o{ prize_deliveries : "entregado"
     eventos ||--o{ prize_deliveries : ""
     users ||--o{ prize_deliveries : "recibe (UK por evento)"
-    eventos ||--o{ roulette_spins : ""
+    users ||--o{ prize_deliveries : "entrega (entregado_por)"
+    eventos ||--o{ roulette_spins : "tiradas"
 
     factions {
         uuid id PK
         uuid evento_id FK
-        string name
-        string color_hex
+        string name "UK con evento_id"
+        string color_hex "#RRGGBB"
     }
     attendee_factions {
         uuid id PK
         uuid user_id "UK con evento_id"
         uuid evento_id FK
         uuid faction_id FK
+        timestamptz assigned_at
     }
     stand_trivia {
         uuid id PK
         uuid stand_id FK, UK
         string question
         json options_json "3 opciones"
-        int correct_option_index
+        int correct_option_index "0-2"
         int bonus_xp
     }
     user_stamps {
         uuid id PK
         uuid user_id "UK con stand_id"
         uuid stand_id FK
-        uuid evento_id FK
-        string zone_level_at_scan
+        uuid evento_id FK "trigger, del stand"
+        timestamptz scanned_at
+        enum zone_level_at_scan "available | medium | full | unavailable"
         numeric applied_multiplier
         enum trivia_result "PENDING | CORRECT | WRONG | TIMEOUT | SKIPPED"
     }
@@ -304,18 +320,21 @@ erDiagram
     xp_transactions {
         uuid id PK
         uuid user_id
-        uuid faction_id FK
+        uuid faction_id FK "opcional"
         uuid evento_id FK
         enum source_type "STAMP | TRIVIA | RATING | ACHIEVEMENT | ROULETTE"
         uuid reference_id "UK con source_type"
-        int final_xp
+        int base_xp
+        numeric multiplier
+        int final_xp "append-only"
     }
     user_achievements {
         uuid id PK
         uuid user_id
-        uuid evento_id FK
+        uuid evento_id FK "trigger"
         enum code "EARLY_BIRD | EXPERT_CRITIC | SPEEDRUNNER | CRITICO_BRONCE | CRITICO_PLATA | CRITICO_ORO, o NULL"
-        uuid achievement_id FK "logro configurable, UK con user_id"
+        uuid achievement_id FK "o code, nunca los dos; UK con user_id"
+        timestamptz unlocked_at
     }
     event_achievements {
         uuid id PK
@@ -345,11 +364,11 @@ erDiagram
     }
     roulette_spins {
         uuid id PK
-        uuid user_id
+        uuid user_id "UK con evento_id y trigger_stamp_count"
         uuid evento_id FK
         int trigger_stamp_count
         enum status "PENDING | SPUN | CONSUMED | CLAIMED"
-        enum reward_type
+        enum reward_type "XP_200 | MULTIPLIER_1_5 | RAFFLE_TICKET | PHYSICAL_PRIZE, NULL si PENDING"
     }
     gamification_config {
         uuid evento_id PK, FK
@@ -414,7 +433,7 @@ El expositor de un stand es `stands.owner_id`. Editan el reto el `STAFF` del eve
 
 Requisitos: Node.js y npm; Expo Go o un emulador Android/iOS; un proyecto Supabase.
 
-1. Prepara Supabase siguiendo [`supabase/README.md`](supabase/README.md): migraciones `0001`–`0005` (o `schema.sql`), `seed.sql` y, en desarrollo, `seed_auth.sql`. Desactiva *Allow anonymous sign-ins* y *Confirm email*. Para que alguien pueda crear eventos, ponle `role = 'ADMIN'` en *Table Editor → users* (quien se registra es `USER`).
+1. Prepara Supabase siguiendo [`supabase/README.md`](supabase/README.md): migraciones `0001`–`0025` (o `schema.sql`), `seed.sql` y, en desarrollo, `seed_auth.sql`. Desactiva *Allow anonymous sign-ins* y *Confirm email*. Para que alguien pueda crear eventos, ponle `role = 'ADMIN'` en *Table Editor → users* (quien se registra es `USER`).
 2. Configura las credenciales en `app-eventos/.env.local`, a partir de la plantilla `.env.example`:
 
 ```bash
@@ -462,7 +481,7 @@ La CI no necesita las claves de Supabase: los tests no se conectan a la red. El 
 
 **Propuesta:** exigir la CI en verde para fusionar en `main`. Un administrador del repositorio la activa en *Settings → Branches → Add branch ruleset* (o *Add rule*) para la rama `main`, marcando **Require status checks to pass** y eligiendo el check **Tests, tipos y lint**. El check solo aparece en la lista después de que la CI se haya ejecutado al menos una vez.
 
-> La lectura NFC requiere un dispositivo físico con NFC; no funciona en emuladores ni en web. Escanear el QR del evento también requiere dispositivo físico y development build (`expo-camera`); sin cámara, se puede escribir el código que aparece debajo de cada QR.
+> La lectura NFC requiere un dispositivo físico con NFC y development build; en Expo Go, emulador o web, en desarrollo se usa un lector simulado que elige una etiqueta guardada. Escanear el QR del evento también requiere dispositivo físico y development build (`expo-camera`); sin cámara, se puede escribir el código que aparece debajo de cada QR.
 
 ## Hoja de ruta
 

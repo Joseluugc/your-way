@@ -1,84 +1,61 @@
-# Estados del intento de un reto
+# Estados del reto de un stand para un asistente
 
-Diagrama de estados de un intento del reto de un stand (TASK-74, Spec 13, cambiada por la Spec 17). Va en el **Anexo II** de la memoria. La imagen exportada es [`estados-intento-reto.png`](estados-intento-reto.png).
+Diagrama de estados del reto de un stand visto desde un asistente, con sus intentos (TASK-74, Spec 13, cambiada por la Spec 17). Va en el **Anexo II** de la memoria.
 
-```mermaid
-stateDiagram-v2
-    direction LR
+Está dibujado en UML con Visual Paradigm Online y exportado a [`estados-intento-reto.png`](estados-intento-reto.png) (escala 200 %, borde 160: con 80 la marca de agua del plan gratuito tapaba una transición). No está guardado en un workspace de Visual Paradigm: para cambiarlo hay que redibujarlo y volver a exportarlo.
 
-    state escaneo <<choice>>
-    [*] --> escaneo : el asistente escanea el stand
+![Estados del reto de un stand para un asistente](estados-intento-reto.png)
 
-    state "Ya sellado (ALREADY_STAMPED)" as YaSellado
-    state "Sello directo (sin reto)" as SinReto
-    state "Disponible (quedan intentos del tipo)" as Disponible
-    state "En curso (resultado = ABANDONADO, en_curso = 1)" as EnCurso
-    state "SUPERADO" as Superado
-    state "FALLADO" as Fallado
-    state "ABANDONADO" as Abandonado
-    state "Agotado (CHALLENGE_EXHAUSTED)" as Agotado
-    state quedan <<choice>>
-
-    escaneo --> YaSellado : 1. ya tiene el sello
-    escaneo --> SinReto : 2. no queda reto del tipo elegido<br/>(nunca lo hubo o se quitó, aunque estuviera agotado)
-    escaneo --> Disponible : 3. quedan intentos del tipo<br/>(CHALLENGE_REQUIRED)
-    escaneo --> Agotado : 4. sin intentos del tipo<br/>(CHALLENGE_EXHAUSTED)
-
-    Disponible --> EnCurso : empieza el reto<br/>(quiz: primera pregunta, juego: onListo)
-    EnCurso --> Superado : lo supera<br/>(completarReto: intento y sello en una transacción)
-    EnCurso --> Fallado : no lo supera<br/>(cerrarIntento)
-    EnCurso --> Abandonado : sale o desmonta la pantalla<br/>(cerrarIntento)
-    EnCurso --> Abandonado : app cerrada con el intento a medias<br/>(se cierra al volver a abrirla: cerrarIntentosEnCurso)
-
-    Fallado --> quedan
-    Abandonado --> quedan
-    quedan --> Disponible : intentos del tipo < MAX_INTENTOS_POR_TIPO
-    quedan --> Agotado : intentos del tipo = MAX_INTENTOS_POR_TIPO
-
-    Superado --> [*] : sello conseguido
-    SinReto --> [*] : sello conseguido
-    YaSellado --> [*] : no se escribe nada
-    Agotado --> [*] : sin sello (definitivo)
-
-    note right of Disponible
-        MAX_INTENTOS_POR_TIPO: quiz 1, juego 3.
-        El tipo del primer intento bloquea el otro.
-        Editar el reto no reinicia los intentos.
-    end note
-```
-
-**Pie de figura:** *Figura X. Diagrama de estados del intento de un reto: el intento se guarda como abandonado al empezar y se cierra como superado, fallado o abandonado, con un límite de intentos por tipo de reto.*
+**Pie de figura:** *Figura X. Diagrama de estados del reto de un stand para un asistente: el intento se guarda como abandonado al empezar y se cierra como superado, fallado o abandonado, con un límite de intentos por tipo de reto.*
 
 ## Cómo leerlo
 
-Cada caja es un estado y cada flecha, una transición con su causa. El primer rombo es lo que decide el escáner al leer el stand: se comprueba en el orden numerado (1 a 4) y gana la primera condición que se cumple. El segundo rombo decide, tras un intento no superado, si quedan intentos del mismo tipo. La nota resume las reglas del límite.
+- La máquina de estados es la de **un stand con reto para un asistente** (la pareja persona–stand). El círculo negro es el estado inicial: aún no lo ha escaneado.
+- Las **flechas** son transiciones con la notación `evento [guarda] / efecto`. Los efectos nombran el método que escribe en SQLite o el resultado que devuelve el escáner (`CHALLENGE_REQUIRED`, `CHALLENGE_EXHAUSTED`, `ALREADY_STAMPED`).
+- Los **rombos** son pseudoestados de elección: se sale por la rama cuya guarda se cumple.
+  - El de la izquierda es lo que decide `processStampScan` al escanear.
+  - El de abajo decide, tras un intento no superado, si quedan intentos del mismo tipo.
+- El compartimento bajo el nombre de un estado guarda sus **transiciones internas** (volver a escanear sin salir del estado) y la acción `entry` de «Intento en curso».
+- Las **notas** resumen las reglas del límite y cómo se guarda el intento.
+
+## Cambios respecto a la versión en Mermaid
+
+- **Un solo objeto.** El Mermaid mezclaba los estados de un intento (`reto_intentos`) con los resultados del escaneo. «Ya sellado» y «Sello directo» no son estados de ningún intento, porque en esos casos no se crea ninguno. Ahora el objeto es el stand para el asistente:
+  - «Ya sellado» pasa a ser la transición interna `escanearStand() / ALREADY_STAMPED` de **Sellado**.
+  - «Sello directo» pasa a ser la transición `[sin reto del tipo] / stampStand()` hacia Sellado.
+- **`SUPERADO`, `FALLADO` y `ABANDONADO`** eran estados. Son el valor de `reto_intentos.resultado` con que se cierra el intento, así que pasan a ser efectos de las transiciones que salen de «Intento en curso».
+- **Sin numeración en el rombo.** Las guardas de una elección deben ser excluyentes, no tener orden. «Ya tiene el sello» sobraba, porque ese caso ya es el estado Sellado.
+- **Volver a escanear desde Disponible o Agotado** se dibuja explícito. Si se quitó el reto del tipo elegido, se sella sin reto, aunque los intentos estuvieran agotados. Antes solo lo explicaba el texto.
+- **Sin estado final.** El sello y el agotamiento no se deshacen, pero se puede volver a escanear y el escáner sigue respondiendo.
 
 ## Estados
 
 | Estado | Significado | Dónde se guarda |
 |---|---|---|
-| Ya sellado | Ya tenía el sello del stand: `previewStamp` devuelve `ALREADY_STAMPED` y no se abre el reto. Tiene prioridad sobre todo lo demás. | No se escribe nada |
-| Sello directo | No queda reto que jugar del tipo elegido (`SIN_RETO`): el stand no tiene reto, o se quitó el del tipo bloqueado. Se sella con `stampStand`. | `user_stamps` (`StampRepository.stampStand`) |
-| Disponible | El stand tiene un reto sin superar y quedan intentos de ese tipo. El escáner devuelve `CHALLENGE_REQUIRED`. | Se calcula con `estadoRetosDelAsistente` |
-| En curso | El intento se guarda **al empezar** con `resultado = 'ABANDONADO'` y `en_curso = 1`. Así, salir o cerrar la app gasta el intento. | `reto_intentos` (`RetoRepository.iniciarIntento`) |
-| `SUPERADO` | Lo ha superado. El intento se cierra y el sello se crea en la misma transacción. Sin XP (Spec 17). | `reto_intentos` y `user_stamps` (`StampRepository.completarReto`) |
-| `FALLADO` | Ha terminado sin llegar al mínimo de aciertos o de puntuación. | `reto_intentos` (`RetoRepository.cerrarIntento`) |
-| `ABANDONADO` | Ha salido a mitad o la app se cerró con el intento en curso. | `reto_intentos` (`cerrarIntento` o `cerrarIntentosEnCurso`) |
+| Sin sello | El asistente aún no ha escaneado el stand. | — |
+| Disponible | El stand tiene un reto sin superar y quedan intentos del tipo. El escáner devuelve `CHALLENGE_REQUIRED` con las opciones (quiz, juego o ambos si aún no ha elegido). | Se calcula con `estadoRetosDelAsistente` |
+| Intento en curso | Al entrar se guarda el intento con `resultado = 'ABANDONADO'` y `en_curso = 1`. Así, salir o cerrar la app gasta el intento. | `reto_intentos` (`RetoRepository.iniciarIntento`) |
+| Sellado | Tiene el sello del stand. Volver a escanearlo da `ALREADY_STAMPED` y no escribe nada. | `user_stamps` |
 | Agotado | Ha gastado los intentos del tipo elegido. El escáner devuelve `CHALLENGE_EXHAUSTED` y no hay sello. | Se calcula con `estadoRetosDelAsistente` |
 
-Al cerrarse, el intento queda con `en_curso = 0` y `synced = 0`. `syncGamification` lo sube después (`ON CONFLICT (id) DO NOTHING`). Los intentos en curso no se suben.
+Resultados con que se cierra un intento (`reto_intentos.resultado`): `SUPERADO`, `FALLADO` o `ABANDONADO`. Al cerrarse queda con `en_curso = 0` y `synced = 0`; `syncGamification` lo sube después (`ON CONFLICT (id) DO NOTHING`). Los intentos en curso no se suben.
 
 ## Transiciones
 
-| Transición | Causa | Dónde |
+| Transición | Evento, guarda y efecto | Dónde |
 |---|---|---|
-| Escaneo → Ya sellado / Sello directo / Disponible / Agotado | `processStampScan` comprueba primero `previewStamp` (ya sellado o stand no disponible) y después `estadoRetosDelAsistente`: superado, sin reto del tipo, quedan intentos o agotado, en ese orden. | `domain/nfc/stampScan.ts`, `domain/retos/intentos.ts` |
-| Disponible → En curso | Empieza el reto: en el quiz, al mostrar la primera pregunta; en el juego, cuando `onListo` avisa de que la partida empezó. Un error antes no gasta intento. | `useRetoStand` |
-| En curso → `SUPERADO` | El móvil corrige sin red y lo da por superado. Si el intento ya no estaba en curso, no se sella nada. | `completarReto`, `partidaCuestionario.ts`, `correccion.ts` |
-| En curso → `FALLADO` | No llega al mínimo. | `useRetoStand.terminar` |
-| En curso → `ABANDONADO` | Sale de la pantalla o la desmonta (atrás, cambio de pestaña). Si la app se cerró, la fila ya tiene `resultado = 'ABANDONADO'` desde que empezó, pero sigue con `en_curso = 1` hasta que la app vuelve a abrirse y `GamificationProvider` la cierra (`en_curso = 0`). Hasta entonces no se sube. | `useRetoStand.abandonar`, `RetoRepository.cerrarIntentosEnCurso` |
-| `FALLADO` / `ABANDONADO` → Disponible | Quedan intentos del mismo tipo: puede volver a jugar desde «Jugar otra vez» o escaneando el stand. | `intentosRestantesDeTipo` |
-| `FALLADO` / `ABANDONADO` → Agotado | Ha gastado el máximo del tipo: 1 en el quiz y 3 en el juego. | `MAX_INTENTOS_POR_TIPO` (`domain/retos/reto.ts`) |
+| Sin sello → elección | `escanearStand()`: `processStampScan` comprueba `previewStamp` y después `estadoRetosDelAsistente`. | `domain/nfc/stampScan.ts`, `domain/retos/intentos.ts` |
+| elección → Sellado | `[sin reto del tipo] / stampStand()`: el stand no tiene reto, o se quitó el del tipo bloqueado (`SIN_RETO`). | `StampRepository.stampStand` |
+| elección → Disponible | `[quedan intentos del tipo] / CHALLENGE_REQUIRED` | `estadoRetosDelAsistente` |
+| elección → Agotado | `[sin intentos del tipo] / CHALLENGE_EXHAUSTED` | `estadoRetosDelAsistente` |
+| Disponible → Intento en curso | `empezarReto() / iniciarIntento()`: en el quiz, al mostrar la primera pregunta; en el juego, cuando `onListo` avisa de que la partida empezó. Un error antes no gasta intento. | `useRetoStand` |
+| Intento en curso → Sellado | `terminar() [superado] / completarReto()`: el móvil corrige sin red; el intento se cierra como `SUPERADO` y el sello se crea en la misma transacción. Sin XP (Spec 17). Si el intento ya no estaba en curso, no se sella. | `StampRepository.completarReto`, `partidaCuestionario.ts`, `correccion.ts` |
+| Intento en curso → elección | `terminar() [no superado] / cerrarIntento()` con `FALLADO`. | `useRetoStand.terminar`, `RetoRepository.cerrarIntento` |
+| Intento en curso → elección | `abandonar() / cerrarIntento()` con `ABANDONADO`: sale de la pantalla o la desmonta (atrás, cambio de pestaña). | `useRetoStand.abandonar` |
+| Intento en curso → elección | Abrir la app `/ cerrarIntentosEnCurso()`: si la app se cerró a mitad, la fila ya tenía `ABANDONADO` pero seguía con `en_curso = 1`; `GamificationProvider` la cierra al montar. | `RetoRepository.cerrarIntentosEnCurso` |
+| elección → Disponible | `[quedan intentos del tipo]`: puede volver a jugar desde «Jugar otra vez» o escaneando el stand. | `intentosRestantesDeTipo` |
+| elección → Agotado | `[sin intentos del tipo]`: 1 en el quiz y 3 en el juego. | `MAX_INTENTOS_POR_TIPO` (`domain/retos/reto.ts`) |
+| Disponible / Agotado → Sellado | `escanearStand() [sin reto del tipo] / stampStand()`: se quitó el reto del tipo elegido. | `estadoRetosDelAsistente` devuelve `SIN_RETO` antes de contar intentos |
 
 ## Reglas del límite
 

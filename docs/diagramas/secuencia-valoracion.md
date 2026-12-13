@@ -1,75 +1,60 @@
 # Secuencia: valorar un stand sellado
 
-Diagrama de secuencia de la valoración de un stand (TASK-76, Spec 14b, US-14b.2). Va en el **Anexo II** de la memoria. La imagen exportada es [`secuencia-valoracion.png`](secuencia-valoracion.png).
+Diagrama de secuencia de la valoración de un stand (TASK-76, Spec 14b, US-14b.2). Va en el **Anexo II** de la memoria.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor A as Asistente
-    participant M as ValorarStandModal
-    participant D as submitStandRating<br/>(dominio)
-    participant R as RatingRepository<br/>(GamificationRepository)
-    participant L as SQLite local
-    participant S as syncGamification
-    participant SB as Supabase
+Está dibujado en UML con Visual Paradigm Online y exportado a [`secuencia-valoracion.png`](secuencia-valoracion.png) (escala 200 %, borde 160 para que la marca de agua del plan gratuito no tape nada). No está guardado en un workspace de Visual Paradigm: para cambiarlo hay que redibujarlo y volver a exportarlo.
 
-    A->>M: Elige de 1 a 5 estrellas y pulsa «Enviar»
-    M->>D: submitStandRating(userId, standId, eventoId, estrellas)
+![Secuencia de la valoración de un stand sellado](secuencia-valoracion.png)
 
-    rect rgba(238, 244, 255, 0.6)
-        Note over D,L: Una sola transacción, sin red
-        D->>R: getStamp y getRating
-        R->>L: SELECT user_stamps / stand_ratings
-        L-->>R: sello y valoración previa
-        D->>D: assertCanRate (con sello, sin valorar, 1–5)
-        D->>R: insertRating(rating)
-        R->>L: INSERT stand_ratings (synced = 0)
-        D->>R: nivelesNuevos de «Crítico de stands»
-        R->>L: INSERT user_achievements (synced = 0), si hay nivel nuevo
-    end
-
-    D-->>M: valoración guardada
-    Note over D: Publica StandRatingSubmitted y, por nivel nuevo,<br/>HapticFeedbackRequested y el aviso flotante
-    M-->>A: La tarjeta muestra las estrellas al momento
-
-    Note over M,S: GamificationProvider llama a sincronizar() tras guardar
-    alt Sin conexión
-        S-->>S: La fila queda en synced = 0 para el siguiente intento
-    else Con conexión
-        S->>SB: rpc ranking_stands(p_evento_id)
-        SB-->>S: media y número de valoraciones por stand
-        S->>L: replaceRankingCache (ranking_cache)
-        S->>SB: upsert stand_ratings (onConflict user_id, stand_id)
-        Note over SB: RLS: solo la valoración propia y como<br/>miembro del evento, sin UPDATE ni DELETE
-        SB-->>S: filas confirmadas o descartadas
-        S->>L: markSynced (synced = 1)
-    end
-```
-
-**Pie de figura:** *Figura X. Diagrama de secuencia de la valoración de un stand sellado: se guarda primero en SQLite y se sincroniza después con Supabase.*
+**Pie de figura:** *Figura X. Diagrama de secuencia de la valoración de un stand sellado: se comprueba y se guarda en una transacción de SQLite, sin red, y se sincroniza después con Supabase si hay conexión.*
 
 ## Cómo leerlo
 
-Cada columna es un participante y el tiempo avanza hacia abajo. Las flechas continuas son llamadas y las discontinuas, respuestas. El recuadro azul es la transacción local y el bloque `alt` separa los dos casos de la sincronización: sin conexión y con conexión.
+- Cada **línea de vida** es un participante, con la notación `:Tipo`, y el tiempo avanza hacia abajo. Los rectángulos estrechos son **barras de activación**: el participante está ejecutando.
+- Tipos de mensaje:
+  - Línea continua con **punta llena**: llamada síncrona.
+  - Línea continua con **punta abierta**: mensaje asíncrono (la acción del asistente y los `publish` al bus de eventos).
+  - Línea **discontinua**: respuesta.
+- Los mensajes van numerados para enlazarlos con la tabla de pasos.
+- Los **autoenvíos** (9, 17, 24 y 28) son comprobaciones o llamadas del participante a sí mismo.
+- El fragmento **`alt`** separa el rechazo (`RatingError`) de la valoración guardada. Dentro, un **`opt`** registra el nivel de «Crítico de stands» solo si hay uno nuevo, y otro **`opt [hay conexión]`** contiene la sincronización.
+- La transacción va del mensaje 4 (`withTransaction`) a su respuesta, el 20 (`COMMIT`). Una nota lo indica.
+
+## Cambios respecto a la versión en Mermaid
+
+- **Rechazo.** El Mermaid no mostraba qué pasa si `assertCanRate` falla. Ahora hay un `alt`: `RatingError` (`SCORE_OUT_OF_RANGE`, `STAND_NOT_STAMPED`, `ALREADY_RATED`), la transacción hace ROLLBACK y el modal enseña el error.
+- **«Sin conexión».** Era un operando de `alt` con un autoenvío de `syncGamification`, pero sin red no se llama a `syncGamification`: `sincronizar()` solo la lanza si hay conexión. Ahora es un `opt [hay conexión]`, y lo que pasa sin red queda en una nota.
+- **`:GamificationProvider`.** Es quien llama al caso de uso (`useCases.submitStandRating`) y, al terminar, a `sincronizar()`. La nota «GamificationProvider llama a sincronizar()» pasa a ser un mensaje.
+- **`:GamificationRepository`.** Es el adaptador del puerto `GamificationRepositoryPort` (delega las valoraciones en `RatingRepository`). `syncGamification` también escribe a través de él (`replaceRankingCache`, `markSynced`), no directamente en SQLite.
+- **Bus de eventos.** La nota de los eventos publicados pasa a mensajes asíncronos hacia `:EventBus`.
+- **Subida.** Además de `stand_ratings`, `syncGamification` sube el logro de «Crítico de stands» que se haya guardado (`user_achievements`).
 
 ## Pasos
 
 | Pasos | Qué ocurre | Dónde |
 |---|---|---|
-| 1–2 | El asistente elige las estrellas y el modal llama al caso de uso. | `ValorarStandModal`, `useValorarStand` |
-| 3–10 | **Escritura local primero**: en una sola transacción se comprueba que tiene sello y que no ha valorado (`assertCanRate`), se guarda la valoración y, si toca, el nivel de «Crítico de stands», todo con `synced = 0`. Si algo falla, no queda nada guardado. Valorar no da XP (Spec 17). | `submitStandRating`, `RatingRepository`, SQLite |
-| 11–12 | Se publican `StandRatingSubmitted` y, por nivel nuevo, `HapticFeedbackRequested` y el aviso flotante. La tarjeta del pasaporte se actualiza sin esperar a la red. El ranking también, porque `SqliteRankingProjection` suma las valoraciones propias con `synced = 0`. | Bus de eventos, pasaporte |
-| 13 | Sin conexión, la fila sigue pendiente y se sube en el siguiente intento. | `syncGamification` |
-| 14–16 | Con conexión, primero se baja: la RPC `ranking_stands` devuelve la media de cada stand y se guarda en `ranking_cache`. Bajar antes de subir evita que un rechazo deje el móvil sin los datos remotos. | `syncGamification`, Supabase |
-| 17–19 | Después se sube con `upsert` (`ignoreDuplicates`), que no duplica filas si se repite. La RLS de `stand_ratings` (Spec 14a) solo acepta la valoración propia de un miembro del evento y no permite `UPDATE` ni `DELETE`. Las filas confirmadas o descartadas quedan con `synced = 1`. | `supabaseGamificationRemote`, Supabase |
+| 1–3 | El asistente elige las estrellas y pulsa «Enviar». `useValorarStand.enviar` llama al caso de uso a través de `GamificationProvider`. | `ValorarStandModal`, `useValorarStand`, `GamificationProvider` (`useCases`) |
+| 4–9 | **Escritura local primero**: en una sola transacción se leen el sello y la valoración previa y `assertCanRate` comprueba que las estrellas son un entero de 1 a 5, que hay sello y que no se había valorado. | `submitStandRating`, `GamificationRepository`, `domain/gamification/rating.ts` |
+| 10–12 | **Rechazo**: `RatingError` deshace la transacción y el modal muestra el mensaje. No queda nada guardado. | `useValorarStand`, `ValorarStandModal` |
+| 13–14 | Se guarda la valoración con `synced = 0`. Un `UNIQUE (user_id, stand_id)` por otra valoración simultánea se convierte en `ALREADY_RATED`. | `RatingRepository.insertRating` |
+| 15–19 | Se calcula el porcentaje de stands activos valorados y, si se alcanza un nivel nuevo de «Crítico de stands», se guarda en `user_achievements` con `synced = 0`. Valorar no da XP (Spec 17). | `domain/gamification/criticoStands.ts` (`nivelesNuevos`) |
+| 20 | Fin de la transacción. | `GamificationRepository.withTransaction` |
+| 21–22 | Fuera de la transacción se publican `StandRatingSubmitted` y, por cada nivel nuevo, `HapticFeedbackRequested` (vibración) y `RecompensaConseguida` (aviso flotante). | bus de eventos, `AvisosRecompensaProvider` |
+| 23–26 | `GamificationProvider` pide sincronizar y devuelve el resultado. El modal se cierra y el pasaporte se actualiza al momento: `usePassport` escucha los cambios de `stand_ratings` en SQLite. El ranking también, porque `SqliteRankingProjection` suma las valoraciones propias con `synced = 0`. | `usePassport`, `SqliteRankingProjection` |
+| — | Sin conexión, `sincronizar()` no hace nada y las filas siguen con `synced = 0` hasta la siguiente sincronización (al recuperar la red, al montar o tras otro sello o valoración). | `GamificationProvider` |
+| 27–31 | Con conexión, `syncGamification` comprueba la sesión y baja primero: la RPC `ranking_stands` devuelve la media de cada stand y se guarda en `ranking_cache`. Bajar antes de subir evita que un rechazo deje el móvil sin los datos remotos. | `syncGamification`, `supabaseGamificationRemote.downloadStandRanking` |
+| 32–34 | Después sube las filas pendientes con `upsert` e `ignoreDuplicates` (`stand_ratings` con `onConflict user_id, stand_id`; `user_achievements` por `id`). La RLS de `stand_ratings` (Spec 14a) solo acepta la valoración propia de un miembro del evento y no permite `UPDATE` ni `DELETE`; `evento_id` lo fija un trigger. Las confirmadas y las descartadas (`42501`, `23514`) quedan con `synced = 1`; un `23503` o un fallo de red las deja pendientes. | `supabaseGamificationRemote` (`uploadStandRatings`, `uploadUserAchievements`) |
 
 ## Participantes
 
 | Participante | Archivo |
 |---|---|
-| `ValorarStandModal` | `src/components/ValorarStandModal.tsx` (con `useValorarStand`) |
-| `submitStandRating` | `src/domain/gamification/submitStandRating.ts` |
-| `RatingRepository` | `src/database/RatingRepository.ts`, usado a través de `GamificationRepository` |
-| SQLite local | Tablas `stand_ratings`, `user_achievements` y `ranking_cache` |
-| `syncGamification` | `src/domain/gamification/syncGamification.ts`, lanzado por `GamificationProvider` |
-| Supabase | `src/sync/supabaseGamificationRemote.ts` (`uploadStandRatings`, `downloadStandRanking`) |
+| Asistente | Miembro del evento con el stand sellado (pasaporte o escáner tras el sello) |
+| `:ValorarStandModal` | `src/components/ValorarStandModal.tsx` (con `src/hooks/useValorarStand.ts`) |
+| `:GamificationProvider` | `src/providers/GamificationProvider.tsx` (`useCases.submitStandRating`, `sincronizar`) |
+| `:submitStandRating` | `src/domain/gamification/submitStandRating.ts` |
+| `:EventBus` | `src/domain/events/eventBus.ts` |
+| `:GamificationRepository` | `src/database/GamificationRepository.ts`, que delega en `src/database/RatingRepository.ts` |
+| `:SQLite local` | Tablas `stand_ratings`, `user_achievements` y `ranking_cache` |
+| `:syncGamification` | `src/domain/gamification/syncGamification.ts` |
+| `:Supabase` | `src/sync/supabaseGamificationRemote.ts` (`downloadStandRanking`, `uploadStandRatings`, `uploadUserAchievements`) |

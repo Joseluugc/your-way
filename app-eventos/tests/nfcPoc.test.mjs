@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { NfcTagRepository } from '../src/database/NfcTagRepository.ts';
-import { DEMO_NFC_TAGS } from '../src/database/demoSeedData.ts';
+import { DEMO_EVENTO, DEMO_NFC_TAGS } from '../src/database/demoSeedData.ts';
 import { initializeAppDatabase } from '../src/database/initializeDatabase.ts';
 import { NfcReadError } from '../src/domain/nfc/nfcReader.ts';
 import { resolveTagUid } from '../src/domain/nfc/nfcTag.ts';
@@ -106,7 +106,7 @@ test('con SQLite real: todas las etiquetas del seed se resuelven a su usuario, e
 test('con SQLite real: el simulador lista pulseras, estands y puertas con su nombre', async () => {
   const temp = await createSeededDatabase();
   try {
-    const options = await new NfcTagRepository(temp.database).listTagOptions();
+    const options = await new NfcTagRepository(temp.database).listTagOptions(DEMO_EVENTO.id);
     assert.equal(options.length, DEMO_NFC_TAGS.length);
     assert.deepEqual(
       [...new Set(options.map((option) => option.type))],
@@ -115,6 +115,35 @@ test('con SQLite real: el simulador lista pulseras, estands y puertas con su nom
     assert.ok(options.some((option) => option.label === 'Ana Gómez'));
     assert.ok(options.some((option) => option.label === 'Tech Solutions'));
     assert.ok(options.some((option) => option.label === 'Pabellón General'));
+  } finally {
+    temp.cleanup();
+  }
+});
+
+test('con SQLite real: el simulador solo lista las etiquetas activas del evento', async () => {
+  const temp = await createSeededDatabase();
+  try {
+    const otroEvento = 'f1600000-0000-4000-8000-000000000001';
+    temp.sqlite.exec(`
+      INSERT INTO eventos (id, titulo, fecha_inicio, fecha_fin, ubicacion, updated_at, sync_status)
+        VALUES ('${otroEvento}', 'Otro evento', '2026-12-07T09:00:00Z', '2026-12-07T20:00:00Z', 'Sala',
+                '2026-12-07T09:00:00Z', 'synced');
+      INSERT INTO nfc_tags (id, uid, type, user_id, stand_id, evento_id) VALUES
+        ('f1600000-0000-4000-8000-000000000401', '04:CC:00:00:00:00:01', 'USER_WRISTBAND',
+         '${DEMO_NFC_TAGS[0].user_id}', NULL, '${otroEvento}');
+      UPDATE nfc_tags SET deleted_at = '2026-12-07T10:00:00Z' WHERE id = '${DEMO_NFC_TAGS[0].id}';
+    `);
+    const repository = new NfcTagRepository(temp.database);
+
+    const delEvento = await repository.listTagOptions(DEMO_EVENTO.id);
+    assert.equal(delEvento.length, DEMO_NFC_TAGS.length - 1);
+    assert.ok(delEvento.every((option) => option.evento_id === DEMO_EVENTO.id));
+    assert.ok(!delEvento.some((option) => option.uid === DEMO_NFC_TAGS[0].uid));
+
+    const delOtro = await repository.listTagOptions(otroEvento);
+    assert.deepEqual(delOtro.map((option) => option.uid), ['04:CC:00:00:00:00:01']);
+
+    assert.deepEqual(await repository.listTagOptions(null), []);
   } finally {
     temp.cleanup();
   }

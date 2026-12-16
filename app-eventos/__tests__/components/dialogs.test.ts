@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { Alert, Platform } from 'react-native';
-import { confirmAction, showMessage } from '../../src/utils/dialogs';
+import { confirmAction, registrarDialogos, showMessage } from '../../src/utils/dialogs';
 
 const originalOS = Platform.OS;
 const setOS = (os: typeof Platform.OS) =>
@@ -15,6 +15,7 @@ describe('[US-07.1] avisos y confirmaciones multiplataforma', () => {
     setOS(originalOS);
     delete browser.alert;
     delete browser.confirm;
+    registrarDialogos(null);
     jest.restoreAllMocks();
   });
 
@@ -61,5 +62,25 @@ describe('[US-07.1] avisos y confirmaciones multiplataforma', () => {
     browser.confirm = jest.fn(() => true);
     confirmAction('Eliminar evento', '¿Seguro?', 'Eliminar', onConfirm);
     expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('[Spec 18] con la app montada usa la ventana arcade y no el diálogo del sistema', () => {
+    setOS('android');
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const presentar = jest.fn();
+    const onConfirm = jest.fn();
+    registrarDialogos(presentar);
+
+    showMessage('Evento abierto', 'Ya pueden unirse.');
+    confirmAction('Abandonar evento', '¿Seguro?', 'Abandonar', onConfirm);
+
+    expect(alert).not.toHaveBeenCalled();
+    expect(presentar).toHaveBeenNthCalledWith(1, { titulo: 'Evento abierto', mensaje: 'Ya pueden unirse.' });
+    expect(presentar).toHaveBeenNthCalledWith(2, {
+      titulo: 'Abandonar evento',
+      mensaje: '¿Seguro?',
+      confirmar: { texto: 'Abandonar', onConfirm },
+    });
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 });

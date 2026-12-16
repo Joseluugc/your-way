@@ -103,6 +103,43 @@ describe('sync de planos de evento', () => {
     ]);
   });
 
+  it('no intenta subir el plano de un evento de otra cuenta y ese evento no frena el propio', async () => {
+    const AJENO: NuevoEvento = {
+      ...EVENTO,
+      id: 'e0000000-0000-4000-8000-000000000002',
+      codigo: 'DEF234',
+      codigo_staff: 'UVW789',
+      organizador_id: 'd1000000-0000-4000-8000-000000000012',
+    };
+    await insertEvent(temp.database, AJENO, IMAGEN, localImageStorage());
+    await insertEvent(temp.database, EVENTO, IMAGEN, localImageStorage());
+    const subidos: string[] = [];
+    const ports: EventMapSyncPorts = {
+      remote: {
+        ensureEvent: async (evento) => {
+          // La RLS rechazaría el evento de otro organizador.
+          if (evento.id === AJENO.id) throw new Error('42501');
+          subidos.push(evento.id);
+        },
+        upload: async () => undefined,
+        updateMapPath: async (eventId, path) => {
+          const remoto = mockEventosRemote.rows.get(eventId);
+          if (remoto) mockEventosRemote.rows.set(eventId, { ...remoto, mapa_path: path });
+        },
+        deleteMapObject: async () => undefined,
+        createSignedUrl: async () => 'https://storage.invalid/signed',
+      },
+      files: { exists: () => true, delete: async () => undefined, downloadToDocuments: async () => LOCAL_URI },
+    };
+
+    await syncEventos(temp.database, ports);
+
+    expect(subidos).toEqual([EVENTO.id]);
+    const eventos = await getEventos(temp.database);
+    expect(eventos.find((e) => e.id === EVENTO.id)?.mapa_sync_status).toBe('synced');
+    expect(eventos.find((e) => e.id === AJENO.id)?.mapa_sync_status).toBe('pending');
+  });
+
   it('si falla Storage, conserva el evento remoto y la copia local pendiente para reintentar', async () => {
     await insertEvent(temp.database, EVENTO, IMAGEN, localImageStorage());
     const steps: string[] = [];

@@ -279,3 +279,17 @@ export function describirVinculacion(resultado: ResultadoVinculacion): Respuesta
       return respuesta(false, 'warning', 'Pulsera no vinculada', MENSAJE_ESCRITURA[resultado.motivo]);
   }
 }
+
+/**
+ * Respuesta a desvincular la pulsera propia. Se libera sin red y sin acercar la pulsera (sirve
+ * también si se ha perdido); el registro `p1` que quede grabado deja de valer porque la identidad
+ * es el UID y ya no está activo en el evento.
+ */
+export function describirDesvinculacion(uid: string): RespuestaVinculacion {
+  return respuesta(
+    true,
+    'success',
+    'Pulsera desvinculada',
+    `Tu pulsera ${finalUid(uid)} ha dejado de funcionar. Se confirmará con el servidor cuando haya conexión.`,
+  );
+}

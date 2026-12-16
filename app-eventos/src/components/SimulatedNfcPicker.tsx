@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
+import { MapRepository } from '../database/MapRepository';
 import { NfcTagRepository, type NfcTagOption } from '../database/NfcTagRepository';
+import { eventosDelPerfil } from '../domain/eventos/eventoActivo';
+import { useAuth } from '../providers/AuthProvider';
 import type { NfcTagType } from '../domain/nfc/nfcTag';
 import { codificarRegistroPulsera, esUuidV4 } from '../domain/nfc/pulseraNdef';
 import type { SimulatedNfcReader } from '../nfc/SimulatedNfcReader';
@@ -38,7 +41,8 @@ function ndefTextsOf(option: NfcTagOption): string[] {
 /**
  * Selector del adaptador NFC simulado (TASK-21, Spec 15): aparece mientras hay una lectura o
  * una grabación en curso y permite elegir una etiqueta de `nfc_tags` en lugar de acercar una
- * real. Al grabar solo ofrece pulseras: una nueva o una ya vinculada.
+ * real. Solo lista las del evento activo del perfil. Al grabar solo ofrece pulseras: una nueva
+ * o una ya vinculada.
  */
 export default function SimulatedNfcPicker({ reader }: { reader: SimulatedNfcReader }) {
   const waiting = useSyncExternalStore(reader.subscribe, reader.isWaiting, reader.isWaiting);
@@ -46,17 +50,23 @@ export default function SimulatedNfcPicker({ reader }: { reader: SimulatedNfcRea
   const writing = mode === 'WRITE';
   const database = useSQLiteContext();
   const repository = useMemo(() => new NfcTagRepository(database), [database]);
+  const { perfil } = useAuth();
   const [options, setOptions] = useState<NfcTagOption[]>([]);
+  const [sinEvento, setSinEvento] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!waiting) return;
     let active = true;
-    repository
-      .listTagOptions()
-      .then((loaded) => {
+    // Solo las etiquetas del evento del perfil (o el activo del ADMIN), como el mapa y Puertas.
+    new MapRepository(database)
+      .getEvents()
+      .then((eventos) => eventosDelPerfil(eventos, perfil)[0]?.id ?? null)
+      .then(async (eventoId) => ({ eventoId, loaded: await repository.listTagOptions(eventoId) }))
+      .then(({ eventoId, loaded }) => {
         if (active) {
           setOptions(loaded);
+          setSinEvento(eventoId === null);
           setError(null);
         }
       })
@@ -66,7 +76,7 @@ export default function SimulatedNfcPicker({ reader }: { reader: SimulatedNfcRea
     return () => {
       active = false;
     };
-  }, [waiting, repository]);
+  }, [waiting, repository, database, perfil]);
 
   return (
     <Modal
@@ -87,6 +97,11 @@ export default function SimulatedNfcPicker({ reader }: { reader: SimulatedNfcRea
           </Text>
           <ScrollView contentContainerStyle={styles.list}>
             {error && <Text style={styles.caption}>No se han podido cargar las etiquetas: {error}</Text>}
+            {sinEvento && !error && (
+              <Text style={styles.caption}>
+                No hay un evento activo en este móvil: no se muestran etiquetas del evento.
+              </Text>
+            )}
             {writing && (
               <View style={styles.section}>
                 <Text style={styles.sectionTitle}>Pulsera sin grabar</Text>

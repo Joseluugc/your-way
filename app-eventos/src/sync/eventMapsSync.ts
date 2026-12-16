@@ -48,7 +48,9 @@ const remotePort: EventMapRemotePort = {
       const response = await fetch(localUri);
       if (!response.ok) throw new Error(`No se pudo leer el plano local (estado ${response.status}).`);
       const blob = await response.blob();
-      if (blob.type !== mimeType || blob.size <= 0 || blob.size > MAX_MAPA_IMAGE_BYTES) {
+      // El data URI lleva `;name=…`, y `blob.type` lo conserva: solo se compara el tipo.
+      const tipo = blob.type.split(';', 1)[0].trim().toLowerCase();
+      if (tipo !== mimeType || blob.size <= 0 || blob.size > MAX_MAPA_IMAGE_BYTES) {
         throw new Error('El plano local no existe o supera el tamaño permitido.');
       }
       body = await blob.arrayBuffer();
@@ -97,49 +99,68 @@ const defaultPorts: EventMapSyncPorts = {
 /**
  * Transfiere los planos pendientes después de sincronizar los eventos. Cada URI local conserva
  * el UUID de su archivo para que los reintentos sean idempotentes y cada reemplazo renueve la ruta.
+ * Solo sube o quita los planos de los eventos que organiza `adminId` (los demás, p. ej. de otra
+ * cuenta que usó este móvil, los rechazaría la RLS), y el fallo de un evento no frena a los demás.
  */
 export async function syncEventMaps(
   db: SQLiteDatabase,
   ports: EventMapSyncPorts = defaultPorts,
+  adminId: string | null = null,
 ): Promise<void> {
+  const fallos: unknown[] = [];
+  const propio = (evento: Evento) => adminId !== null && evento.organizador_id === adminId;
+
   for (const evento of await getPendingMapUploads(db)) {
     const localUri = evento.mapa_local_uri;
-    if (!localUri) continue;
-
-    const mimeType = mimeTypeForMapUri(localUri);
-    const remotePath = remoteMapPathForEvent(evento.id, mimeType, localUri);
-    await ports.remote.ensureEvent(evento);
-    await ports.remote.upload(remotePath, localUri, mimeType);
-    await ports.remote.updateMapPath(evento.id, remotePath);
-    const stored = await markMapUploaded(db, evento.id, evento.updated_at, localUri, remotePath);
-    if (stored && evento.mapa_path && evento.mapa_path !== remotePath) {
-      await ports.remote.deleteMapObject(evento.mapa_path);
+    if (!localUri || !propio(evento)) continue;
+    try {
+      const mimeType = mimeTypeForMapUri(localUri);
+      const remotePath = remoteMapPathForEvent(evento.id, mimeType, localUri);
+      await ports.remote.ensureEvent(evento);
+      await ports.remote.upload(remotePath, localUri, mimeType);
+      await ports.remote.updateMapPath(evento.id, remotePath);
+      const stored = await markMapUploaded(db, evento.id, evento.updated_at, localUri, remotePath);
+      if (stored && evento.mapa_path && evento.mapa_path !== remotePath) {
+        await ports.remote.deleteMapObject(evento.mapa_path);
+      }
+    } catch (error) {
+      fallos.push(error);
     }
   }
 
   for (const evento of await getPendingMapRemovals(db)) {
-    const previousPath = evento.mapa_path;
-    if (previousPath) {
-      validarRutaRemotaMapa(evento.id, previousPath);
-      await ports.remote.updateMapPath(evento.id, null);
-    }
-    const stored = await markMapRemoved(db, evento.id, evento.updated_at, previousPath);
-    if (stored && previousPath) {
-      await ports.remote.deleteMapObject(previousPath);
+    if (!propio(evento)) continue;
+    try {
+      const previousPath = evento.mapa_path;
+      if (previousPath) {
+        validarRutaRemotaMapa(evento.id, previousPath);
+        await ports.remote.updateMapPath(evento.id, null);
+      }
+      const stored = await markMapRemoved(db, evento.id, evento.updated_at, previousPath);
+      if (stored && previousPath) {
+        await ports.remote.deleteMapObject(previousPath);
+      }
+    } catch (error) {
+      fallos.push(error);
     }
   }
 
   for (const evento of await getRemoteMapEvents(db)) {
     const remotePath = evento.mapa_path;
     if (!remotePath) continue;
-    validarRutaRemotaMapa(evento.id, remotePath);
+    try {
+      validarRutaRemotaMapa(evento.id, remotePath);
+      if (evento.mapa_local_uri && ports.files.exists(evento.mapa_local_uri)) continue;
 
-    if (evento.mapa_local_uri && ports.files.exists(evento.mapa_local_uri)) continue;
-
-    await markMapDownloadPending(db, evento.id, remotePath);
-    const signedUrl = await ports.remote.createSignedUrl(remotePath);
-    const localUri = await ports.files.downloadToDocuments(signedUrl, evento.id, remotePath);
-    const stored = await markMapDownloaded(db, evento.id, remotePath, localUri);
-    if (!stored) await ports.files.delete(localUri);
+      await markMapDownloadPending(db, evento.id, remotePath);
+      const signedUrl = await ports.remote.createSignedUrl(remotePath);
+      const localUri = await ports.files.downloadToDocuments(signedUrl, evento.id, remotePath);
+      const stored = await markMapDownloaded(db, evento.id, remotePath, localUri);
+      if (!stored) await ports.files.delete(localUri);
+    } catch (error) {
+      fallos.push(error);
+    }
   }
+
+  if (fallos.length > 0) throw fallos[0];
 }

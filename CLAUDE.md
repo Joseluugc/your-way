@@ -56,7 +56,7 @@ Hexagonal / DDD, flujo `app → screens → hooks → database | sync → domain
 
 - Estética arcade neón: colores, fuentes y bordes salen de `src/theme` (`colores`, `fuentes`, `tamanos`, `bordePixel`, `lineaNeon`). **No escribas hex sueltos en pantallas ni componentes**; si falta un color, añade un token y comprueba su contraste en `tests/temaContraste.test.mjs`. Las auditorías de Jest (`__tests__/helpers/accessibilityAudit.ts`) toman `colores.fondo` como fondo por defecto, así que todo `<Text>` necesita un `color` del tema.
 - Silkscreen (`fuentes.pixel`) solo en títulos, botones, pestañas y etiquetas cortas; Bungee (`fuentes.display`) en el logotipo. Se cargan con `useFonts` en `src/app/_layout.tsx` (`expo-font`, `@expo-google-fonts/silkscreen`, `@expo-google-fonts/bungee`).
-- Primitivas en `src/components/ui/`: `BotonArcade` (usa `toqueLigero` de `lib/haptics`: los tests que simulan `lib/haptics` deben incluirlo), `TarjetaArcade`, `EntradaAnimada` y `usePop`.
+- Primitivas en `src/components/ui/`: `BotonArcade` (usa `toqueLigero` de `lib/haptics`: los tests que simulan `lib/haptics` deben incluirlo), `TarjetaArcade`, `EntradaAnimada`, `usePop` y `DialogoArcade` (`DialogoArcadeHost`, montado en `_layout.tsx`: `showMessage`/`confirmAction` de `utils/dialogs` se pintan con él y, sin él, con el diálogo del sistema).
 - Animación con `Animated` de React Native (no Reanimated), con `lib/movimiento.ts`: muelles `MUELLE`/`MUELLE_VIVO`, duraciones de 100 a 600 ms (nunca más), sin easing lineal, solo `transform` y `opacity` con `useNativeDriver`, y `useReducirMovimiento()` para quitar muelles, «pops» y sacudidas con «Reducir movimiento».
 
 ## Sincronización offline-first

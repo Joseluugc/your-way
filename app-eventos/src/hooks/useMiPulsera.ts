@@ -6,6 +6,7 @@ import { PulseraRepository } from '../database/PulseraRepository';
 import type { NfcAvailability } from '../domain/nfc/nfcReader';
 import {
   calcularEstadoPulsera,
+  describirDesvinculacion,
   describirVinculacion,
   vincularPulsera,
   type EstadoPulsera,
@@ -79,9 +80,9 @@ export function useEstadoPulsera() {
 }
 
 /**
- * «Mi pulsera» (Spec 15, US-15.1 a US-15.2): disponibilidad del NFC, estado de la pulsera y
- * vinculación sin red. Tras vincular se pide una sincronización, que sube la fila pendiente si
- * hay conexión.
+ * «Mi pulsera» (Spec 15, US-15.1 a US-15.2): disponibilidad del NFC, estado de la pulsera,
+ * vinculación y desvinculación sin red. Tras cada cambio se pide una sincronización, que sube la
+ * fila pendiente si hay conexión.
  */
 export function useMiPulsera() {
   const { perfil } = useAuth();
@@ -90,6 +91,7 @@ export function useMiPulsera() {
   const { estado, recargar, repositorio } = useEstadoPulsera();
   const [disponibilidad, setDisponibilidad] = useState<NfcAvailability | 'CHECKING'>('CHECKING');
   const [vinculando, setVinculando] = useState(false);
+  const [desvinculando, setDesvinculando] = useState(false);
   const [respuesta, setRespuesta] = useState<RespuestaVinculacion | null>(null);
   const montado = useRef(true);
 
@@ -148,12 +150,50 @@ export function useMiPulsera() {
     }
   }, [perfil, vinculando, reader, repositorio, requestSync, recargar]);
 
+  /**
+   * Libera la pulsera activa en SQLite (borrado lógico `pending`), sin red ni NFC; `syncPulseras`
+   * sube la liberación cuando hay conexión.
+   */
+  const desvincular = useCallback(async () => {
+    if (!perfil?.evento || vinculando || desvinculando) return;
+    const uid = estado?.estado === 'VINCULADA' || estado?.estado === 'PENDIENTE' ? estado.uid : null;
+    if (!uid) return;
+    setDesvinculando(true);
+    setRespuesta(null);
+    try {
+      await repositorio.liberarPulserasPropias(perfil.id, perfil.evento.id, systemClock.now().toISOString());
+      const nueva = describirDesvinculacion(uid);
+      void playHaptic(nueva.haptic);
+      AccessibilityInfo.announceForAccessibility(nueva.anuncio);
+      if (montado.current) setRespuesta(nueva);
+      requestSync();
+    } catch (error) {
+      console.warn('[Pulsera] No se pudo desvincular la pulsera.', error);
+      const fallo: RespuestaVinculacion = {
+        exito: false,
+        haptic: 'error',
+        icono: '✕',
+        titulo: 'Pulsera no desvinculada',
+        mensaje: 'No se pudo guardar el cambio en el móvil. Vuelve a intentarlo.',
+        anuncio: 'Pulsera no desvinculada. No se pudo guardar el cambio en el móvil.',
+      };
+      void playHaptic(fallo.haptic);
+      AccessibilityInfo.announceForAccessibility(fallo.anuncio);
+      if (montado.current) setRespuesta(fallo);
+    } finally {
+      if (montado.current) setDesvinculando(false);
+      await recargar();
+    }
+  }, [perfil, vinculando, desvinculando, estado, repositorio, requestSync, recargar]);
+
   return {
     estado,
     disponibilidad,
     vinculando,
+    desvinculando,
     respuesta,
     vincular,
+    desvincular,
     cancelar: () => reader.cancel(),
     abrirAjustesNfc: () => reader.openSettings(),
   };

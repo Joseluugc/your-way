@@ -8,6 +8,7 @@ import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { initializeAppDatabase } from '../database/initializeDatabase';
 import { pestanasPorPerfil, puedeVincularPulsera } from '../domain/auth/roles';
+import DialogoArcadeHost from '../components/ui/DialogoArcade';
 import { AuthProvider, useAuth } from '../providers/AuthProvider';
 import { AvisosRecompensaProvider } from '../providers/AvisosRecompensaProvider';
 import { GamificationProvider } from '../providers/GamificationProvider';
@@ -58,6 +59,7 @@ export default function RootLayout() {
                 <NfcReaderProvider>
                   <StatusBar style="light" />
                   <RootNavigator />
+                  <DialogoArcadeHost />
                 </NfcReaderProvider>
               </NotificationProvider>
             </AvisosRecompensaProvider>

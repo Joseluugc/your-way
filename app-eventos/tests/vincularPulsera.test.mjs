@@ -6,6 +6,7 @@ import { NfcWriteError } from '../src/domain/nfc/nfcReader.ts';
 import { codificarRegistroPulsera } from '../src/domain/nfc/pulseraNdef.ts';
 import {
   calcularEstadoPulsera,
+  describirDesvinculacion,
   describirEstadoPulsera,
   describirVinculacion,
   finalUid,
@@ -171,6 +172,29 @@ test('al abandonar se liberan las pulseras propias del evento, pendientes de sub
     assert.equal(filasPulsera(sqlite, LUIS)[0].deleted_at, null);
     assert.equal(await repositorio.liberarPulserasPropias(ANA, EVENTO, AHORA.toISOString()), 0);
   });
+});
+
+test('desvincular sin red ni NFC deja la pulsera liberada y pendiente, y el estado sin vincular', async () => {
+  await conBase(async ({ sqlite, repositorio }) => {
+    await vincularCon(repositorio, UID_NUEVA);
+    assert.equal(await repositorio.liberarPulserasPropias(ANA, EVENTO, AHORA.toISOString()), 1);
+    assert.deepEqual(filasPulsera(sqlite, ANA), [
+      { uid: UID_NUEVA, deleted_at: AHORA.toISOString(), sync_status: 'pending', rechazo: null },
+    ]);
+    const estado = calcularEstadoPulsera(
+      await repositorio.pulseraActiva(ANA, EVENTO),
+      await repositorio.ultimaPulsera(ANA, EVENTO),
+    );
+    assert.deepEqual(estado, { estado: 'SIN_VINCULAR' });
+    // Se puede volver a vincular la misma pulsera.
+    const otraVez = await vincularCon(repositorio, UID_NUEVA);
+    assert.deepEqual(otraVez, { resultado: 'VINCULADA', uid: UID_NUEVA, revinculada: false });
+  });
+  const respuesta = describirDesvinculacion(UID_NUEVA);
+  assert.equal(respuesta.exito, true);
+  assert.equal(respuesta.haptic, 'success');
+  assert.equal(respuesta.titulo, 'Pulsera desvinculada');
+  assert.match(respuesta.mensaje, /···5566 ha dejado de funcionar/);
 });
 
 test('si la escritura falla no se guarda nada y cada error tiene su resultado', async () => {

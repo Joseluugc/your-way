@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import MiPulseraScreen from '../../src/screens/MiPulseraScreen';
 import type { EstadoPulsera, RespuestaVinculacion } from '../../src/domain/nfc/vincularPulsera';
-import { describirVinculacion } from '../../src/domain/nfc/vincularPulsera';
+import { describirDesvinculacion, describirVinculacion } from '../../src/domain/nfc/vincularPulsera';
 import type { NfcAvailability } from '../../src/domain/nfc/nfcReader';
 import { confirmAction } from '../../src/utils/dialogs';
 
 const mockVincular = jest.fn(async () => undefined);
+const mockDesvincular = jest.fn(async () => undefined);
 let mockEstado: EstadoPulsera | null = { estado: 'SIN_VINCULAR' };
 let mockDisponibilidad: NfcAvailability | 'CHECKING' = 'READY';
 let mockVinculando = false;
@@ -17,8 +18,10 @@ jest.mock('../../src/hooks/useMiPulsera', () => ({
     estado: mockEstado,
     disponibilidad: mockDisponibilidad,
     vinculando: mockVinculando,
+    desvinculando: false,
     respuesta: mockRespuesta,
     vincular: mockVincular,
+    desvincular: mockDesvincular,
     cancelar: jest.fn(),
     abrirAjustesNfc: jest.fn(),
   }),
@@ -101,5 +104,41 @@ describe('[US-15.1] [US-15.2] Mi pulsera', () => {
     await render(<MiPulseraScreen />);
 
     expect(screen.getByText('Esta pulsera ya es de otra persona del evento.')).toBeOnTheScreen();
+  });
+  it('sin pulsera no ofrece desvincular', async () => {
+    await render(<MiPulseraScreen />);
+
+    expect(screen.queryByRole('button', { name: 'Desvincular pulsera' })).toBeNull();
+  });
+
+  it('desvincular pide confirmar y libera la pulsera, aunque el móvil no tenga NFC', async () => {
+    mockEstado = { estado: 'VINCULADA', uid: '04112233445566' };
+    mockDisponibilidad = 'UNSUPPORTED';
+    await render(<MiPulseraScreen />);
+
+    fireEvent.press(boton('Desvincular pulsera'));
+    expect(jest.mocked(confirmAction)).toHaveBeenCalledWith(
+      'Desvincular pulsera',
+      expect.stringContaining('Tu pulsera dejará de funcionar'),
+      'Desvincular',
+      expect.any(Function),
+    );
+    expect(mockDesvincular).toHaveBeenCalledTimes(1);
+  });
+
+  it('mientras se vincula no se puede desvincular', async () => {
+    mockEstado = { estado: 'PENDIENTE', uid: '04112233445566' };
+    mockVinculando = true;
+    await render(<MiPulseraScreen />);
+
+    expect(screen.queryByRole('button', { name: 'Desvincular pulsera' })).toBeNull();
+  });
+
+  it('muestra la confirmación al desvincular', async () => {
+    mockRespuesta = describirDesvinculacion('04112233445566');
+    await render(<MiPulseraScreen />);
+
+    expect(screen.getByText('Pulsera desvinculada')).toBeOnTheScreen();
+    expect(screen.getByText(/···5566 ha dejado de funcionar/)).toBeOnTheScreen();
   });
 });

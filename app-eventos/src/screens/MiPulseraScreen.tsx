@@ -36,13 +36,24 @@ function colorEstado(estado: EstadoPulsera): string {
 
 /**
  * «Mi pulsera» (Spec 15, US-15.1 y US-15.2): estado de la pulsera propia, aviso si el móvil no
- * tiene NFC y vinculación sin red. Revincular pide confirmar porque la anterior deja de valer.
+ * tiene NFC y vinculación sin red. Revincular y desvincular piden confirmar porque la pulsera
+ * activa deja de valer. Desvincular no usa el NFC: sirve también si se ha perdido la pulsera.
  */
 export default function MiPulseraScreen() {
   const pulsera = useMiPulsera();
-  const { estado, disponibilidad, vinculando, respuesta } = pulsera;
+  const { estado, disponibilidad, vinculando, desvinculando, respuesta } = pulsera;
   const tieneActiva = estado?.estado === 'VINCULADA' || estado?.estado === 'PENDIENTE';
-  const puedeVincular = disponibilidad === 'READY' && !vinculando && estado !== null;
+  const puedeVincular = disponibilidad === 'READY' && !vinculando && !desvinculando && estado !== null;
+  const puedeDesvincular = tieneActiva && !vinculando && !desvinculando;
+
+  const alPulsarDesvincular = () => {
+    confirmAction(
+      'Desvincular pulsera',
+      'Tu pulsera dejará de funcionar: nadie podrá guardar tu contacto con ella ni el staff validar tu acceso hasta que vincules otra.',
+      'Desvincular',
+      () => void pulsera.desvincular(),
+    );
+  };
 
   const alPulsarVincular = () => {
     if (!tieneActiva) {
@@ -127,6 +138,18 @@ export default function MiPulseraScreen() {
             <Text style={styles.textoBotonSecundario}>Cancelar</Text>
           </Pressable>
         )}
+        {tieneActiva && !vinculando && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !puedeDesvincular, busy: desvinculando }}
+            accessibilityHint="Tu pulsera dejará de funcionar en el evento"
+            disabled={!puedeDesvincular}
+            style={[styles.botonPeligro, !puedeDesvincular && styles.botonDesactivado]}
+            onPress={alPulsarDesvincular}
+          >
+            <Text style={styles.textoBotonPeligro}>Desvincular pulsera</Text>
+          </Pressable>
+        )}
 
         {respuesta && (
           <View
@@ -195,6 +218,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   textoBotonSecundario: { color: COLORS.primary, fontSize: 15, fontFamily: fuentes.pixel },
+  botonPeligro: {
+    borderRadius: 2,
+    borderWidth: 1,
+    borderColor: COLORS.danger,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  textoBotonPeligro: { color: COLORS.danger, fontSize: 15, fontFamily: fuentes.pixel },
   respuesta: { flexDirection: 'row', gap: 12, borderRadius: 2, padding: 14, alignItems: 'center' },
   respuestaIcono: { fontSize: 28, fontWeight: '700', color: COLORS.text, width: 32, textAlign: 'center' },
   respuestaTextos: { flex: 1, gap: 4 },

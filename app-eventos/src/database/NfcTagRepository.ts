@@ -99,8 +99,12 @@ export class NfcTagRepository implements NfcTagRepositoryPort, NfcTagEventLookup
     );
   }
 
-  /** Etiquetas para el simulador: pulseras, estands y puertas, con nombre legible. */
-  async listTagOptions(): Promise<NfcTagOption[]> {
+  /**
+   * Etiquetas activas del evento para el simulador: pulseras, estands y puertas, con nombre
+   * legible. Sin evento no hay ninguna: la base local guarda también etiquetas de otros eventos.
+   */
+  async listTagOptions(eventoId: string | null): Promise<NfcTagOption[]> {
+    if (!eventoId) return [];
     return this.database.getAllAsync<NfcTagOption>(
       `SELECT t.uid, t.type,
               COALESCE(u.name, s.name, z.name, t.uid) AS label,
@@ -109,13 +113,14 @@ export class NfcTagRepository implements NfcTagRepositoryPort, NfcTagEventLookup
        LEFT JOIN users AS u ON t.type = 'USER_WRISTBAND' AND u.id = t.user_id
        LEFT JOIN stands AS s ON t.type = 'STAND_POINT' AND s.id = t.stand_id
        LEFT JOIN zones AS z ON t.type = 'ZONE_CHECKPOINT' AND z.id = t.zone_id
-       WHERE t.deleted_at IS NULL
+       WHERE t.deleted_at IS NULL AND t.evento_id = ?
        ORDER BY CASE t.type
                   WHEN 'USER_WRISTBAND' THEN 0
                   WHEN 'STAND_POINT' THEN 1
                   ELSE 2
                 END,
                 label`,
+      eventoId,
     );
   }
 

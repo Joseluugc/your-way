@@ -58,15 +58,16 @@ export function syncEventos(
         // La bajada inicial no depende de que una cola local sea válida o esté autorizada.
         await downloadChanges(db);
 
+        let adminId: string | null = null;
         try {
-          const adminId = await obtenerAdminAutenticado();
+          adminId = await obtenerAdminAutenticado();
           if (adminId) resultado = await uploadPending(db, adminId);
         } catch (error) {
           console.warn('No se pudieron subir algunos eventos; la descarga remota sí se completó.', error);
         }
 
         try {
-          await syncEventMaps(db, mapSyncPorts);
+          await syncEventMaps(db, mapSyncPorts, adminId);
         } catch (error) {
           // Un plano local no autorizado o un fallo de Storage no debe impedir el pull del mapa
           // que realiza useMapData después de sincronizar eventos.

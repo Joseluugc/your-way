@@ -6,8 +6,7 @@ Plataforma de gestión de eventos y festivales basada en **pulseras NFC** y dise
 
 La pulsera NFC es el identificador único de cada asistente. A partir de ella el sistema ofrece:
 
-- **Acreditación y vinculación NFC:** el organizador vincula a cada invitado con una pulsera en la entrada.
-- **Pulsera personal:** cada miembro vincula su propia pulsera sin conexión; al finalizar el evento se liberan todas.
+- **Pulsera personal:** cada miembro vincula su propia pulsera desde su móvil, sin conexión y sin que nadie lo acredite en la entrada. Puede cambiarla o desvincularla (también si la ha perdido); al finalizar el evento se liberan todas.
 - **Intercambio de contactos (lead retrieval):** escanear la pulsera de otra persona guarda su contacto al instante; su ficha muestra correo y teléfono solo si comparte su contacto.
 - **Gamificación ("Passport to Prizes"):** las pegatinas NFC de los estands otorgan sellos, a veces tras superar un reto (quiz o minijuego); los estands y las salas dan logros, y a la salida se entrega el premio del tramo alcanzado.
 - **Control de acceso y aforo:** puertas por sala con la pulsera, zonas restringidas por rol (VIP, Staff…) y ocupación por sala en tiempo real.
@@ -20,6 +19,8 @@ Todas las lecturas y cambios se guardan primero en SQLite local y se sincronizan
 
 ### Estado actual
 
+Todas las funcionalidades previstas están implementadas.
+
 | Funcionalidad | Estado |
 |---|---|
 | Base local SQLite (esquema, datos de ejemplo) | ✅ |
@@ -28,20 +29,20 @@ Todas las lecturas y cambios se guardan primero en SQLite local y se sincronizan
 | Plano 2D, aforo por zona con semáforo, alertas y gestión de estands STAFF (Spec 03) | ✅ |
 | Sincronización de plano, estands y logs de aforo con Supabase | ✅ |
 | Auditoría, UUID y datos de demo comunes local/Supabase (Spec 06) | ✅ |
-| Login con email y contraseña, roles y pestañas por rol (Spec 08) | ✅ (pendiente de validar en dispositivo) |
-| Unión a eventos por código y QR, roles por evento, abandonar y finalizar (Spec 09b) | ✅ (pendiente de validar en dispositivo) |
-| Lectura NFC (Spec 02) | 🟡 Lector real y simulado; PoC (pestaña *NFC*) solo en desarrollo |
+| Login con email y contraseña, roles y pestañas por rol (Spec 08) | ✅ |
+| Unión a eventos por código y QR, roles por evento, abandonar y finalizar (Spec 09b) | ✅ |
+| Lectura y escritura NFC (Spec 02) | ✅ Lector real y simulado; la prueba de concepto (pestaña *NFC*) solo aparece en desarrollo |
 | Gamificación y pasaporte (Spec 04, 09a, 10) | ✅ Sellos por NFC, pasaporte con progreso y logros, bus de eventos |
 | Control de accesos en puertas (Spec 05) | ✅ Pestaña *Puertas* con la pulsera y sincronización de entradas y salidas |
-| Evento con aforo y plano propio (Spec 11) | ✅ (pendiente de validar en dispositivo) |
-| Salas con polígono, fases del evento, logros y premios de salida (Spec 12) | ✅ (pendiente de validar en dispositivo con NFC real) |
-| Retos de los stands: quiz o minijuego antes del sello, pestaña «Mi stand» del expositor (Spec 13) | ✅ (pendiente de validar en dispositivo) |
-| Catálogo de minijuegos del reto: seis juegos de arcade-vault, sin conexión (Spec 13b) | ✅ (pendiente de validar en dispositivo) |
+| Evento con aforo y plano propio (Spec 11) | ✅ |
+| Salas con polígono, fases del evento, logros y premios de salida (Spec 12) | ✅ |
+| Retos de los stands: quiz o minijuego antes del sello, pestaña «Mi stand» del expositor (Spec 13) | ✅ |
+| Catálogo de minijuegos del reto: seis juegos de arcade-vault, sin conexión (Spec 13b) | ✅ |
 | Valoraciones de estands y del evento, ranking (Spec 14a y 14b) | ✅ |
-| Pulsera personal, contactos B2B, perfil y miembros (Spec 15) | ✅ (pendiente de validar en dispositivo con NFC real) |
-| Pegatinas NFC de los estands (Spec 16) | ✅ (pendiente de validar en dispositivo con NFC real) |
-| Quiz y juego por estand, pegatinas de sala, sin XP, avisos flotantes y logros visibles (Spec 17) | ✅ (pendiente de validar en dispositivo) |
-| Estética arcade neón y movimiento (Spec 18) | ✅ (pendiente de validar en dispositivo) |
+| Pulsera personal (vincular, cambiar y desvincular), contactos B2B, perfil y miembros (Spec 15) | ✅ |
+| Pegatinas NFC de los estands (Spec 16) | ✅ |
+| Quiz y juego por estand, pegatinas de sala, sin XP, avisos flotantes y logros visibles (Spec 17) | ✅ |
+| Estética arcade neón y movimiento (Spec 18) | ✅ |
 
 ## Stack
 
@@ -78,17 +79,19 @@ your-way/
 │   ├── src/sync/       # Adaptadores Supabase (eventos, plano, mapa, auth, membresía, perfil, pulseras, pegatinas, leads, accesos, gamificación, premios)
 │   ├── src/nfc/        # Lectores NFC: real (`react-native-nfc-manager`), simulado y automático
 │   ├── src/lib/        # Cliente Supabase y adaptadores de sistema
+│   ├── src/utils/      # Utilidades de UI (avisos y confirmaciones)
 │   ├── src/providers/  # AuthProvider, SyncProvider, GamificationProvider (con AvisosRecompensaProvider), NotificationProvider, NfcReaderProvider
 │   ├── tests/          # Tests del dominio (node:test)
 │   └── __tests__/      # Tests con Jest (componentes, navegación, sync)
-├── supabase/           # Migraciones (`0001`–`0025`), seeds, scripts de verificación y README de la base central
+├── supabase/           # Migraciones (`0001`–`0025`), seeds, limpieza de datos de prueba, scripts de verificación y README de la base central
 ├── specs/              # Especificaciones (Spec 01–18)
-├── docs/diagramas/     # Diagramas de la memoria (ER, clases, secuencia, estados, casos de uso) en Mermaid y PNG
+├── docs/diagramas/     # Diagramas de la memoria (ER, clases, secuencia, estados, casos de uso, navegación UWE) y burndown
 ├── spec.md             # Especificación general del sistema
 ├── plan.md             # Hoja de ruta por fases
 ├── tasks.md            # Product backlog de la Fase 1
 ├── constitution.md     # Reglas, stack y acuerdos del equipo
 ├── schema.sql          # Esquema PostgreSQL base del backend
+├── CLAUDE.md           # Guía técnica detallada para Claude Code
 ├── .github/            # CI (`workflows/ci.yml`) y skills de Spec Kit / Copilot
 └── .specify/           # Plantillas y scripts de Spec Kit
 ```
@@ -96,6 +99,19 @@ your-way/
 ## Arquitectura
 
 Arquitectura hexagonal con DDD: la lógica de negocio (`src/domain`) no depende de React Native; la UI y los hooks de persistencia están separados siguiendo un patrón Presenter/MVC. Cada cambio local se marca `pending` y se sube a Supabase en la siguiente sincronización; la bajada es incremental por `updated_at` (fijado por el servidor). Un fallo de red (o no tener sesión iniciada) nunca bloquea la app: los datos quedan pendientes y se reintentan al volver la conexión.
+
+Solo necesitan red las operaciones que debe decidir el servidor y que nunca se encolan: iniciar sesión, unirse a un evento o abandonarlo, abrirlo y finalizarlo, gestionar miembros, editar el perfil, borrar estands o salas y entregar los premios de salida.
+
+Diagramas en [`docs/diagramas/`](docs/diagramas/):
+
+| Tipo | Diagramas |
+|---|---|
+| Casos de uso | [Asistente](docs/diagramas/casos-uso-asistente.md), [gestión del evento](docs/diagramas/casos-uso-gestion.md) |
+| Clases | [Dominio y puertos](docs/diagramas/clases-dominio.md) |
+| Secuencia | [Sellar un estand con reto](docs/diagramas/secuencia-sello-reto.md), [control de puertas](docs/diagramas/secuencia-puertas.md), [sincronización](docs/diagramas/secuencia-sincronizacion.md), [valorar un estand](docs/diagramas/secuencia-valoracion.md) |
+| Estados | [Evento](docs/diagramas/estados-evento.md), [intento de un reto](docs/diagramas/estados-intento-reto.md), [sincronización](docs/diagramas/estados-sincronizacion.md) |
+| Navegación (UWE) | [Pantallas por perfil](docs/diagramas/navegacion.md) |
+| Datos | [Entidad-relación](docs/diagramas/entidad-relacion.md) |
 
 ## Base de datos
 
@@ -377,7 +393,7 @@ erDiagram
     }
 ```
 
-`xp_transactions` es un libro mayor append-only (sin `UPDATE` ni `DELETE`); desde la Spec 17 la app ya no da XP y la tabla queda sin uso. Las valoraciones (`stand_ratings`, `event_ratings`) también son inmutables. Los logros configurables de stands y salas (`event_achievements`, Spec 12) los editan el `STAFF` y el `ADMIN` organizador (`puede_gestionar_evento`) y los leen los miembros; no dan XP, y cada fila de `user_achievements` es una insignia fija (`code`) o un logro configurable (`achievement_id`), nunca las dos. Un logro de stand se consigue al sellarlo y uno de sala al registrar una entrada válida en la puerta; la persona lee y sube los suyos, y el `STAFF` o el `ADMIN` organizador pueden subir los de sala de un miembro (`puede_dar_logro`, Spec 12, US-12.5). Solo valora un `ATTENDEE`, `VIP` o `EXHIBITOR` del evento abierto (`puede_valorar_evento`); cada uno lee solo sus valoraciones, el organizador lee las `event_ratings` de su evento y la media de cada stand se obtiene con la RPC `ranking_stands`, sin exponer quién votó qué (Spec 14a). Los tramos de premio (`prize_tiers`, Spec 12) los configuran el `STAFF` y el `ADMIN` organizador y los leen los miembros; a la salida, la RPC `entregar_premio` recalcula el porcentaje de stands sellados en el servidor y guarda en `prize_deliveries` un solo premio por persona y evento, el del tramo más alto alcanzado (sin escritura directa desde el cliente; `consultar_premio` lo muestra antes de entregar).
+`xp_transactions` es un libro mayor append-only (sin `UPDATE` ni `DELETE`); desde la Spec 17 la app ya no da XP y la tabla queda sin uso. Las facciones (`factions`, `attendee_factions`) y la ruleta (`roulette_spins`, `gamification_config`) del diseño inicial siguen en el esquema, pero ninguna pantalla las usa. Las valoraciones (`stand_ratings`, `event_ratings`) también son inmutables. Los logros configurables de stands y salas (`event_achievements`, Spec 12) los editan el `STAFF` y el `ADMIN` organizador (`puede_gestionar_evento`) y los leen los miembros; no dan XP, y cada fila de `user_achievements` es una insignia fija (`code`) o un logro configurable (`achievement_id`), nunca las dos. Un logro de stand se consigue al sellarlo y uno de sala al registrar una entrada válida en la puerta; la persona lee y sube los suyos, y el `STAFF` o el `ADMIN` organizador pueden subir los de sala de un miembro (`puede_dar_logro`, Spec 12, US-12.5). Solo valora un `ATTENDEE`, `VIP` o `EXHIBITOR` del evento abierto (`puede_valorar_evento`); cada uno lee solo sus valoraciones, el organizador lee las `event_ratings` de su evento y la media de cada stand se obtiene con la RPC `ranking_stands`, sin exponer quién votó qué (Spec 14a). Los tramos de premio (`prize_tiers`, Spec 12) los configuran el `STAFF` y el `ADMIN` organizador y los leen los miembros; a la salida, la RPC `entregar_premio` recalcula el porcentaje de stands sellados en el servidor y guarda en `prize_deliveries` un solo premio por persona y evento, el del tramo más alto alcanzado (sin escritura directa desde el cliente; `consultar_premio` lo muestra antes de entregar).
 
 ### Retos de los stands (Spec 13)
 
@@ -431,7 +447,7 @@ El expositor de un stand es `stands.owner_id`. Editan el reto el `STAFF` del eve
 
 ## Puesta en marcha
 
-Requisitos: Node.js y npm; Expo Go o un emulador Android/iOS; un proyecto Supabase.
+Requisitos: Node.js 24 o superior (la CI usa la 26) y npm; un proyecto Supabase; y Expo Go, un emulador o un móvil. Para usar el NFC y la cámara hace falta un móvil con un development build.
 
 1. Prepara Supabase siguiendo [`supabase/README.md`](supabase/README.md): migraciones `0001`–`0025` (o `schema.sql`), `seed.sql` y, en desarrollo, `seed_auth.sql`. Desactiva *Allow anonymous sign-ins* y *Confirm email*. Para que alguien pueda crear eventos, ponle `role = 'ADMIN'` en *Table Editor → users* (quien se registra es `USER`).
 2. Configura las credenciales en `app-eventos/.env.local`, a partir de la plantilla `.env.example`:
@@ -455,16 +471,28 @@ cp .env.example .env.local
 ```bash
 npm install
 npm start          # Expo dev server
-npm run android    # o: npm run ios / npm run web
+npm run web        # abrir en el navegador
+npm run android    # compilar e instalar un development build (o: npm run ios)
+```
+
+> La lectura NFC requiere un dispositivo físico con NFC y development build; en Expo Go, emulador o web, en desarrollo se usa un lector simulado que elige una etiqueta guardada. Escanear el QR del evento también requiere dispositivo físico y development build (`expo-camera`); sin cámara, se puede escribir el código que aparece debajo de cada QR.
+
+En el proyecto de desarrollo, el evento de ejemplo *Presentación Your Way* usa los códigos `YWDEMO` (asistentes) y `YWSTAF` (staff). Con `seed_auth.sql` aplicado, el login muestra en desarrollo botones de acceso rápido a las cuentas de demo. Los usuarios, estands y UID de las etiquetas están en [`supabase/README.md`](supabase/README.md#datos-de-la-demo).
+
+Para generar una APK instalable se usa EAS Build (perfiles en `app-eventos/eas.json`), con las dos variables de Supabase definidas en el entorno `preview` de EAS:
+
+```bash
+npx eas-cli build --profile preview --platform android
 ```
 
 Otros comandos:
 
 ```bash
-npm test             # tests de componentes, pantallas y sincronización (Jest)
-npm run test:domain  # tests de la lógica de dominio (node:test)
+npm test             # todos los tests con Jest (componentes, pantallas, sincronización y dominio)
+npm run test:domain  # solo los tests de dominio (node:test)
 npx tsc --noEmit     # comprobación de tipos
 npm run lint         # ESLint (expo lint)
+npm run minijuegos:build  # regenera el HTML de los minijuegos tras cambiar su fuente
 ```
 
 ## Integración continua
@@ -479,22 +507,22 @@ Cada Pull Request a `main` y cada push a `main` ejecutan en GitHub Actions ([`.g
 
 La CI no necesita las claves de Supabase: los tests no se conectan a la red. El resultado aparece en la propia Pull Request; si algún paso falla, la PR se marca en rojo con el detalle del error.
 
-**Propuesta:** exigir la CI en verde para fusionar en `main`. Un administrador del repositorio la activa en *Settings → Branches → Add branch ruleset* (o *Add rule*) para la rama `main`, marcando **Require status checks to pass** y eligiendo el check **Tests, tipos y lint**. El check solo aparece en la lista después de que la CI se haya ejecutado al menos una vez.
-
-> La lectura NFC requiere un dispositivo físico con NFC y development build; en Expo Go, emulador o web, en desarrollo se usa un lector simulado que elige una etiqueta guardada. Escanear el QR del evento también requiere dispositivo físico y development build (`expo-camera`); sin cámara, se puede escribir el código que aparece debajo de cada QR.
+Por acuerdo del equipo, una PR se fusiona con la CI en verde; GitHub no lo impone, porque la regla de protección de `main` está desactivada.
 
 ## Hoja de ruta
 
+Fases del proyecto, todas completadas:
+
 1. **Arquitectura base y entorno:** repo, CI/CD, app multiplataforma, modelo de dominio, base local.
 2. **Core NFC y gestión local:** lectura/escritura NFC, vinculación de pulseras, intercambio de contactos.
-3. **Gamificación y aforo:** sellos, permisos por zona, cálculo de aforo.
+3. **Gamificación y aforo:** sellos, retos, logros y premios, permisos por zona, cálculo de aforo.
 4. **Sincronización y analíticas:** servidor central, cola de sincronización, dashboard, notificaciones en tiempo real.
 
 Detalle en [`plan.md`](plan.md), [`tasks.md`](tasks.md) y [`specs/`](specs/).
 
 ## Metodología y contribución
 
-- **Scrum**, sprints de 1 semana, tareas en GitHub Projects vinculado a las issues.
+- **Scrum**, sprints de 1 semana, tareas en GitHub Projects vinculado a las issues. Avance del proyecto en el [burndown](docs/diagramas/burndown.md).
 - **Feature branching:** `feature/TASK-XX-breve-descripcion`; los cambios a `main` entran por Pull Request.
 - TypeScript con `strict: true`, sin `any`.
 
